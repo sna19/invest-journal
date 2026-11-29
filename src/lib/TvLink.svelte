@@ -10,9 +10,12 @@
 	 * installed — open the site as before. Elsewhere the plain link does it (Safari and Android hand an https
 	 * link to the app themselves).
 	 */
+	const APP_LINK = false;
+
 	function open(e: MouseEvent) {
 		e.stopPropagation();
-		if (!isIosStandalone()) return;
+		// off until a link that lands on the symbol is found (see /more/tv-test): the app opened, but not on the security
+		if (!APP_LINK || !isIosStandalone()) return;
 		e.preventDefault();
 		const web = tradingViewUrl(exchange, symbol);
 		let left = false;
