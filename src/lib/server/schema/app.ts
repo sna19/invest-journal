@@ -158,6 +158,30 @@ export const hypothesisGroups = sqliteTable(
 	(t) => [uniqueIndex('hypothesis_groups_auto').on(t.autoKey)]
 );
 
+/**
+ * Marks (30.11.2026): the sign of a portfolio or a group of hypotheses, shown next to its securities everywhere.
+ * A row is the owner's choice; a thing without a row has an automatic mark (lib/marks.ts).
+ */
+export const marks = sqliteTable(
+	'marks',
+	{
+		/** portfolio | group | system */
+		ownerType: text().notNull(),
+		ownerId: integer().notNull(),
+		glyph: text(),
+		color: text(),
+		/** circle | square | none */
+		frame: text(),
+		/** solid | outline */
+		fill: text(),
+		label: text(),
+		/** 1 | 0; null — by default (lib/server/marks.ts) */
+		show: integer(),
+		updatedAt: now()
+	},
+	(t) => [primaryKey({ columns: [t.ownerType, t.ownerId] })]
+);
+
 // ── Spec section 18 — portfolios: a history of events, positions and returns are computed from it ─────────
 
 export const portfolios = sqliteTable(

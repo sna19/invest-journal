@@ -14,6 +14,7 @@
 	import ChartLine from '@lucide/svelte/icons/chart-line';
 	import Filter from '@lucide/svelte/icons/filter';
 	import Earth from '@lucide/svelte/icons/earth';
+	import Shapes from '@lucide/svelte/icons/shapes';
 	import { t, tx } from '#lib/i18n.js';
 </script>
 
@@ -32,6 +33,7 @@
 	<li><a href="/charts"><ChartLine size={20} /><span>{tx('Наборы и графики', 'Sets and charts')}</span><ChevronRight size={18} /></a></li>
 	<li><a href="/shortlist"><Star size={20} /><span>{tx('Отмеченные', 'Picked')}</span><ChevronRight size={18} /></a></li>
 	<li><a href="/tickers"><Database size={20} /><span>{t('more.tickers')}</span><ChevronRight size={18} /></a></li>
+	<li><a href="/marks"><Shapes size={20} /><span>{tx('Значки', 'Marks')}</span><ChevronRight size={18} /></a></li>
 	<li><a href="/settings"><Settings size={20} /><span>{t('more.settings')}</span><ChevronRight size={18} /></a></li>
 	<li><a href="/account"><UserRound size={20} /><span>{t('more.account')}</span><ChevronRight size={18} /></a></li>
 </ul>

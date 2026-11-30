@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ScoreDot from '#lib/ScoreDot.svelte';
+	import Marks from '#lib/Marks.svelte';
 	import NewsMoves from '#lib/NewsMoves.svelte';
 	import SignalsBlock from '#lib/journal/SignalsBlock.svelte';
 	import { loc, tl, tx } from '#lib/i18n.js';
@@ -13,6 +14,8 @@
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import Check from '@lucide/svelte/icons/check';
 	import type { GroupStats, PeriodKey } from '#lib/groups.js';
+	import Mark from '#lib/Mark.svelte';
+	import { loadMarks, marks, signalMark } from '#lib/marks.svelte.js';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import TopBar from '#lib/TopBar.svelte';
 	import Empty from '#lib/Empty.svelte';
@@ -189,6 +192,7 @@
 			const j = await r.json();
 			items = j.items;
 			groups = j.groups ?? [];
+			loadMarks(true);
 			for (const g of groups) if (!folded[g.id] && !details[g.id]) loadDetail(g.id);
 			late = j.late;
 			lastPricesAt = j.lastPricesAt;
@@ -371,7 +375,7 @@
 		>
 			<span class="top">
 				{#if selecting}<span class="tick" class:on={picked[h.id]}>{#if picked[h.id]}<Check size={14} />{/if}</span>{/if}
-				<b class="sym">{h.symbol}</b><ScoreDot id={h.securityId} />
+				<b class="sym">{h.symbol}</b><ScoreDot id={h.securityId} /><Marks id={h.securityId} not={['group', 'system']} />
 				<span class="dir {h.direction}">{h.direction === 'long' ? tx('▲ рост', '▲ up') : tx('▼ падение', '▼ down')}</span>
 				<span class="grow"></span>
 				{#if h.entryPrice === null}
@@ -385,7 +389,7 @@
 			</span>
 			<span class="mid">{h.securityName}</span>
 			<span class="bottom">
-				<span class="src">{tl(r.sourceName)} · {tl(SIGNAL[h.signalType])}{#if h.mode === 'real'}{' · '}<b>{tx('реальные', 'real')}</b>{/if}</span>
+				<span class="src">{#if signalMark(h.signalType)}<Mark def={signalMark(h.signalType)!} size={15} />{' '}{:else}{tl(SIGNAL[h.signalType])} · {/if}{tl(r.sourceName)}{#if h.mode === 'real'}{' · '}<b>{tx('реальные', 'real')}</b>{/if}</span>
 				<span class="when">
 					{#if h.status === 'open'}
 						{days(h.horizonDate) > 0 ? `${days(h.horizonDate)} ${tx('дн.', 'd')}` : tx('сегодня', 'today')}{#if h.horizonSource === 'default'}&nbsp;·&nbsp;{tx('по умолч.', 'default')}{/if}
@@ -479,6 +483,7 @@
 				<div class="ghead">
 					<button class="gfold" onclick={() => fold(g.id)} aria-expanded={!folded[g.id]}>
 						{#if folded[g.id]}<ChevronRight size={18} />{:else}<ChevronDown size={18} />{/if}
+						{#if marks.defs[`group:${g.id}`]}<Mark def={marks.defs[`group:${g.id}`]} size={22} quiet />{/if}
 						<span class="gname">
 							<b>{g.name}</b>
 							<span class="gsub">
@@ -574,6 +579,7 @@
 		<textarea id="enote" class="note" rows="3" placeholder={tx('Одна-две фразы: какая идея объединяет эти бумаги', 'One or two sentences: the idea these securities share')} bind:value={editNote}></textarea>
 		{#if groupError}<p class="err">{groupError}</p>{/if}
 		<button class="primary" disabled={!editName.trim()} onclick={saveGroup}>{tx('Сохранить', 'Save')}</button>
+		<a class="plain link" href="/marks?edit=group:{editing.id}">{tx('Значок группы…', 'The group\'s mark…')}</a>
 		<button class="plain danger" onclick={removeGroup}>{sureDelete ? tx('Точно расформировать? Гипотезы останутся', 'Dissolve for sure? The hypotheses stay') : tx('Расформировать группу', 'Dissolve the group')}</button>
 	</Sheet>
 {/if}
@@ -727,6 +733,14 @@
 	}
 	.grow {
 		flex: 1;
+	}
+	/* with marks in the row the small chart gives way, the result always shows in full */
+	.top :global(svg[role='img']) {
+		flex: 0 1 auto;
+		min-width: 24px;
+	}
+	.res {
+		flex: none;
 	}
 	.sym {
 		font-size: var(--fs-l);
@@ -978,6 +992,13 @@
 		background: none;
 		color: var(--link);
 		cursor: pointer;
+	}
+	.plain.link {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		box-sizing: border-box;
+		text-decoration: none;
 	}
 	.plain.danger {
 		color: var(--down);

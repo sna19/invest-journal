@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ScoreDot from '#lib/ScoreDot.svelte';
+	import Marks from '#lib/Marks.svelte';
 	import SortHead from '#lib/SortHead.svelte';
 	import { TableSort } from '#lib/tablesort.svelte.js';
 	import { onMount } from 'svelte';
@@ -184,7 +185,7 @@
 				<tbody>
 					{#each members.slice(0, limit) as m (m.id)}
 						<tr>
-							<th><a href="/security/{m.id}">{m.symbol}</a><ScoreDot id={m.id} /><span class="muted name">{m.name}</span></th>
+							<th><a href="/security/{m.id}">{m.symbol}</a><ScoreDot id={m.id} /><Marks id={m.id} /><span class="muted name">{m.name}</span></th>
 							<td>{cap(m.capUsd)}</td>
 							<td class:up={(m.m1 ?? 0) > 0} class:down={(m.m1 ?? 0) < 0}>{pct(m.m1)}</td>
 							<td class:up={(m.m3 ?? 0) > 0} class:down={(m.m3 ?? 0) < 0}>{pct(m.m3)}</td>

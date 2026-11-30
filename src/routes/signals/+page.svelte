@@ -5,6 +5,7 @@
 	import Fold from '#lib/Fold.svelte';
 	import HelpIcon from '#lib/HelpIcon.svelte';
 	import ScoreDot from '#lib/ScoreDot.svelte';
+	import Marks from '#lib/Marks.svelte';
 	import StarToggle from '#lib/StarToggle.svelte';
 	import ProtectionItem from '#lib/portfolio/ProtectionItem.svelte';
 	import type { PItem } from '#lib/portfolio/protection.js';
@@ -160,7 +161,7 @@
 		{#if !v.day.want.length}<p class="muted small">{tx('Запланированных покупок нет. «Хочу купить» — в карточке бумаги, у идеи недели или в портфеле.', 'No planned purchases. «Want to buy» is on a security card, an idea of the week or the portfolio.')}</p>{/if}
 		{#each v.day.want as w (w.positionId)}
 			<section class="item want" class:hot={w.status === 'buy' || w.status === 'broken'}>
-				<h3><a href="/position/{w.positionId}">{w.symbol}</a><ScoreDot id={w.securityId} /><StarToggle id={w.securityId} symbol={w.symbol} origin="хочу купить" /> <span class="muted name">{w.name} · {w.portfolio}{w.days !== null ? ` · ${tx(`ждёт ${w.days} дн.`, `waits ${w.days} d`)}` : ''}</span></h3>
+				<h3><a href="/position/{w.positionId}">{w.symbol}</a><ScoreDot id={w.securityId} /><Marks id={w.securityId} /><StarToggle id={w.securityId} symbol={w.symbol} origin="хочу купить" /> <span class="muted name">{w.name} · {w.portfolio}{w.days !== null ? ` · ${tx(`ждёт ${w.days} дн.`, `waits ${w.days} d`)}` : ''}</span></h3>
 				<div class="plan">
 					<span>{tx('Сейчас', 'Now')} <b>{pt(w.price, w.priceUnit)}</b></span>
 					{#if w.want}<span>{tx('Желаемая', 'Wanted')} <b>{pt(w.want, w.priceUnit)}</b>{#if w.toWant !== null}&nbsp;({w.toWant > 0 ? tx(`ещё −${w.toWant.toFixed(1)}%`, `−${w.toWant.toFixed(1)}% to go`) : tx('дошла', 'reached')}){/if}</span>{/if}
@@ -185,7 +186,7 @@
 		{#each v.ideas as i (i.id)}
 			{@const p = i.data.plan}
 			<section class="idea" class:done={i.status !== 'new'}>
-				<h3><a href="/security/{i.securityId}">{i.data.symbol}</a><ScoreDot id={i.securityId} /> <span class="muted name">{i.data.name}</span><StarToggle id={i.securityId} symbol={i.data.symbol} origin="идея недели" /></h3>
+				<h3><a href="/security/{i.securityId}">{i.data.symbol}</a><ScoreDot id={i.securityId} /><Marks id={i.securityId} /> <span class="muted name">{i.data.name}</span><StarToggle id={i.securityId} symbol={i.data.symbol} origin="идея недели" /></h3>
 				<ul class="why">{#each i.data.reasons as r (r)}<li>{r}</li>{/each}</ul>
 				<div class="plan">
 					<span>{tx('Цена', 'Price')} <b>{pt(p.price, p.priceUnit)}</b></span>

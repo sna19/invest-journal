@@ -1,0 +1,117 @@
+import type Database from 'better-sqlite3';
+import { autoMark, cleanGlyph, COLORS, FILLS, FRAMES, type Fill, type Frame, type MarkDef, type MarkType, type SecurityMark } from '../marks.js';
+import { InputError } from './journal.js';
+
+/** Marks (30.11.2026): what each thing's sign is, and which signs stand next to which security. */
+
+/** The signs the app itself gives: an open hypothesis outside any shown group, and the kinds of a signal */
+export const SYSTEM: { id: number; code: string; name: string; glyph: string; color: string; frame: Frame; fill: Fill }[] = [
+	{ id: 1, code: 'hyp', name: 'Открытая гипотеза', glyph: 'Г', color: 'slate', frame: 'square', fill: 'solid' },
+	{ id: 2, code: 'recommendation', name: 'Рекомендация', glyph: 'i:circle-check', color: 'green', frame: 'none', fill: 'solid' },
+	{ id: 3, code: 'target', name: 'Целевая цена', glyph: 'i:target', color: 'blue', frame: 'none', fill: 'solid' },
+	{ id: 4, code: 'opinion', name: 'Мнение', glyph: 'i:lightbulb', color: 'amber', frame: 'none', fill: 'solid' },
+	{ id: 5, code: 'news', name: 'Новость', glyph: 'i:newspaper', color: 'slate', frame: 'none', fill: 'solid' }
+];
+export const HYP = 'system:1';
+
+interface Row {
+	ownerType: MarkType;
+	ownerId: number;
+	glyph: string | null;
+	color: string | null;
+	frame: Frame | null;
+	fill: Fill | null;
+	label: string | null;
+	show: number | null;
+}
+
+export function listMarks(app: Database.Database): MarkDef[] {
+	const rows = app.prepare('select owner_type as ownerType, owner_id as ownerId, glyph, color, frame, fill, label, show from marks').all() as Row[];
+	const own = new Map(rows.map((r) => [`${r.ownerType}:${r.ownerId}`, r]));
+	const def = (type: MarkType, id: number, name: string, base: Pick<MarkDef, 'glyph' | 'color' | 'frame' | 'fill'>, shown: boolean): MarkDef => {
+		const r = own.get(`${type}:${id}`);
+		return {
+			key: `${type}:${id}`,
+			type,
+			id,
+			name,
+			glyph: r?.glyph ?? base.glyph,
+			color: r?.color && r.color in COLORS ? r.color : base.color,
+			frame: r?.frame ?? base.frame,
+			fill: r?.fill ?? base.fill,
+			label: r?.label ?? null,
+			show: r?.show === null || r?.show === undefined ? shown : r.show === 1,
+			auto: !r || (r.glyph === null && r.color === null && r.frame === null && r.fill === null)
+		};
+	};
+	// by default: real portfolios and the owner's own virtual ones — yes; a source's automatic portfolio and a
+	// model's group of a period — no: they hold dozens of securities and would stand next to everything
+	const portfolios = app.prepare(`select id, name, kind, auto_source_id as auto from portfolios where archived_at is null order by kind = 'virtual', auto_source_id is not null, sort_order, id`).all() as { id: number; name: string; kind: string; auto: number | null }[];
+	const groups = app.prepare('select id, name, auto_key as auto from hypothesis_groups order by sort_order, id desc').all() as { id: number; name: string; auto: string | null }[];
+	return [
+		...portfolios.map((p) => def('portfolio', p.id, p.name, autoMark('portfolio', p.id, p.name), p.auto === null)),
+		...groups.map((g) => def('group', g.id, g.name, autoMark('group', g.id, g.name), g.auto === null)),
+		...SYSTEM.map((s) => def('system', s.id, s.name, s, true))
+	];
+}
+
+/** security → its marks: the shown portfolios that hold or plan it, the shown groups with an open hypothesis on it */
+export function securityMarks(app: Database.Database, defs = listMarks(app)): Record<number, SecurityMark[]> {
+	const shown = new Set(defs.filter((d) => d.show).map((d) => d.key));
+	const out: Record<number, SecurityMark[]> = {};
+	const add = (sec: number, m: SecurityMark) => {
+		const list = (out[sec] ??= []);
+		const have = list.find((x) => x.k === m.k && x.s === m.s);
+		if (have) have.n = (have.n ?? 1) + 1;
+		else list.push(m);
+	};
+	const positions = app
+		.prepare(`select p.security_id as sec, p.portfolio_id as pid, p.stage from positions p join portfolios f on f.id = p.portfolio_id
+		           where f.archived_at is null and p.stage in ('holding', 'plan_sell', 'plan_buy') order by f.kind = 'virtual', f.sort_order, f.id`)
+		.all() as { sec: number; pid: number; stage: string }[];
+	for (const p of positions) if (shown.has(`portfolio:${p.pid}`)) add(p.sec, { k: `portfolio:${p.pid}`, s: p.stage === 'holding' ? 'hold' : (p.stage as 'plan_buy' | 'plan_sell') });
+	const hyps = app.prepare(`select security_id as sec, group_id as gid from hypotheses where status = 'open' order by id`).all() as { sec: number; gid: number | null }[];
+	const groups = new Set(defs.filter((d) => d.type === 'group').map((d) => d.id));
+	for (const h of hyps) {
+		// a hypothesis of a hidden group is not marked at all; one outside the groups carries the common sign
+		if (h.gid !== null && groups.has(h.gid)) {
+			if (shown.has(`group:${h.gid}`)) add(h.sec, { k: `group:${h.gid}`, s: 'open' });
+		} else if (shown.has(HYP)) add(h.sec, { k: HYP, s: 'open' });
+	}
+	return out;
+}
+
+/** PUT { type, id, glyph?, color?, frame?, fill?, label?, show?, reset? } — null returns a field to its default */
+export function saveMark(app: Database.Database, input: Record<string, unknown>): MarkDef {
+	const type = input.type as MarkType;
+	const id = Number(input.id);
+	const def = listMarks(app).find((d) => d.type === type && d.id === id);
+	if (!def) throw new InputError({ form: 'Такого значка нет' });
+	if (input.reset === true) {
+		app.prepare('delete from marks where owner_type = ? and owner_id = ?').run(type, id);
+		return listMarks(app).find((d) => d.key === def.key)!;
+	}
+	const set: Record<string, string | number | null> = {};
+	if (input.glyph !== undefined) {
+		set.glyph = input.glyph === null ? null : cleanGlyph(input.glyph);
+		if (input.glyph !== null && !set.glyph) throw new InputError({ form: 'Значок — до трёх букв или цифр, эмодзи или картинка из банка' });
+	}
+	if (input.color !== undefined) {
+		if (input.color !== null && !(String(input.color) in COLORS)) throw new InputError({ form: 'Такого цвета нет' });
+		set.color = input.color as string | null;
+	}
+	if (input.frame !== undefined) {
+		if (input.frame !== null && !FRAMES.includes(input.frame as Frame)) throw new InputError({ form: 'Рамка — круг, квадрат или без рамки' });
+		set.frame = input.frame as string | null;
+	}
+	if (input.fill !== undefined) {
+		if (input.fill !== null && !FILLS.includes(input.fill as Fill)) throw new InputError({ form: 'Заливка — сплошная или контур' });
+		set.fill = input.fill as string | null;
+	}
+	if (input.label !== undefined) set.label = typeof input.label === 'string' && input.label.trim() ? input.label.trim().slice(0, 200) : null;
+	if (input.show !== undefined) set.show = input.show === null ? null : input.show ? 1 : 0;
+	app.prepare('insert or ignore into marks (owner_type, owner_id) values (?, ?)').run(type, id);
+	const cols = Object.keys(set);
+	if (cols.length) app.prepare(`update marks set ${cols.map((c) => `${c} = ?`).join(', ')}, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') where owner_type = ? and owner_id = ?`).run(...cols.map((c) => set[c]), type, id);
+	return listMarks(app).find((d) => d.key === def.key)!;
+}

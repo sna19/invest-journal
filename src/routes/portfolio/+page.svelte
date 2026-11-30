@@ -32,6 +32,9 @@
 	import PortfolioProtection from '#lib/portfolio/PortfolioProtection.svelte';
 	import FlagChips from '#lib/path/FlagChips.svelte';
 	import ScoreDot from '#lib/ScoreDot.svelte';
+	import Marks from '#lib/Marks.svelte';
+	import Mark from '#lib/Mark.svelte';
+	import { loadMarks, marks } from '#lib/marks.svelte.js';
 	import PortfolioPath from '#lib/path/PortfolioPath.svelte';
 	import type { Flag } from '#lib/path.js';
 	import { protectFocus } from '#lib/portfolio/protect.svelte.js';
@@ -188,6 +191,7 @@
 	let cashError = $state<string | null>(null);
 
 	async function loadList() {
+		loadMarks();
 		const r = await fetch('/api/portfolios').catch(() => null);
 		if (!r?.ok) return (problem = tx('Нет связи с сервером.', 'No connection to the server.'));
 		list = (await r.json()).items;
@@ -540,7 +544,7 @@
 	<div class="switch" role="tablist" aria-label={tx('Портфели', 'Portfolios')}>
 		{#each list as p (p.id)}
 			<button role="tab" aria-selected={p.id === current} class:on={p.id === current} onclick={() => choose(p.id)}
-				>{p.name}{#if p.kind === 'virtual' && !p.auto_source_id}<small> · {tx('вирт.', 'virt.')}</small>{/if}</button
+				>{#if marks.defs[`portfolio:${p.id}`]}<Mark def={marks.defs[`portfolio:${p.id}`]} size={18} quiet />{' '}{/if}{p.name}{#if p.kind === 'virtual' && !p.auto_source_id}<small> · {tx('вирт.', 'virt.')}</small>{/if}</button
 			>
 		{/each}
 		<button class="add" aria-label={tx('Новый портфель', 'New portfolio')} onclick={() => (creating = true)}><Plus size={18} /></button>
@@ -664,7 +668,7 @@
 									{/if}
 								</span>
 								<span class="mid">
-									{#if (st === 'holding' || st === 'plan_sell') && p.dayPc !== null}<span class="dayline">{dayWord(p.dayDate)} {money(p.dayPc, v.summary.currency, true)}</span>{' · '}{/if}{p.name}{#if st === 'holding' || st === 'plan_sell'}{' · '}{qtyText(p.qty)} {tx('шт.', 'pcs')} · {tx('доля', 'weight')} {Math.round(p.weight ?? 0)}%{#if sortKey === 'cost'} · {tx('вложено', 'invested')} {money(costOf(p), v.summary.currency)}{:else if sortKey === 'profit'} · {tx('прибыль', 'profit')} {money(profitOf(p), v.summary.currency, true)}{/if}{#if p.fromTransfer} · {tx('с даты переноса', 'since carry-over')}{/if}{#if p.eventPrice} · {tx('цена переноса', 'carry-over price')}{/if}{/if}
+									{#if (st === 'holding' || st === 'plan_sell') && p.dayPc !== null}<span class="dayline">{dayWord(p.dayDate)} {money(p.dayPc, v.summary.currency, true)}</span>{' · '}{/if}{p.name}{#if st === 'holding' || st === 'plan_sell'}{' · '}{qtyText(p.qty)} {tx('шт.', 'pcs')} · {tx('доля', 'weight')} {Math.round(p.weight ?? 0)}%{#if sortKey === 'cost'} · {tx('вложено', 'invested')} {money(costOf(p), v.summary.currency)}{:else if sortKey === 'profit'} · {tx('прибыль', 'profit')} {money(profitOf(p), v.summary.currency, true)}{/if}{#if p.fromTransfer} · {tx('с даты переноса', 'since carry-over')}{/if}{#if p.eventPrice} · {tx('цена переноса', 'carry-over price')}{/if}{/if}{#if st !== 'closed'}<Marks id={p.securityId} not={[`portfolio:${current}`]} />{/if}
 								</span>
 								{#if p.plan?.note && st !== 'closed' && st !== 'holding'}<span class="note">{p.plan.note}</span>{/if}
 								<ChevronRight size={18} />
@@ -749,6 +753,7 @@
 	{/if}
 	<button class="delete edit" onclick={openExport}><FileJson size={16} /> {tx('Экспорт для AI', 'Export for AI')}</button>
 	<button class="delete edit" onclick={startRename}><Pencil size={16} /> {tx('Название и валюта портфеля', 'Portfolio name and currency')}</button>
+	<a class="marklink" href="/marks?edit=portfolio:{v.portfolio.id}">{tx('Значок портфеля…', 'The portfolio\'s mark…')}</a>
 	<button class="delete" onclick={() => ((deleting = true), (deleteName = ''), (deleteError = null))}>{tx('Удалить портфель', 'Delete portfolio')} «{v.portfolio.name}»</button>
 	<p class="muted small">{tx('Остаток денег — как у брокера; покупка без остатка только предупреждает. Для доходности недостающее считается взносом, так что она не искажается.', 'The cash balance is as at the broker; a purchase without cash only warns. For the return the shortfall counts as a deposit, so it is not distorted.')}</p>
 {/if}
@@ -1051,6 +1056,14 @@ cash ILS 5290.91 · cash USD 663.15 · tax 2881.45`)}</pre>
 	}
 	.sorts {
 		margin: var(--s3) 0 0;
+	}
+	.marklink {
+		display: block;
+		margin: var(--s4) 0 0;
+		text-align: center;
+		color: var(--link);
+		font-size: var(--fs-s);
+		text-decoration: none;
 	}
 	.delete {
 		display: block;

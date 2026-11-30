@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import HelpIcon from './HelpIcon.svelte';
 	import ScoreDot from './ScoreDot.svelte';
+	import Marks from './Marks.svelte';
 	import { SECTORS, sectorName } from './allocation.js';
 	import { loc, tl, tx } from './i18n.js';
 	import { showToast } from './toast.svelte.js';
@@ -58,7 +59,7 @@
 		<ul class="hold">
 			{#each c.holdings as h (h.symbol)}
 				<li>
-					{#if h.id}<a href="/security/{h.id}"><b>{h.symbol}</b><ScoreDot id={h.id} /> <span class="muted">{h.name}</span></a>{:else}<b>{h.symbol}</b> <span class="muted">{h.name}</span>{/if}
+					{#if h.id}<a href="/security/{h.id}"><b>{h.symbol}</b><ScoreDot id={h.id} /><Marks id={h.id} /> <span class="muted">{h.name}</span></a>{:else}<b>{h.symbol}</b> <span class="muted">{h.name}</span>{/if}
 					<span class="w">{pct(h.weight)}</span>
 				</li>
 			{/each}

@@ -6,6 +6,7 @@
 	import Fold from '#lib/Fold.svelte';
 	import HelpIcon from '#lib/HelpIcon.svelte';
 	import ScoreDot from '#lib/ScoreDot.svelte';
+	import Marks from '#lib/Marks.svelte';
 	import StarToggle from '#lib/StarToggle.svelte';
 	import SortHead from '#lib/SortHead.svelte';
 	import { TableSort } from '#lib/tablesort.svelte.js';
@@ -273,7 +274,7 @@
 					<tr>
 						<th><span class="who"><StarToggle id={x.id} symbol={x.symbol} origin="скринер" /><a href="/security/{x.id}" title={x.name}>{x.symbol}</a></span><span class="sub">{x.industry ?? (x.sector ? sectorName(x.sector, tx) : '')}</span></th>
 						<td>{cap(x.cap)}</td>
-						<td><ScoreDot id={x.id} /></td>
+						<td><ScoreDot id={x.id} /><Marks id={x.id} /></td>
 						<td>{n(x.pe)}</td>
 						<td>{n(x.ps)}</td>
 						<td>{x.div === null ? '—' : `${n(x.div)}%`}</td>
