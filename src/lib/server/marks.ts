@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3';
 import { autoMark, cleanGlyph, COLORS, FILLS, FRAMES, type Fill, type Frame, type MarkDef, type MarkType, type SecurityMark } from '../marks.js';
+import { dividendYields } from './divYield.js';
 import { InputError } from './journal.js';
 
 /** Marks (30.11.2026): what each thing's sign is, and which signs stand next to which security. */
@@ -10,7 +11,8 @@ export const SYSTEM: { id: number; code: string; name: string; glyph: string; co
 	{ id: 2, code: 'recommendation', name: 'Рекомендация', glyph: 'i:circle-check', color: 'green', frame: 'none', fill: 'solid' },
 	{ id: 3, code: 'target', name: 'Целевая цена', glyph: 'i:target', color: 'blue', frame: 'none', fill: 'solid' },
 	{ id: 4, code: 'opinion', name: 'Мнение', glyph: 'i:lightbulb', color: 'amber', frame: 'none', fill: 'solid' },
-	{ id: 5, code: 'news', name: 'Новость', glyph: 'i:newspaper', color: 'slate', frame: 'none', fill: 'solid' }
+	{ id: 5, code: 'news', name: 'Новость', glyph: 'i:newspaper', color: 'slate', frame: 'none', fill: 'solid' },
+	{ id: 6, code: 'dividend', name: 'Высокие дивиденды', glyph: 'i:coins', color: 'teal', frame: 'none', fill: 'solid' }
 ];
 export const HYP = 'system:1';
 
@@ -114,4 +116,28 @@ export function saveMark(app: Database.Database, input: Record<string, unknown>)
 	const cols = Object.keys(set);
 	if (cols.length) app.prepare(`update marks set ${cols.map((c) => `${c} = ?`).join(', ')}, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') where owner_type = ? and owner_id = ?`).run(...cols.map((c) => set[c]), type, id);
 	return listMarks(app).find((d) => d.key === def.key)!;
+}
+
+/** From this yield of the last 12 months a security carries the dividend mark, % (owner 30.11.2026) */
+export const HIGH_DIVIDEND = 4;
+
+/**
+ * What a security is by itself, whoever holds it: a high dividend yield — the payments of 12 months over the last
+ * close, or the provider's own figure where the payments are not loaded (divYield.ts, without the monthly prices).
+ */
+export function securityTraits(market: Database.Database, ids: number[]): Record<number, { dy: number }> {
+	if (!ids.length) return {};
+	const rows = market.prepare(`select security_id as id, data from ref_security_stats where security_id in (${ids.map(() => '?').join(',')})`).all(...ids) as { id: number; data: string | null }[];
+	const yahoo = new Map<number, number | null>();
+	for (const r of rows) {
+		try {
+			const d = r.data ? JSON.parse(r.data) : null;
+			yahoo.set(r.id, typeof d?.dividendYield === 'number' ? d.dividendYield : null);
+		} catch {
+			yahoo.set(r.id, null);
+		}
+	}
+	const out: Record<number, { dy: number }> = {};
+	for (const [id, dy] of dividendYields(market, ids, () => undefined, 0, () => 'IL', (id) => yahoo.get(id) ?? null)) if (dy !== null && dy >= HIGH_DIVIDEND) out[id] = { dy };
+	return out;
 }

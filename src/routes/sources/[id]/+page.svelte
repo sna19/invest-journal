@@ -8,6 +8,7 @@
 	import HelpIcon from '#lib/HelpIcon.svelte';
 	import Rate from '#lib/Rate.svelte';
 	import Pct from '#lib/Pct.svelte';
+	import TvLink from '#lib/TvLink.svelte';
 	import type { Score } from '#lib/stats.js';
 
 	/** Spec section 9 — the source card: its numbers, broken down by type, author, term and mode; the articles below. */
@@ -23,6 +24,7 @@
 	interface Hyp {
 		id: number;
 		symbol: string;
+		exchangeCode: string;
 		direction: string;
 		signalType: string;
 		status: string;
@@ -173,6 +175,7 @@
 									>
 								{/if}
 							</a>
+							<TvLink exchange={h.exchangeCode} symbol={h.symbol} />
 						</li>
 					{/each}
 				</ul>
@@ -296,7 +299,14 @@
 		font-weight: 600;
 		overflow-wrap: anywhere;
 	}
+	.hyps li {
+		display: flex;
+		align-items: center;
+		gap: var(--s2);
+	}
 	.hyps a {
+		flex: 1;
+		min-width: 0;
 		display: flex;
 		align-items: baseline;
 		gap: var(--s2);

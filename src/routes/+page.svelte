@@ -15,6 +15,7 @@
 	import Check from '@lucide/svelte/icons/check';
 	import type { GroupStats, PeriodKey } from '#lib/groups.js';
 	import Mark from '#lib/Mark.svelte';
+	import TvLink from '#lib/TvLink.svelte';
 	import { loadMarks, marks, signalMark } from '#lib/marks.svelte.js';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import TopBar from '#lib/TopBar.svelte';
@@ -399,6 +400,7 @@
 				</span>
 			</span>
 		</button>
+		<span class="tvpos" style:transform={dx ? `translateX(${dx}px)` : undefined}><TvLink exchange={h.exchangeCode} symbol={h.symbol} /></span>
 	</li>
 {/snippet}
 
@@ -767,7 +769,18 @@
 	.dir.short {
 		color: var(--down);
 	}
+	/* the chart on TradingView without opening the card: on the name's line, the name gives way */
+	.tvpos {
+		position: absolute;
+		right: var(--s4);
+		top: 50%;
+		margin-top: -7px;
+	}
+	.group .tvpos {
+		right: var(--s3);
+	}
 	.mid {
+		padding-right: 40px;
 		color: var(--muted);
 		overflow: hidden;
 		text-overflow: ellipsis;

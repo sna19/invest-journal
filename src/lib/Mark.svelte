@@ -8,8 +8,8 @@
 	 * One mark (30.11.2026). In a list it is small and answers a tap or the mouse with its meaning: the hint on a
 	 * computer, a line at the bottom on the phone — the quick reference the owner asked for.
 	 */
-	let { def, state = null, size = 18, quiet = false }: { def: MarkDef; state?: SecurityMark | null; size?: number; quiet?: boolean } = $props();
-	const text = $derived(markText(def, state, lang() === 'en'));
+	let { def, state = null, size = 18, quiet = false, say }: { def: MarkDef; state?: SecurityMark | null; size?: number; quiet?: boolean; say?: string } = $props();
+	const text = $derived(say ?? markText(def, state, lang() === 'en'));
 	const hex = $derived(COLORS[def.color]?.hex ?? COLORS.slate.hex);
 	const Icon = $derived(isIcon(def.glyph) ? MARK_ICONS[def.glyph.slice(2)] : null);
 	const letters = $derived(isText(def.glyph));

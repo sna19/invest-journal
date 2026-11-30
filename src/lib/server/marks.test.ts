@@ -4,7 +4,7 @@ import { autoMark, cleanGlyph, firstLetter, isText, markText } from '../marks.js
 import { openApp, openMarket } from './db.js';
 import { createGroup } from './groups.js';
 import { createHypothesis, InputError } from './journal.js';
-import { HYP, listMarks, saveMark, securityMarks } from './marks.js';
+import { HYP, listMarks, saveMark, securityMarks, securityTraits } from './marks.js';
 import { createPortfolio } from './portfolio.js';
 import { sources } from './schema/app.js';
 import { securities } from './schema/market.js';
@@ -48,7 +48,7 @@ describe('marks in the journal', () => {
 		const defs = listMarks(s.app.sqlite);
 		expect(defs.find((d) => d.key === `portfolio:${p.id}`)).toMatchObject({ glyph: 'О', frame: 'circle', show: true, auto: true });
 		expect(defs.find((d) => d.key === `group:${g}`)).toMatchObject({ glyph: 'И', frame: 'square', show: true });
-		expect(defs.filter((d) => d.type === 'system').map((d) => d.name)).toEqual(['Открытая гипотеза', 'Рекомендация', 'Целевая цена', 'Мнение', 'Новость']);
+		expect(defs.filter((d) => d.type === 'system').map((d) => d.name)).toEqual(['Открытая гипотеза', 'Рекомендация', 'Целевая цена', 'Мнение', 'Новость', 'Высокие дивиденды']);
 		const saved = saveMark(s.app.sqlite, { type: 'portfolio', id: p.id, glyph: '🇮🇱', color: 'teal', frame: 'none', label: ' долгосрок ' });
 		expect(saved).toMatchObject({ glyph: '🇮🇱', color: 'teal', frame: 'none', label: 'долгосрок', auto: false, show: true });
 		expect(() => saveMark(s.app.sqlite, { type: 'portfolio', id: p.id, color: 'neon' })).toThrow(InputError);
@@ -80,5 +80,25 @@ describe('marks in the journal', () => {
 		expect(markText({ ...d, label: 'долгосрок' }, { k: d.key, s: 'plan_sell' }, true)).toBe('Основной: held · want to sell — долгосрок');
 		expect(markText(defs.find((x) => x.key === HYP)!, { k: HYP, s: 'open', n: 2 })).toBe('Открытая гипотеза ×2');
 		expect(markText(defs.find((x) => x.key === 'system:4')!, null)).toBe('Мнение');
+	});
+
+	it('a high dividend yield: the payments of a year over the last close, from 4%', () => {
+		const s = setup();
+		const [a, b, c] = [s.add('AAA'), s.add('BBB'), s.add('CCC')];
+		const m = s.market.sqlite;
+		const day = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+		for (const id of [a, b, c]) for (const [d, p] of [[day(400), 100], [day(1), 100]] as const) m.prepare(`insert into market_prices_daily (security_id, date, close, provider_code) values (?, ?, ?, 'test')`).run(id, d, p);
+		const cols = (m.prepare(`pragma table_info(market_corporate_actions)`).all() as { name: string; notnull: number; dflt_value: unknown; pk: number }[]).filter((x) => x.notnull && x.dflt_value === null && !x.pk).map((x) => x.name);
+		const pay = (id: number, d: string, amount: number) => {
+			const v: Record<string, unknown> = { security_id: id, kind: 'dividend', ex_date: d, amount, provider_code: 'test' };
+			const names = [...new Set([...Object.keys(v), ...cols])];
+			m.prepare(`insert into market_corporate_actions (${names.join(',')}) values (${names.map(() => '?').join(',')})`).run(...names.map((n) => v[n] ?? 'test'));
+		};
+		pay(a, day(200), 3);
+		pay(a, day(20), 2.5);
+		pay(b, day(100), 2);
+		pay(c, day(380), 9);
+		expect(securityTraits(m, [a, b, c])).toEqual({ [a]: { dy: 5.5 } });
+		expect(securityTraits(m, [])).toEqual({});
 	});
 });

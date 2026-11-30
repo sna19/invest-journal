@@ -1,9 +1,9 @@
 <script lang="ts">
 	import Mark from './Mark.svelte';
-	import { loadMarks, marks } from './marks.svelte.js';
+	import { DIVIDEND, loadMarks, marks, traits, wantTraits } from './marks.svelte.js';
 	import { showToast } from './toast.svelte.js';
 	import { markText } from './marks.js';
-	import { lang } from './i18n.js';
+	import { lang, loc, tx } from './i18n.js';
 
 	/**
 	 * The marks of a security, wherever it is listed: the portfolios that hold or plan it, the hypotheses it is in.
@@ -12,7 +12,15 @@
 	let { id, not = [], max = 3 }: { id: number; not?: string[]; max?: number } = $props();
 	$effect(() => {
 		loadMarks();
+		wantTraits(id);
 	});
+	// a high dividend yield: the security's own mark, with the figure in its hint
+	const dy = $derived(marks.defs[DIVIDEND]?.show && !not.includes('dividend') ? traits[id]?.dy : undefined);
+	const dyText = $derived(
+		dy === undefined
+			? ''
+			: `${tx('Высокие дивиденды', 'High dividends')}: ${dy.toLocaleString(loc(), { maximumFractionDigits: 1 })}% ${tx('за 12 мес.', 'over 12 months')}${dy >= 10 ? tx(' — очень много: проверь, не разовая ли выплата и выдержит ли её прибыль', ' — very high: check for a one-off payment and whether the profit covers it') : ''}`
+	);
 	const list = $derived((marks.bySecurity[id] ?? []).filter((m) => marks.defs[m.k] && !not.some((x) => m.k === x || m.k.startsWith(x + ':'))));
 	const more = $derived(list.slice(max));
 
@@ -23,8 +31,9 @@
 	}
 </script>
 
-{#if list.length}
+{#if list.length || dy !== undefined}
 	<span class="marks">
+		{#if dy !== undefined}<Mark def={marks.defs[DIVIDEND]} say={dyText} />{/if}
 		{#each list.slice(0, max) as m (m.k + m.s)}<Mark def={marks.defs[m.k]} state={m} />{/each}
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 		{#if more.length}<span class="more" title={more.map((m) => markText(marks.defs[m.k], m, lang() === 'en')).join('\n')} onclick={rest}>+{more.length}</span>{/if}

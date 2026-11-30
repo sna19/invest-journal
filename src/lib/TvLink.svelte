@@ -34,21 +34,30 @@
 	}
 </script>
 
-<a class="tv" href={tradingViewUrl(exchange, symbol)} target="_blank" rel="noopener noreferrer" title={tx('График на TradingView', 'Chart on TradingView')} aria-label="{symbol}: {tx('график на TradingView', 'chart on TradingView')}" onclick={open}>TV ↗</a>
+<a class="tv" href={tradingViewUrl(exchange, symbol)} target="_blank" rel="noopener noreferrer" title={tx('График на TradingView', 'Chart on TradingView')} aria-label="{symbol}: {tx('график на TradingView', 'chart on TradingView')}" onclick={open}>
+	<!-- TradingView's own sign: the link leads to their site (30.11.2026 — an icon instead of «TV ↗») -->
+	<svg viewBox="0 0 36 28" width="18" height="14" aria-hidden="true"><path d="M14 22H7V11H0V4h14v18zM28 22h-8l7.5-18h8L28 22z" /><circle cx="20" cy="8" r="4" /></svg>
+</a>
 
 <style>
 	.tv {
 		display: inline-flex;
+		flex: none;
 		align-items: center;
-		padding: 0 6px;
-		min-height: 22px;
+		justify-content: center;
+		width: 30px;
+		height: 22px;
 		border: 1px solid var(--line);
 		border-radius: 6px;
-		color: var(--link);
-		font-size: var(--fs-xs);
-		font-weight: 600;
-		text-decoration: none;
-		white-space: nowrap;
+		background: var(--surface);
+		color: var(--text);
 		vertical-align: middle;
+	}
+	.tv:hover {
+		border-color: var(--link);
+		color: var(--link);
+	}
+	svg {
+		fill: currentColor;
 	}
 </style>

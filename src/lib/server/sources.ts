@@ -102,6 +102,7 @@ export function sourceCard(db: AppDb, id: number, f: StatsFilter = {}) {
 			h: {
 				id: hypotheses.id,
 				symbol: hypotheses.symbol,
+				exchangeCode: hypotheses.exchangeCode,
 				direction: hypotheses.direction,
 				signalType: hypotheses.signalType,
 				status: hypotheses.status,
