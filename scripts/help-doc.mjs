@@ -11,6 +11,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 /** @type {Record<string, string>} */
 export const WHERE = {
 	'hypothesis.list': 'Экран «Гипотезы», заголовок',
+	'hypothesis.groups': 'Экран «Гипотезы», строка кнопок над списком',
 	'hypothesis.signal_type': 'Форма «Новая гипотеза», поле «Тип сигнала»',
 	'hypothesis.horizon': 'Форма, поле «Срок»',
 	'hypothesis.default_horizon': 'Форма, подсказка «3 месяца по умолчанию»',

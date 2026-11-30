@@ -8,6 +8,11 @@
 	import { replaceState } from '$app/navigation';
 	import StickyNote from '@lucide/svelte/icons/sticky-note';
 	import Flag from '@lucide/svelte/icons/flag';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import Ellipsis from '@lucide/svelte/icons/ellipsis';
+	import Check from '@lucide/svelte/icons/check';
+	import type { GroupStats, PeriodKey } from '#lib/groups.js';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import TopBar from '#lib/TopBar.svelte';
 	import Empty from '#lib/Empty.svelte';
@@ -40,6 +45,141 @@
 	let reason = $state('');
 	let closeError = $state<string | null>(null);
 
+	// ── groups (30.11.2026): a strategy is a basket — folded and unfolded, with its common result
+	interface Group extends GroupStats {
+		id: number;
+		name: string;
+		note: string | null;
+		auto: boolean;
+	}
+	interface Detail {
+		asOf: string | null;
+		periods: { key: PeriodKey; r: number; x: number }[];
+		parts: { id: number; symbol: string; weight: number; x: number; part: number }[];
+	}
+	const FOLDED = 'hypothesis-groups-folded';
+	const PERIOD: Record<PeriodKey, [string, string]> = { day: ['День', 'Day'], week: ['Неделя', 'Week'], month: ['Месяц', 'Month'], m3: ['3 мес.', '3 mo'], m6: ['6 мес.', '6 mo'], year: ['Год', 'Year'] };
+	let groups = $state<Group[]>([]);
+	let folded = $state<Record<number, boolean>>({});
+	let details = $state<Record<number, Detail>>({});
+	let selecting = $state(false);
+	let picked = $state<Record<number, boolean>>({});
+	/** the hypotheses being put into a group: the sheet with the groups is open */
+	let moving = $state<number[] | null>(null);
+	let newName = $state('');
+	let groupError = $state<string | null>(null);
+	let editing = $state<Group | null>(null);
+	let editName = $state('');
+	let editNote = $state('');
+	let sureDelete = $state(false);
+	/** a mouse drags rows between groups; a finger has the swipes, so it moves them through «В группу…» */
+	let mouse = $state(false);
+	let dragIds = $state<number[] | null>(null);
+	let over = $state<number | 'none' | null>(null);
+
+	const pickedIds = $derived(Object.keys(picked).filter((k) => picked[Number(k)]).map(Number));
+	const sections = $derived(
+		groups
+			.map((g) => ({ g, rows: (items ?? []).filter((r) => r.h.groupId === g.id) }))
+			// a group shows with the members the filter leaves; an empty new one — so that it can be filled
+			.filter((s) => s.rows.length > 0 || (s.g.n === 0 && status !== 'closed'))
+	);
+	const loose = $derived((items ?? []).filter((r) => !groups.some((g) => g.id === r.h.groupId)));
+
+	async function loadDetail(id: number) {
+		const j = await fetch(`/api/hypothesis-groups/${id}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+		if (j) details[id] = j;
+	}
+	function fold(id: number) {
+		folded[id] = !folded[id];
+		try {
+			localStorage.setItem(FOLDED, JSON.stringify(folded));
+		} catch {
+			/* ignore */
+		}
+		if (!folded[id]) loadDetail(id);
+	}
+	function foldAll(v: boolean) {
+		for (const s of sections) folded[s.g.id] = v;
+		try {
+			localStorage.setItem(FOLDED, JSON.stringify(folded));
+		} catch {
+			/* ignore */
+		}
+		if (!v) for (const s of sections) loadDetail(s.g.id);
+	}
+	const send = (url: string, method: string, body: unknown) => fetch(url, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+
+	async function moveTo(groupId: number | null, ids: number[]) {
+		groupError = null;
+		const r = await send('/api/hypothesis-groups/assign', 'POST', { groupId, hypothesisIds: ids });
+		if (!r.ok) return (groupError = tl((await r.json().catch(() => ({}))).message) || tx('Не получилось', 'It did not work'));
+		const g = groups.find((x) => x.id === groupId);
+		showToast(g ? `${tx('В группе', 'In the group')} «${g.name}»: ${ids.length}` : tx('Убрано из группы', 'Taken out of the group'));
+		doneMoving();
+	}
+	async function createGroup(ids: number[]) {
+		groupError = null;
+		const r = await send('/api/hypothesis-groups', 'POST', { name: newName, hypothesisIds: ids });
+		const j = await r.json().catch(() => ({}));
+		if (!r.ok) return (groupError = tl(j.message) || tx('Не получилось', 'It did not work'));
+		showToast(`${tx('Группа создана', 'Group created')}: ${newName.trim()}`);
+		doneMoving();
+	}
+	function doneMoving() {
+		moving = null;
+		newName = '';
+		selecting = false;
+		picked = {};
+		details = {};
+		load();
+	}
+	function edit(g: Group) {
+		editing = g;
+		editName = g.name;
+		editNote = g.note ?? '';
+		sureDelete = false;
+		groupError = null;
+	}
+	async function saveGroup() {
+		if (!editing) return;
+		const r = await send(`/api/hypothesis-groups/${editing.id}`, 'PATCH', { name: editName, note: editNote });
+		if (!r.ok) return (groupError = tl((await r.json().catch(() => ({}))).message) || tx('Не получилось', 'It did not work'));
+		editing = null;
+		load();
+	}
+	async function removeGroup() {
+		if (!editing) return;
+		if (!sureDelete) return (sureDelete = true);
+		await fetch(`/api/hypothesis-groups/${editing.id}`, { method: 'DELETE' });
+		showToast(tx('Группа расформирована — гипотезы в общем списке', 'Group dissolved — the hypotheses are in the common list'));
+		editing = null;
+		load();
+	}
+
+	function dragStart(e: DragEvent, id: number) {
+		// a drag is not a swipe
+		start = null;
+		swipe = null;
+		const ids = selecting && picked[id] ? pickedIds : [id];
+		e.dataTransfer?.setData('text/plain', ids.join(','));
+		if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+		// after the event: Chrome drops a drag whose start changes the page (the «Без группы» zone appears)
+		setTimeout(() => (dragIds = ids));
+	}
+	function dragOver(e: DragEvent, target: number | 'none') {
+		if (!dragIds) return;
+		e.preventDefault();
+		over = target;
+	}
+	function drop(e: DragEvent, target: number | 'none') {
+		e.preventDefault();
+		const ids = dragIds;
+		dragIds = null;
+		over = null;
+		if (ids?.length) moveTo(target === 'none' ? null : target, ids);
+	}
+
 	async function load() {
 		const p = new URLSearchParams({ status, mode, market });
 		if (defaultOnly) p.set('defaultHorizon', '1');
@@ -48,6 +188,8 @@
 			if (!r.ok) throw new Error();
 			const j = await r.json();
 			items = j.items;
+			groups = j.groups ?? [];
+			for (const g of groups) if (!folded[g.id] && !details[g.id]) loadDetail(g.id);
 			late = j.late;
 			lastPricesAt = j.lastPricesAt;
 			problem = undefined;
@@ -76,6 +218,12 @@
 		} catch {
 			/* ignore */
 		}
+		try {
+			folded = JSON.parse(localStorage.getItem(FOLDED) ?? '{}') ?? {};
+		} catch {
+			/* ignore */
+		}
+		mouse = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 		const o = Number(page.url.searchParams.get('open'));
 		if (o) {
 			openId = o;
@@ -140,7 +288,7 @@
 		start = { x: e.clientX, y: e.clientY, id, horizontal: null };
 	}
 	function move(e: PointerEvent) {
-		if (!start) return;
+		if (!start || selecting) return;
 		const dx = e.clientX - start.x;
 		const dy = e.clientY - start.y;
 		if (start.horizontal === null && Math.hypot(dx, dy) > 10) start.horizontal = Math.abs(dx) > Math.abs(dy) * 1.5;
@@ -165,7 +313,9 @@
 	}
 	function tap(id: number) {
 		// a tap, not the end of a swipe
-		if (!swipe) openId = id;
+		if (swipe) return;
+		if (selecting) picked[id] = !picked[id];
+		else openId = id;
 	}
 
 	let pull = $state(0);
@@ -201,6 +351,52 @@
 
 <svelte:head><title>{tx('Гипотезы', 'Hypotheses')} · {tx('Журнал гипотез', 'Hypothesis journal')}</title></svelte:head>
 <svelte:window onpointermove={move} onpointerup={up} onpointercancel={up} />
+
+{#snippet row(r: Row)}
+	{@const h = r.h}
+	{@const dx = swipe?.id === h.id ? swipe.dx : 0}
+	<li class="swipe" class:picked={selecting && picked[h.id]}>
+		<div class="behind left" class:armed={dx > THRESHOLD}><StickyNote size={20} /> {tx('Заметка', 'Note')}</div>
+		<div class="behind right" class:armed={dx < -THRESHOLD}>{tx('Закрыть', 'Close')} <Flag size={20} /></div>
+		<button
+			class="row"
+			style:transform={dx ? `translateX(${dx}px)` : undefined}
+			onpointerdown={(e) => down(e, h.id)}
+			onclick={() => tap(h.id)}
+			draggable={mouse}
+			ondragstart={(e) => dragStart(e, h.id)}
+			ondragend={() => ((dragIds = null), (over = null))}
+			aria-label="{h.symbol}: {selecting ? tx('выбрать', 'pick') : tx('открыть карточку', 'open the card')}"
+			aria-pressed={selecting ? !!picked[h.id] : undefined}
+		>
+			<span class="top">
+				{#if selecting}<span class="tick" class:on={picked[h.id]}>{#if picked[h.id]}<Check size={14} />{/if}</span>{/if}
+				<b class="sym">{h.symbol}</b><ScoreDot id={h.securityId} />
+				<span class="dir {h.direction}">{h.direction === 'long' ? tx('▲ рост', '▲ up') : tx('▼ падение', '▼ down')}</span>
+				<span class="grow"></span>
+				{#if h.entryPrice === null}
+					<span class="wait">{tx('ожидает цену', 'awaits a price')}</span>
+				{:else if noResultYet(h)}
+					<span class="wait">{tx('результат', 'result')} {nextPricesRun().startsWith('сегодня') ? tx('сегодня', 'today') : tx('завтра', 'tomorrow')}</span>
+				{:else}
+					{#if !selecting}<Spark points={r.spark ?? null} />{/if}
+					<b class="res"><Pct value={shown(h).x} /></b>
+				{/if}
+			</span>
+			<span class="mid">{h.securityName}</span>
+			<span class="bottom">
+				<span class="src">{tl(r.sourceName)} · {tl(SIGNAL[h.signalType])}{#if h.mode === 'real'}{' · '}<b>{tx('реальные', 'real')}</b>{/if}</span>
+				<span class="when">
+					{#if h.status === 'open'}
+						{days(h.horizonDate) > 0 ? `${days(h.horizonDate)} ${tx('дн.', 'd')}` : tx('сегодня', 'today')}{#if h.horizonSource === 'default'}&nbsp;·&nbsp;{tx('по умолч.', 'default')}{/if}
+					{:else}
+						{h.outcome === 'hit' ? tx('сработала', 'came true') : tx('не сработала', 'failed')}{h.status === 'closed_early' ? `, ${tx('досрочно', 'early')}` : ''} · {short(h.exitDate ?? h.horizonDate)}
+					{/if}
+				</span>
+			</span>
+		</button>
+	</li>
+{/snippet}
 
 <div class="pull" style:height="{refreshing ? 40 : pull}px" aria-hidden={!refreshing}>
 	<span class:spin={refreshing} style:transform="rotate({pull * 4}deg)"><RefreshCw size={20} /></span>
@@ -260,47 +456,80 @@
 			<span>{tx('Справа — превышение над бенчмарком. Смахните строку вправо — заметка, влево — досрочное закрытие.', 'On the right — excess over the benchmark. Swipe a row right for a note, left to close early.')}</span>
 			<HelpIcon topicKey="result.excess" label={tx('превышение', 'excess')} />
 		</p>
-		<ul class="list">
-			{#each items as r (r.h.id)}
-				{@const h = r.h}
-				{@const dx = swipe?.id === h.id ? swipe.dx : 0}
-				<li class="swipe">
-					<div class="behind left" class:armed={dx > THRESHOLD}><StickyNote size={20} /> {tx('Заметка', 'Note')}</div>
-					<div class="behind right" class:armed={dx < -THRESHOLD}>{tx('Закрыть', 'Close')} <Flag size={20} /></div>
-					<button
-						class="row"
-						style:transform={dx ? `translateX(${dx}px)` : undefined}
-						onpointerdown={(e) => down(e, h.id)}
-						onclick={() => tap(h.id)}
-						aria-label="{h.symbol}: {tx('открыть карточку', 'open the card')}"
-					>
-						<span class="top">
-							<b class="sym">{h.symbol}</b><ScoreDot id={h.securityId} />
-							<span class="dir {h.direction}">{h.direction === 'long' ? tx('▲ рост', '▲ up') : tx('▼ падение', '▼ down')}</span>
-							<span class="grow"></span>
-							{#if h.entryPrice === null}
-								<span class="wait">{tx('ожидает цену', 'awaits a price')}</span>
-							{:else if noResultYet(h)}
-								<span class="wait">{tx('результат', 'result')} {nextPricesRun().startsWith('сегодня') ? tx('сегодня', 'today') : tx('завтра', 'tomorrow')}</span>
-							{:else}
-								<Spark points={r.spark ?? null} />
-								<b class="res"><Pct value={shown(h).x} /></b>
-							{/if}
-						</span>
-						<span class="mid">{h.securityName}</span>
-						<span class="bottom">
-							<span class="src">{tl(r.sourceName)} · {tl(SIGNAL[h.signalType])}{#if h.mode === 'real'}{' · '}<b>{tx('реальные', 'real')}</b>{/if}</span>
-							<span class="when">
-								{#if h.status === 'open'}
-									{days(h.horizonDate) > 0 ? `${days(h.horizonDate)} ${tx('дн.', 'd')}` : tx('сегодня', 'today')}{#if h.horizonSource === 'default'}&nbsp;·&nbsp;{tx('по умолч.', 'default')}{/if}
-								{:else}
-									{h.outcome === 'hit' ? tx('сработала', 'came true') : tx('не сработала', 'failed')}{h.status === 'closed_early' ? `, ${tx('досрочно', 'early')}` : ''} · {short(h.exitDate ?? h.horizonDate)}
-								{/if}
+		<div class="tools">
+			{#if selecting}
+				<b>{tx('Выбрано', 'Picked')}: {pickedIds.length}</b>
+				<span class="grow"></span>
+				<button class="tool on" disabled={!pickedIds.length} onclick={() => ((moving = pickedIds), (groupError = null))}>{tx('В группу…', 'To a group…')}</button>
+				<button class="tool" onclick={() => ((selecting = false), (picked = {}))}>{tx('Отмена', 'Cancel')}</button>
+			{:else}
+				<button class="tool" onclick={() => (selecting = true)}>{tx('Выбрать', 'Pick')}</button>
+				<button class="tool" onclick={() => ((moving = []), (groupError = null))}>{tx('+ Группа', '+ Group')}</button>
+				{#if sections.length}
+					<button class="tool" onclick={() => foldAll(!sections.every((s) => folded[s.g.id]))}>{sections.every((s) => folded[s.g.id]) ? tx('Развернуть', 'Unfold') : tx('Свернуть', 'Fold')}</button>
+				{/if}
+				<span class="grow"></span>
+				<HelpIcon topicKey="hypothesis.groups" label={tx('группы гипотез', 'groups of hypotheses')} />
+			{/if}
+		</div>
+
+		{#each sections as { g, rows } (g.id)}
+			{@const d = details[g.id]}
+			<section class="group" class:over={over === g.id} ondragover={(e) => dragOver(e, g.id)} ondragleave={() => over === g.id && (over = null)} ondrop={(e) => drop(e, g.id)} aria-label={g.name}>
+				<div class="ghead">
+					<button class="gfold" onclick={() => fold(g.id)} aria-expanded={!folded[g.id]}>
+						{#if folded[g.id]}<ChevronRight size={18} />{:else}<ChevronDown size={18} />{/if}
+						<span class="gname">
+							<b>{g.name}</b>
+							<span class="gsub">
+								{#if g.counted}{g.ahead} {tx('из', 'of')} {g.counted} {tx('впереди бенчмарка', 'ahead of the benchmark')}{:else}{g.n ? tx('результата ещё нет', 'no result yet') : tx('пусто', 'empty')}{/if}{#if g.n}{' · '}{g.open ? `${g.open} ${tx('откр.', 'open')}` : tx('все закрыты', 'all closed')}{/if}{#if g.mixed}{' · '}<b class="mix">{tx('симуляция + реальные', 'simulation + real')}</b>{/if}
 							</span>
 						</span>
+						<b class="gres"><Pct value={g.x} /></b>
 					</button>
-				</li>
-			{/each}
+					<button class="gmenu" onclick={() => edit(g)} aria-label="{g.name}: {tx('название, заметка, расформировать', 'name, note, dissolve')}"><Ellipsis size={18} /></button>
+				</div>
+				{#if !folded[g.id]}
+					{#if g.counted}
+						<div class="gstats">
+							<table>
+								<thead>
+									<tr><th></th><th>{tx('Группа', 'Group')}</th><th>{tx('Бенчмарк', 'Benchmark')}</th><th>{tx('Превышение', 'Excess')}</th></tr>
+								</thead>
+								<tbody>
+									<tr><th>{tx('С начала', 'Since the start')}</th><td><Pct value={g.r} plain /></td><td><Pct value={g.rb} plain /></td><td><b><Pct value={g.x} /></b></td></tr>
+									{#each d?.periods ?? [] as p (p.key)}
+										<tr><th>{tx(...PERIOD[p.key])}</th><td><Pct value={p.r} plain /></td><td><Pct value={Math.round((p.r - p.x) * 100) / 100} plain /></td><td><Pct value={p.x} /></td></tr>
+									{/each}
+								</tbody>
+							</table>
+							<p class="gnote">
+								{g.weighting === 'amount' ? tx('Веса — по суммам.', 'Weighted by the sums.') : tx('Равные доли.', 'Equal parts.')}
+								{#if d?.parts?.length}
+									{tx('Вклад в превышение:', 'Parts in the excess:')}
+									{#each d.parts.slice(0, 4) as c, i (c.id)}{i ? ', ' : ' '}{c.symbol} {c.part > 0 ? '+' : c.part < 0 ? '−' : ''}{Math.abs(c.part).toLocaleString(loc(), { maximumFractionDigits: 1 })} {tx('п.п.', 'pp')}{/each}{d.parts.length > 4 ? '…' : ''}
+								{/if}
+								{#if rows.length < g.n}{' '}{tx(`Показано ${rows.length} из ${g.n} — итог по всем.`, `${rows.length} of ${g.n} shown — the total is of all.`)}{/if}
+							</p>
+						</div>
+					{/if}
+					{#if g.note}<p class="gnote text">{g.note}</p>{/if}
+					{#if rows.length}
+						<ul class="list">
+							{#each rows as r (r.h.id)}{@render row(r)}{/each}
+						</ul>
+					{:else}
+						<p class="gnote">{mouse ? tx('Перетащите сюда гипотезы или выберите их и нажмите «В группу…».', 'Drag hypotheses here or pick them and press «To a group…».') : tx('Нажмите «Выбрать», отметьте гипотезы и «В группу…».', 'Press «Pick», mark hypotheses and «To a group…».')}</p>
+					{/if}
+				{/if}
+			</section>
+		{/each}
+
+		{#if sections.length && (loose.length || dragIds)}
+			<h2 class="loose" class:drag={!!dragIds} class:over={over === 'none'} ondragover={(e) => dragOver(e, 'none')} ondragleave={() => over === 'none' && (over = null)} ondrop={(e) => drop(e, 'none')}>{tx('Без группы', 'Not in a group')}</h2>
+		{/if}
+		<ul class="list" ondragover={(e) => dragOver(e, 'none')} ondrop={(e) => drop(e, 'none')}>
+			{#each loose as r (r.h.id)}{@render row(r)}{/each}
 		</ul>
 	{/if}
 </div>
@@ -308,6 +537,44 @@
 {#if opened}
 	<Sheet title="{opened.h.symbol} {opened.h.direction === 'long' ? tx('▲ Рост', '▲ Up') : tx('▼ Падение', '▼ Down')}" onclose={() => (openId = null)}>
 		<HypothesisCard row={opened} onchange={changed} onclose={() => (openId = null)} />
+		{#if opened.h.status !== 'cancelled'}
+			{@const g = groups.find((x) => x.id === opened.h.groupId)}
+			<p class="ingroup">
+				<span>{tx('Группа', 'Group')}: <b>{g?.name ?? tx('нет', 'none')}</b></span>
+				<button class="tool" onclick={() => ((moving = [opened.h.id]), (groupError = null), (openId = null))}>{g ? tx('Сменить…', 'Change…') : tx('В группу…', 'To a group…')}</button>
+			</p>
+		{/if}
+	</Sheet>
+{/if}
+
+{#if moving}
+	{@const ids = moving}
+	{@const inGroup = (items ?? []).some((r) => ids.includes(r.h.id) && r.h.groupId)}
+	<Sheet title={ids.length ? `${tx('В группу', 'To a group')} · ${ids.length}` : tx('Новая группа', 'New group')} onclose={() => (moving = null)}>
+		{#if ids.length && groups.length}
+			<ul class="pickgroup">
+				{#each groups as g (g.id)}
+					<li><button onclick={() => moveTo(g.id, ids)}><b>{g.name}</b><span class="muted">{g.n}</span></button></li>
+				{/each}
+			</ul>
+		{/if}
+		<label class="lbl" for="gname">{ids.length ? tx('Или новая группа', 'Or a new group') : tx('Название', 'Name')}</label>
+		<input id="gname" class="note" maxlength="80" placeholder={tx('Например: ИИ-инфраструктура, 1-й квартал', 'E.g. AI infrastructure, Q1')} bind:value={newName} />
+		{#if groupError}<p class="err">{groupError}</p>{/if}
+		<button class="primary" disabled={!newName.trim()} onclick={() => createGroup(ids)}>{ids.length ? tx('Создать и положить', 'Create and put in') : tx('Создать группу', 'Create the group')}</button>
+		{#if inGroup}<button class="plain" onclick={() => moveTo(null, ids)}>{tx('Убрать из группы', 'Take out of the group')}</button>{/if}
+	</Sheet>
+{/if}
+
+{#if editing}
+	<Sheet title={tx('Группа', 'Group')} onclose={() => (editing = null)}>
+		<label class="lbl" for="ename">{tx('Название', 'Name')}</label>
+		<input id="ename" class="note" maxlength="80" bind:value={editName} />
+		<label class="lbl" for="enote">{tx('Что проверяет эта группа', 'What this group tests')}</label>
+		<textarea id="enote" class="note" rows="3" placeholder={tx('Одна-две фразы: какая идея объединяет эти бумаги', 'One or two sentences: the idea these securities share')} bind:value={editNote}></textarea>
+		{#if groupError}<p class="err">{groupError}</p>{/if}
+		<button class="primary" disabled={!editName.trim()} onclick={saveGroup}>{tx('Сохранить', 'Save')}</button>
+		<button class="plain danger" onclick={removeGroup}>{sureDelete ? tx('Точно расформировать? Гипотезы останутся', 'Dissolve for sure? The hypotheses stay') : tx('Расформировать группу', 'Dissolve the group')}</button>
 	</Sheet>
 {/if}
 
@@ -498,6 +765,222 @@
 	}
 	.res {
 		font-size: var(--fs-m);
+	}
+	.tools {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--s2);
+		margin-bottom: var(--s3);
+	}
+	.tool {
+		min-height: 36px;
+		padding: 0 var(--s3);
+		border: 1px solid var(--line);
+		border-radius: var(--r-pill);
+		background: var(--surface);
+		font-size: var(--fs-s);
+		white-space: nowrap;
+		cursor: pointer;
+	}
+	.tool.on {
+		background: var(--text);
+		border-color: var(--text);
+		color: var(--bg);
+	}
+	.tool:disabled {
+		opacity: 0.5;
+	}
+	.group {
+		margin-bottom: var(--s3);
+		border: 1px solid var(--line);
+		border-radius: var(--r2);
+		background: var(--surface-2);
+	}
+	.group.over,
+	.loose.over {
+		outline: 2px dashed var(--accent);
+		outline-offset: 2px;
+	}
+	.group > .list,
+	.group > .gnote,
+	.gstats {
+		margin: 0 4px 4px;
+	}
+	.group .row {
+		padding-inline: var(--s3);
+	}
+	.ghead {
+		display: flex;
+		align-items: stretch;
+	}
+	.gfold {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		align-items: center;
+		gap: var(--s2);
+		min-height: 52px;
+		padding: var(--s2) 0 var(--s2) var(--s2);
+		border: none;
+		background: none;
+		color: var(--text);
+		text-align: left;
+		cursor: pointer;
+	}
+	.gname {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+	}
+	.gname > b {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.gsub {
+		font-size: var(--fs-xs);
+		color: var(--muted);
+	}
+	.mix {
+		color: var(--warn-text);
+	}
+	.gres {
+		flex: none;
+	}
+	.gmenu {
+		flex: none;
+		width: 44px;
+		border: none;
+		background: none;
+		color: var(--muted);
+		cursor: pointer;
+	}
+	.gstats {
+		padding: var(--s2) var(--s3);
+		border-radius: var(--r2);
+		background: var(--surface);
+	}
+	.gstats table {
+		width: 100%;
+		border-collapse: collapse;
+		font-size: var(--fs-s);
+	}
+	.gstats th,
+	.gstats td {
+		padding: 2px var(--s2) 2px 0;
+		text-align: right;
+		white-space: nowrap;
+		font-weight: 400;
+	}
+	.gstats thead th {
+		font-size: var(--fs-xs);
+		color: var(--muted);
+	}
+	.gstats th:first-child {
+		text-align: left;
+		color: var(--muted);
+	}
+	.gnote {
+		margin-top: var(--s2);
+		font-size: var(--fs-xs);
+		color: var(--muted);
+		line-height: 1.4;
+	}
+	.gstats .gnote {
+		margin: var(--s2) 0 0;
+	}
+	.gnote.text {
+		padding: 0 var(--s2);
+		color: var(--text);
+		white-space: pre-wrap;
+	}
+	.loose {
+		margin: var(--s4) var(--s2) var(--s2);
+		font-size: var(--fs-s);
+		font-weight: 600;
+		color: var(--muted);
+	}
+	/* while a row is dragged the way out of a group stays in sight, however long the group is */
+	.loose.drag {
+		position: sticky;
+		bottom: calc(72px + env(safe-area-inset-bottom));
+		z-index: 2;
+		padding: var(--s3);
+		border-radius: var(--r2);
+		background: var(--surface);
+		box-shadow: 0 2px 10px rgb(0 0 0 / 0.2);
+	}
+	.swipe.picked {
+		outline: 2px solid var(--accent);
+	}
+	.tick {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		align-self: center;
+		flex: none;
+		width: 18px;
+		height: 18px;
+		border: 1.5px solid var(--muted);
+		border-radius: 50%;
+	}
+	.tick.on {
+		border-color: var(--accent);
+		background: var(--accent);
+		color: var(--accent-text);
+	}
+	.ingroup {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--s2);
+		margin: var(--s3) 0 0;
+		padding-top: var(--s3);
+		border-top: 1px solid var(--line);
+	}
+	.pickgroup {
+		list-style: none;
+		margin: 0 0 var(--s3);
+		padding: 0;
+		border-radius: var(--r2);
+		background: var(--bg);
+	}
+	.pickgroup li + li {
+		border-top: 1px solid var(--line);
+	}
+	.pickgroup button {
+		width: 100%;
+		display: flex;
+		justify-content: space-between;
+		gap: var(--s2);
+		min-height: 48px;
+		align-items: center;
+		padding: 0 var(--s3);
+		border: none;
+		background: none;
+		color: var(--text);
+		text-align: left;
+		cursor: pointer;
+	}
+	.lbl {
+		display: block;
+		margin-bottom: var(--s1, 4px);
+		font-size: var(--fs-s);
+		color: var(--muted);
+	}
+	.plain {
+		width: 100%;
+		min-height: 44px;
+		margin-top: var(--s2);
+		border: none;
+		background: none;
+		color: var(--link);
+		cursor: pointer;
+	}
+	.plain.danger {
+		color: var(--down);
 	}
 	.late {
 		display: block;

@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3';
 import { israelDate } from '../../hypothesis.js';
 import type { AppDb } from '../db.js';
 import { createHypothesis } from '../journal.js';
+import { autoGroup } from '../groups.js';
 import { setAuto } from '../portfolio.js';
 import { loadMonthly, type MonthlySec } from '../market/monthly.js';
 import { makeFetcher } from '../market/http.js';
@@ -204,7 +205,9 @@ export function recordMomentum(db: AppDb, app: Database.Database, market: Databa
 	const versionId = versionOf(app, v, p, sourceId);
 	const [y, m] = month.split('-').map(Number);
 	const end = new Date(Date.UTC(y, m - 1 + (p.rebalance === 'quarter' ? 3 : 1), 0)).toISOString().slice(0, 10);
+	const tags = `страновой моментум ${v}, ${month}`;
 	app.transaction(() => {
+		const groupId = c.picks.some((x) => !x.toSafe && ids.get(x.symbol)) ? autoGroup(app, tags) : undefined;
 		c.picks.forEach((x, i) => {
 			if (x.toSafe || !ids.get(x.symbol)) return;
 			createHypothesis(
@@ -221,10 +224,10 @@ export function recordMomentum(db: AppDb, app: Database.Database, market: Databa
 					mode: 'sim',
 					horizon: 'date',
 					horizonDate: end,
-					tags: `страновой моментум ${v}, ${month}`
+					tags
 				},
 				now,
-				{ modelVersionId: versionId }
+				{ modelVersionId: versionId, groupId }
 			);
 			out.recorded++;
 		});

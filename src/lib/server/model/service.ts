@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3';
 import { israelDate } from '../../hypothesis.js';
 import type { AppDb } from '../db.js';
 import { createHypothesis } from '../journal.js';
+import { autoGroup } from '../groups.js';
 import { setAuto } from '../portfolio.js';
 import { recordQuarterEntry } from '../snapshots.js';
 import { cleanParams, DEFAULTS, nextQuarter, runModel, universe, type Params, type Result, type Universe, type Variant } from './quarterly.js';
@@ -125,7 +126,10 @@ export function recordQuarter(db: AppDb, app: Database.Database, market: Databas
 	const sourceId = sourceOf(app, v, pool);
 	const versionId = versionOf(app, v, p, sourceId, pool);
 	const horizonDate = quarterLastDay(year, quarter);
+	const tags = pool === 'commodities' ? `модель сырьё ${v}, ${key}` : `модель ${v}, ${key}`;
 	app.transaction(() => {
+		// the quarter's candidates stand in one group: the model is judged by the basket (30.11.2026)
+		const groupId = r.candidates.length ? autoGroup(app, tags) : undefined;
 		for (const c of r.candidates) {
 			createHypothesis(
 				db,
@@ -141,10 +145,10 @@ export function recordQuarter(db: AppDb, app: Database.Database, market: Databas
 					mode: 'sim',
 					horizon: 'date',
 					horizonDate,
-					tags: pool === 'commodities' ? `модель сырьё ${v}, ${key}` : `модель ${v}, ${key}`
+					tags
 				},
 				now,
-				{ modelVersionId: versionId }
+				{ modelVersionId: versionId, groupId }
 			);
 			out.recorded++;
 		}

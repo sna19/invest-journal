@@ -7,6 +7,7 @@ import * as appSchema from './schema/app.js';
 import * as marketSchema from './schema/market.js';
 import { seedApp, seedMarket } from './seed.js';
 import { appFileOf, currentUserId } from './auth.js';
+import { nameAutoGroups } from './groups.js';
 
 /** Volumes (spec section 10): databases in /data, backups in /backups, raw provider answers in /raw. */
 export const dataDir = resolve(process.env.DATA_DIR ?? 'data');
@@ -48,6 +49,7 @@ function backupBeforeMigrations(sqlite: Database.Database, journal: string, path
 export function openApp(path: string) {
 	const a = open(path, appSchema, join(migrationsDir, 'app')) as { sqlite: Database.Database; db: AppDb };
 	seedApp(a.db);
+	nameAutoGroups(a.sqlite);
 	return a;
 }
 

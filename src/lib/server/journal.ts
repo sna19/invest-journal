@@ -12,7 +12,7 @@ import {
 	type HypothesisInput
 } from '../hypothesis.js';
 import type { AppDb } from './db.js';
-import { articles, hypotheses, sources } from './schema/app.js';
+import { articles, hypotheses, hypothesisGroups, sources } from './schema/app.js';
 
 /** Spec sections 2, 3, 6, 9 and 17 — the journal: sources, articles and hypotheses. */
 
@@ -92,8 +92,15 @@ function securityAndBenchmark(market: Database.Database, id: number) {
 	return { s, b };
 }
 
+/** The group a new hypothesis is put into from the form: an existing one or none */
+function groupOf(tx: Pick<AppDb, 'select'>, v: unknown): number | null {
+	const id = Number(v);
+	if (!v || !Number.isInteger(id)) return null;
+	return tx.select({ id: hypothesisGroups.id }).from(hypothesisGroups).where(eq(hypothesisGroups.id, id)).get()?.id ?? null;
+}
+
 /** `opts.modelVersionId` — the quarterly model records its own hypotheses (T-009); never taken from a request */
-export function createHypothesis(db: AppDb, market: Database.Database, input: HypothesisInput, now = new Date(), opts: { modelVersionId?: number } = {}) {
+export function createHypothesis(db: AppDb, market: Database.Database, input: HypothesisInput, now = new Date(), opts: { modelVersionId?: number; groupId?: number } = {}) {
 	const today = israelDate(now);
 	const errors = validate(input, today);
 	const found = input.securityId ? securityAndBenchmark(market, Number(input.securityId)) : null;
@@ -162,7 +169,8 @@ export function createHypothesis(db: AppDb, market: Database.Database, input: Hy
 				entryDate: today,
 				benchmarkId: b.id,
 				benchmarkSymbol: b.symbol,
-				modelVersionId: opts.modelVersionId ?? null
+				modelVersionId: opts.modelVersionId ?? null,
+				groupId: opts.groupId ?? groupOf(tx, input.groupId)
 			})
 			.returning()
 			.get();

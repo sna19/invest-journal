@@ -1,5 +1,6 @@
 import { json } from '@sveltejs/kit';
-import { getAppDb, getMarket } from '#lib/server/db.js';
+import { getApp, getAppDb, getMarket } from '#lib/server/db.js';
+import { listGroups } from '#lib/server/groups.js';
 import { queueSecurity } from '#lib/server/jobs.js';
 import { spark } from '#lib/server/results.js';
 import { israelDate } from '#lib/hypothesis.js';
@@ -28,7 +29,7 @@ export function GET({ url }) {
 		.prepare(`select max(finished_at) as at from ops_ingest_runs where job = 'prices' and status in ('ok', 'suspicious')`)
 		.get() as { at: string | null };
 	const late = !!last.at && Date.now() - Date.parse(last.at) > 48 * 3600 * 1000;
-	return json({ items, late, lastPricesAt: last.at });
+	return json({ items, groups: listGroups(getApp().sqlite), late, lastPricesAt: last.at });
 }
 
 /** POST — a new hypothesis (sections 2, 6, 17); 400 with field errors. */

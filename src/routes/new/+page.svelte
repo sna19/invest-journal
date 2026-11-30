@@ -47,6 +47,9 @@
 	let mode = $state<'sim' | 'real'>('sim');
 	let targetPrice = $state('');
 	let amount = $state('');
+	// 30.11.2026: a hypothesis can go straight into a group; the choice stays for «add another»
+	let groups = $state<{ id: number; name: string }[]>([]);
+	let groupId = $state<number | null>(null);
 	let tags = $state('');
 	let more = $state(false);
 	/** spec section 14 question: a security the price provider does not know — warn when it is chosen */
@@ -87,7 +90,8 @@
 		horizonDate,
 		targetPrice,
 		amount: mode === 'real' ? amount : '',
-		tags
+		tags,
+		groupId
 	});
 	// section 13: errors show at the field while typing, not only after «Сохранить»
 	const errors = $derived<Errors>({ ...validate(input, today, !submitted), ...serverErrors });
@@ -96,6 +100,7 @@
 	onMount(async () => {
 		const r = await fetch('/api/sources').then((r) => r.json()).catch(() => ({ items: [] }));
 		sources = r.items;
+		fetch('/api/hypothesis-groups').then(async (g) => g.ok && (groups = (await g.json()).items)).catch(() => {});
 		// T-022: «Записать гипотезу» from a news item — the security and the type «Новость» come chosen
 		const secId = Number(page.url.searchParams.get('security'));
 		if (secId) {
@@ -405,6 +410,14 @@
 			<button type="button" role="radio" aria-checked={mode === 'real'} class:on={mode === 'real'} onclick={() => (mode = 'real')}>{tx('Реальные деньги', 'Real money')}</button>
 		</div>
 
+		{#if groups.length}
+			<label class="lbl" for="grp">{tx('Группа', 'Group')}</label>
+			<select id="grp" bind:value={groupId}>
+				<option value={null}>{tx('Без группы', 'Not in a group')}</option>
+				{#each groups as g (g.id)}<option value={g.id}>{g.name}</option>{/each}
+			</select>
+		{/if}
+
 		{#if !more}
 			<button type="button" class="link" onclick={() => (more = true)}>{tx('Ещё поля: целевая цена, ', 'More fields: target price, ')}{mode === 'real' ? tx('сумма, ', 'amount, ') : ''}{tx('теги', 'tags')}</button>
 		{:else}
@@ -467,6 +480,7 @@
 		text-align: center;
 	}
 	input,
+	select,
 	textarea {
 		box-sizing: border-box;
 		width: 100%;

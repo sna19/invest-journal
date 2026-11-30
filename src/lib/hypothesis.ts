@@ -44,6 +44,8 @@ export interface HypothesisInput {
 	targetPrice?: number | string | null;
 	amount?: number | string | null;
 	tags?: string | null;
+	/** the group to put it into (30.11.2026); not a locked field */
+	groupId?: number | string | null;
 }
 
 export type Errors = Partial<Record<keyof HypothesisInput | 'form', string>>;

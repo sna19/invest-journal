@@ -133,9 +133,29 @@ export const hypotheses = sqliteTable(
 		closeReason: text(),
 
 		/** the quarterly model's version that recorded it (T-009); null — a hypothesis entered by hand */
-		modelVersionId: integer()
+		modelVersionId: integer(),
+		/** the group it stands in (30.11.2026); not a locked field — a group is a folder until it gets a criterion */
+		groupId: integer()
 	},
 	(t) => [index('hypotheses_status').on(t.status, t.horizonDate), index('hypotheses_article').on(t.articleId)]
+);
+
+/**
+ * Groups of hypotheses (owner's request 30.11.2026): a strategy is tested by a basket, not by one share. One
+ * level, a hypothesis stands in one group at most. `autoKey` — a group a model made for its own period
+ * (the same text as the tags of its hypotheses: «модель A, 2027-Q1»), so that the next record finds it.
+ */
+export const hypothesisGroups = sqliteTable(
+	'hypothesis_groups',
+	{
+		id: integer().primaryKey({ autoIncrement: true }),
+		name: text().notNull(),
+		note: text(),
+		autoKey: text(),
+		sortOrder: integer().notNull().default(0),
+		createdAt: now()
+	},
+	(t) => [uniqueIndex('hypothesis_groups_auto').on(t.autoKey)]
 );
 
 // ── Spec section 18 — portfolios: a history of events, positions and returns are computed from it ─────────

@@ -46,6 +46,7 @@
 			status: string;
 			lesson: string | null;
 			closeReason: string | null;
+			groupId: number | null;
 		};
 		sourceName: string;
 		sourceKind: string;
