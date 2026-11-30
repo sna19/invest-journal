@@ -130,8 +130,14 @@ describe('T-015: the review at a sale and «Дисциплина»', () => {
 			'Сделка по модели исполняется по модели целиком, включая выход.',
 			'Спекуляции — только из игрового бюджета с потолком и заранее принятым максимальным убытком.'
 		]);
-		const list = saveRule(s.app, { text: 'Не докупать падающую позицию' });
+		const list = saveRule(s.app, { text: 'Не докупать падающую позицию', body: '<b>Откуда:</b> три усреднения <script>x()</script><span style="color: #c2331f">в минус</span>' });
 		const id = list.at(-1)!.id;
+		// the context is the diary's rich text: marks and the palette's colours stay, a script does not
+		expect(list.at(-1)!.body).toContain('<b>Откуда:</b>');
+		expect(list.at(-1)!.body).not.toContain('script');
+		// a change of the heading alone leaves the context; an emptied context is removed
+		expect(saveRule(s.app, { id, text: 'Не докупать падающую позицию' }).at(-1)!.body).toContain('Откуда');
+		expect(saveRule(s.app, { id, text: 'Не докупать падающую позицию', body: '<br>' }).at(-1)!.body).toBeNull();
 		expect(saveRule(s.app, { id, move: 'up' }).map((r) => r.text)[2]).toBe('Не докупать падающую позицию');
 		expect(() => saveRule(s.app, { text: '  ' })).toThrow(InputError);
 		expect(deleteRule(s.app, id)).toHaveLength(3);

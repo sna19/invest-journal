@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3';
+import { plainText, sanitize } from './richtext.js';
 import { israelDate, type Errors } from '../hypothesis.js';
 import { InputError } from './journal.js';
 import { listPortfolios, marketView } from './portfolio.js';
@@ -361,10 +362,10 @@ export function disciplineStats(app: Database.Database, market: Database.Databas
 // ── «Мои правила» ────────────────────────────────────────────────────────────────────────────────────────
 
 export function listRules(app: Database.Database) {
-	return app.prepare('select id, text, sort_order as sortOrder from rules order by sort_order, id').all() as { id: number; text: string; sortOrder: number }[];
+	return app.prepare('select id, text, body, sort_order as sortOrder from rules order by sort_order, id').all() as { id: number; text: string; body: string | null; sortOrder: number }[];
 }
 
-export function saveRule(app: Database.Database, input: { id?: unknown; text?: unknown; move?: unknown }) {
+export function saveRule(app: Database.Database, input: { id?: unknown; text?: unknown; body?: unknown; move?: unknown }) {
 	const id = input.id ? Number(input.id) : null;
 	if (id && (input.move === 'up' || input.move === 'down')) {
 		const list = listRules(app);
@@ -378,8 +379,13 @@ export function saveRule(app: Database.Database, input: { id?: unknown; text?: u
 	}
 	const t = text(input.text, 500);
 	if (!t) throw new InputError({ text: 'Текст правила' } as Errors);
-	if (id) app.prepare('update rules set text = ? where id = ?').run(t, id);
-	else app.prepare('insert into rules (text, sort_order) values (?, (select coalesce(max(sort_order), 0) + 1 from rules))').run(t);
+	// the context: the diary's rich text, kept only when it says something; not sent — left as it is
+	const html = typeof input.body === 'string' ? sanitize(input.body).slice(0, 20000) : undefined;
+	const b = html === undefined ? undefined : plainText(html).trim() ? html : null;
+	if (id) {
+		app.prepare('update rules set text = ? where id = ?').run(t, id);
+		if (b !== undefined) app.prepare('update rules set body = ? where id = ?').run(b, id);
+	} else app.prepare('insert into rules (text, body, sort_order) values (?, ?, (select coalesce(max(sort_order), 0) + 1 from rules))').run(t, b ?? null);
 	return listRules(app);
 }
 

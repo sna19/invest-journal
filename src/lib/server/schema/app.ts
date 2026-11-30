@@ -449,7 +449,10 @@ export const tradeReviews = sqliteTable('trade_reviews', {
 /** «Мои правила»: an editable list; the first three come with the migration */
 export const rules = sqliteTable('rules', {
 	id: integer().primaryKey({ autoIncrement: true }),
+	/** the rule itself, one line — its heading */
 	text: text().notNull(),
+	/** the context under the heading (30.11.2026): rich text, sanitised as the diary's (richtext.ts) */
+	body: text(),
 	sortOrder: integer().notNull().default(0),
 	createdAt: now()
 });
