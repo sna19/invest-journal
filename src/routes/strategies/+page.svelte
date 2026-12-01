@@ -1,0 +1,850 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import Pencil from '@lucide/svelte/icons/pencil';
+	import Plus from '@lucide/svelte/icons/plus';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import TopBar from '#lib/TopBar.svelte';
+	import Sheet from '#lib/Sheet.svelte';
+	import Pct from '#lib/Pct.svelte';
+	import HelpIcon from '#lib/HelpIcon.svelte';
+	import StrategyGauge from '#lib/StrategyGauge.svelte';
+	import { COLORS } from '#lib/marks.js';
+	import { money, qtyText, priceText } from '#lib/portfolio.js';
+	import { budgetState, type PeriodKey } from '#lib/strategies.js';
+	import { loc, tl, tx } from '#lib/i18n.js';
+	import { showToast } from '#lib/toast.svelte.js';
+	import type { StrategyRow, strategiesView } from '#lib/server/strategies.js';
+
+	/**
+	 * Investment strategies (1.12.2026): every purchase is made for a strategy — quarterly, dividend, long-term funds,
+	 * swing — and each strategy is counted as a small portfolio of its own, across all the real portfolios: its share
+	 * and budget, what it earned in money, its return by period against its market's index.
+	 */
+	type View = ReturnType<typeof strategiesView>;
+	type Key = PeriodKey | 'all';
+	let v = $state<View | null>(null);
+	let failed = $state(false);
+	let currency = $state<'ILS' | 'USD'>('ILS');
+	let portfolio = $state(0);
+	let period = $state<Key>('month');
+
+	const PERIOD: Record<Key, [string, string]> = {
+		day: ['День', 'Day'],
+		week: ['Неделя', 'Week'],
+		month: ['Месяц', 'Month'],
+		m3: ['3 мес.', '3 mo'],
+		m6: ['6 мес.', '6 mo'],
+		year: ['Год', 'Year'],
+		all: ['Всё время', 'All time']
+	};
+	const KEYS = Object.keys(PERIOD) as Key[];
+	const GREY = '#8a909a';
+	const hex = (c: string | null) => COLORS[c ?? '']?.hex ?? GREY;
+	const pct = (x: number, d = 1) => x.toLocaleString(loc(), { minimumFractionDigits: d, maximumFractionDigits: d }) + '%';
+	const day = (d: string) => d.split('-').reverse().join('.');
+	const NONE = () => tx('Без стратегии', 'No strategy');
+
+	async function load() {
+		const r = await fetch(`/api/strategies?currency=${currency}${portfolio ? `&portfolio=${portfolio}` : ''}`).catch(() => null);
+		if (!r?.ok) return void (failed = true);
+		v = await r.json();
+		failed = false;
+	}
+	function remember() {
+		try {
+			localStorage.setItem('strategies.view', JSON.stringify({ currency, period }));
+		} catch {
+			/* a private window: the choice lives until the page is closed */
+		}
+	}
+	onMount(() => {
+		try {
+			const s = JSON.parse(localStorage.getItem('strategies.view') ?? '{}');
+			if (s.currency === 'USD') currency = 'USD';
+			if (KEYS.includes(s.period)) period = s.period;
+		} catch {
+			/* nothing remembered */
+		}
+		void load();
+	});
+
+	const rows = $derived(v ? [...v.strategies, ...(v.none ? [{ ...v.none, name: NONE() }] : [])] : []);
+	const live = $derived(rows.filter((r) => r.value > 0));
+
+	/** the budget in words: the picture never says it alone */
+	function budgetText(r: StrategyRow): string {
+		if (r.targetPct === null) return tx('бюджет не задан', 'no budget set');
+		const s = budgetState(r.fill, r.targetKind);
+		const have = pct(r.sharePct);
+		const want = pct(r.targetPct, r.targetPct % 1 ? 1 : 0);
+		if (r.targetKind === 'max') {
+			if (s === 'over') return tx(`зашкаливает: ${have} при потолке ${want}`, `off the scale: ${have} with a ceiling of ${want}`);
+			if (s === 'near') return tx(`у потолка: ${have} из ${want}`, `near the ceiling: ${have} of ${want}`);
+			return tx(`в бюджете: ${have} при потолке ${want}`, `within budget: ${have} with a ceiling of ${want}`);
+		}
+		if (s === 'over') return tx(`перелив: ${have} при доле ${want}`, `spilling: ${have} against ${want}`);
+		if (s === 'ok') return tx(`полон: ${have} при доле ${want}`, `full: ${have} against ${want}`);
+		return tx(`наполнен на ${Math.round((r.fill ?? 0) * 100)}%: ${have} из ${want}`, `${Math.round((r.fill ?? 0) * 100)}% full: ${have} of ${want}`);
+	}
+	/** how much to add or take to stand on the budget, in money */
+	function gapText(r: StrategyRow): string | null {
+		if (!v || r.targetPct === null || v.total <= 0) return null;
+		const gap = (r.targetPct / 100) * v.total - r.value;
+		const s = budgetState(r.fill, r.targetKind);
+		if (r.targetKind === 'max') return s === 'over' ? tx(`лишние ${money(-gap, v.currency)}`, `${money(-gap, v.currency)} too much`) : tx(`свободно ${money(gap, v.currency)}`, `${money(gap, v.currency)} free`);
+		if (s === 'ok') return null;
+		return gap > 0 ? tx(`до доли не хватает ${money(gap, v.currency)}`, `${money(gap, v.currency)} short of the share`) : tx(`сверх доли ${money(-gap, v.currency)}`, `${money(-gap, v.currency)} over the share`);
+	}
+
+	// ── a purchase to a strategy ──────────────────────────────────────────────────────────────────────────
+	interface Buy {
+		eventId: number;
+		date: string;
+		qty: number;
+		price: number;
+		priceUnit: string;
+		kind: string;
+	}
+	let assigning = $state<{ title: string; sub: string; buys: Buy[]; picked: number[]; from: number | null } | null>(null);
+	let skipped = $state<number[]>([]);
+	const queue = $derived.by(() => {
+		const by = new Map<number, { positionId: number; symbol: string; name: string; portfolio: string; held: number; buys: Buy[] }>();
+		for (const u of v?.unassigned ?? []) {
+			const g = by.get(u.positionId) ?? { positionId: u.positionId, symbol: u.symbol, name: u.name, portfolio: u.portfolio, held: u.held, buys: [] };
+			g.buys.push({ eventId: u.eventId, date: u.date, qty: u.qty, price: u.price, priceUnit: u.priceUnit, kind: u.kind });
+			by.set(u.positionId, g);
+		}
+		return [...by.values()];
+	});
+	function openQueue(g: (typeof queue)[number]) {
+		assigning = { title: g.symbol, sub: `${tl(g.name)} · ${g.portfolio}`, buys: g.buys, picked: g.buys.map((b) => b.eventId), from: null };
+	}
+	function openHolding(r: StrategyRow, h: StrategyRow['holdings'][number]) {
+		assigning = { title: h.symbol, sub: `${tl(h.name)} · ${h.portfolio} · ${qtyText(h.qty)} ${tx('шт.', 'sh.')}`, buys: h.eventIds.map((eventId) => ({ eventId, date: '', qty: 0, price: 0, priceUnit: '', kind: 'buy' })), picked: h.eventIds, from: r.id };
+	}
+	function toggle(id: number) {
+		if (!assigning) return;
+		assigning.picked = assigning.picked.includes(id) ? assigning.picked.filter((x) => x !== id) : [...assigning.picked, id];
+	}
+	async function assign(strategyId: number | null, name: string) {
+		if (!assigning || !assigning.picked.length) return;
+		const wasQueue = assigning.from === null;
+		const r = await fetch('/api/strategies/assign', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ eventIds: assigning.picked, strategyId }) });
+		if (!r.ok) return void showToast(tl((await r.json().catch(() => ({}))).message) || tx('Не получилось', 'It did not work'));
+		showToast(`${assigning.title} → ${name}`);
+		assigning = null;
+		await load();
+		// the queue goes on by itself: the next purchase without a strategy
+		const next = wasQueue ? queue.find((g) => !skipped.includes(g.positionId)) : undefined;
+		if (next) openQueue(next);
+	}
+	function skip() {
+		if (!assigning) return;
+		const cur = queue.find((g) => g.buys.some((b) => b.eventId === assigning!.buys[0].eventId));
+		if (cur) skipped = [...skipped, cur.positionId];
+		assigning = null;
+		const next = queue.find((g) => !skipped.includes(g.positionId));
+		if (next) openQueue(next);
+	}
+
+	// ── a strategy itself ─────────────────────────────────────────────────────────────────────────────────
+	let editing = $state<{ id: number | null; name: string; targetPct: string; targetKind: 'target' | 'max'; color: string; note: string; spec: boolean; holds: boolean } | null>(null);
+	let error = $state<string | null>(null);
+	function edit(r: StrategyRow | null) {
+		error = null;
+		editing = r
+			? { id: r.id, name: r.name, targetPct: r.targetPct === null ? '' : String(r.targetPct), targetKind: r.targetKind, color: r.color ?? 'slate', note: r.note ?? '', spec: r.planKind === 'spec', holds: r.holdings.length > 0 }
+			: { id: null, name: '', targetPct: '', targetKind: 'target', color: Object.keys(COLORS).find((c) => c !== 'slate' && !v?.strategies.some((s) => s.color === c)) ?? 'slate', note: '', spec: false, holds: false };
+	}
+	async function save(archived?: boolean) {
+		if (!editing) return;
+		const { id, name, targetPct, targetKind, color, note } = editing;
+		const r = await fetch('/api/strategies', {
+			method: id === null ? 'POST' : 'PUT',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ ...(id === null ? {} : { id }), name, targetPct: targetPct.trim() === '' ? null : targetPct, targetKind, color, note, ...(archived ? { archived: true } : {}) })
+		});
+		if (!r.ok) return void (error = tl((await r.json().catch(() => ({}))).message) || tx('Не сохранилось', 'Not saved'));
+		editing = null;
+		showToast(archived ? tx('Стратегия убрана в архив', 'Strategy archived') : tx('Стратегия сохранена', 'Strategy saved'));
+		await load();
+	}
+</script>
+
+<svelte:head><title>{tx('Стратегии', 'Strategies')} · {tx('Журнал гипотез', 'Hypothesis journal')}</title></svelte:head>
+
+<TopBar title={tx('Стратегии', 'Strategies')} help="portfolio.strategies" back={{ href: '/portfolio', label: tx('Портфель', 'Portfolio') }}>
+	{#snippet actions()}
+		<button class="icon" onclick={() => edit(null)} aria-label={tx('Новая стратегия', 'New strategy')} title={tx('Новая стратегия', 'New strategy')}><Plus size={22} /></button>
+	{/snippet}
+</TopBar>
+
+{#if failed}
+	<p class="muted">{tx('Не загрузилось. Потяни страницу вниз или открой ещё раз.', 'It did not load. Open the page again.')}</p>
+{:else if !v}
+	<p class="muted">{tx('Считаю…', 'Counting…')}</p>
+{:else}
+	<div class="filters">
+		<div class="seg" role="radiogroup" aria-label={tx('Валюта', 'Currency')}>
+			{#each [['ILS', '₪'], ['USD', '$']] as [c, s] (c)}
+				<button role="radio" aria-checked={currency === c} class:on={currency === c} onclick={() => ((currency = c as 'ILS' | 'USD'), remember(), load())}>{s}</button>
+			{/each}
+		</div>
+		{#if v.portfolios.length > 1}
+			<select bind:value={portfolio} onchange={load} aria-label={tx('Портфель', 'Portfolio')}>
+				<option value={0}>{tx('Все портфели', 'All portfolios')}</option>
+				{#each v.portfolios as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
+			</select>
+		{/if}
+	</div>
+
+	<section class="card">
+		<h2>{tx('Доли', 'Shares')} <HelpIcon topicKey="portfolio.strategy_shares" label={tx('доли стратегий', 'the strategies\' shares')} /></h2>
+		{#if v.total > 0}
+			<p class="total"><b>{money(v.total, v.currency)}</b> <span class="muted small">{tx('в бумагах на', 'in securities on')} {day(v.asOf)}</span></p>
+			<div class="bar" role="img" aria-label={live.map((r) => `${r.name} ${pct(r.sharePct)}`).join(', ')}>
+				{#each live as r (r.id)}<span style:flex-grow={r.sharePct} style:background={hex(r.color)} title="{r.name}: {pct(r.sharePct)} · {money(r.value, v.currency)}"></span>{/each}
+			</div>
+			<ul class="legend">
+				{#each rows as r (r.id)}
+					<li><i style:background={hex(r.color)}></i><span>{r.name}</span><b>{pct(r.sharePct)}</b>{#if r.targetPct !== null}<span class="muted small">{r.targetKind === 'max' ? tx('потолок', 'ceiling') : tx('доля', 'share')} {pct(r.targetPct, r.targetPct % 1 ? 1 : 0)}</span>{/if}</li>
+				{/each}
+			</ul>
+		{:else}
+			<p class="muted">{tx('В настоящих портфелях пока нет бумаг. Стратегия появляется вместе с первой покупкой.', 'The real portfolios hold nothing yet. A strategy starts with its first purchase.')}</p>
+		{/if}
+	</section>
+
+	{#if queue.length}
+		<section class="card queue">
+			<h2>{tx('Без стратегии', 'No strategy')} <span class="count">{queue.length}</span> <HelpIcon topicKey="portfolio.strategy_queue" label={tx('покупки без стратегии', 'purchases without a strategy')} /></h2>
+			<p class="muted small">{tx('Эти покупки ещё не отнесены ни к одной стратегии — их результат считается отдельно. Нажми бумагу и выбери стратегию; следующая откроется сама.', 'These purchases belong to no strategy yet — their result is counted apart. Tap a security and choose; the next one opens by itself.')}</p>
+			<ul class="menu">
+				{#each queue as g (g.positionId)}
+					<li>
+						<button onclick={() => openQueue(g)}>
+							<span class="who"><b>{g.symbol}</b><span class="muted small">{tl(g.name)}</span></span>
+							<span class="muted small right">{qtyText(g.held)} {tx('шт.', 'sh.')}{#if g.buys.length > 1} · {g.buys.length} {tx('покупки', 'purchases')}{/if}<br />{g.portfolio}</span>
+							<ChevronRight size={18} />
+						</button>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
+
+	<div class="periods" role="radiogroup" aria-label={tx('Период', 'Period')}>
+		{#each KEYS as k (k)}<button role="radio" aria-checked={period === k} class:on={period === k} onclick={() => ((period = k), remember())}>{tx(...PERIOD[k])}</button>{/each}
+		<HelpIcon topicKey="portfolio.strategy_return" label={tx('доходность стратегии', 'a strategy\'s return')} />
+	</div>
+
+	{#each rows as r (r.id)}
+		{@const p = r.periods.find((x) => x.key === period)}
+		{@const state = budgetState(r.fill, r.targetKind)}
+		<section class="card strat" style:--c={hex(r.color)}>
+			<header>
+				<div class="name">
+					<h2><i></i>{r.name}</h2>
+					<p class="worth"><b>{money(r.value, v.currency)}</b> <span class="muted">· {pct(r.sharePct)}</span></p>
+				</div>
+				{#if r.id !== 0}
+					<button class="budget" class:warn={state === 'over'} onclick={() => edit(r)} aria-label="{tx('Бюджет', 'Budget')}: {budgetText(r)}">
+						<StrategyGauge fill={r.fill} kind={r.targetKind} color={hex(r.color)} label={budgetText(r)} />
+					</button>
+					<button class="icon" onclick={() => edit(r)} aria-label={tx('Изменить стратегию', 'Change the strategy')}><Pencil size={18} /></button>
+				{/if}
+			</header>
+			{#if r.id !== 0}
+				<p class="budgetline" class:over={state === 'over'} class:near={state === 'near'}>
+					{#if state === 'over'}<span class="sign" aria-hidden="true">!</span>{/if}{budgetText(r)}{#if gapText(r)}<span class="muted">&nbsp;· {gapText(r)}</span>{/if}
+				</p>
+			{/if}
+			{#if r.note}<p class="muted small note">{r.note}</p>{/if}
+
+			{#if r.from}
+				<div class="result">
+					<div>
+						<span class="muted small">{tx(...PERIOD[period])}</span>
+						{#if p}
+							<b class="big"><Pct value={p.returnPct} /></b>
+							<span class="num" class:up={p.money > 0} class:down={p.money < 0}>{money(p.money, v.currency, true)}</span>
+						{:else}
+							<b class="big muted">—</b>
+							<span class="muted small">{tx('стратегия моложе', 'the strategy is younger')}</span>
+						{/if}
+					</div>
+					<div>
+						<span class="muted small">{r.benchmark ? tl(r.benchmark.label) : tx('Индекс', 'Index')}</span>
+						<b class="big"><Pct value={p?.benchPct ?? null} plain /></b>
+						{#if p && p.returnPct !== null && p.benchPct !== null}
+							{@const d = p.returnPct - p.benchPct}
+							<span class="num" class:up={d > 0} class:down={d < 0}>{d > 0 ? '+' : d < 0 ? '−' : ''}{Math.abs(d).toLocaleString(loc(), { maximumFractionDigits: 1 })} {tx('п.п.', 'pp')}</span>
+						{/if}
+					</div>
+					<div>
+						<span class="muted small">{tx('Заработано всего', 'Earned in all')}</span>
+						<b class="big num" class:up={r.profit > 0} class:down={r.profit < 0}>{money(r.profit, v.currency, true)}</b>
+						<span class="muted small">{tx('с', 'since')} {day(r.from)}</span>
+					</div>
+				</div>
+
+				<details>
+					<summary>{tx('Периоды и бумаги', 'Periods and holdings')} <span class="muted">({r.holdings.length})</span></summary>
+					<table class="tbl">
+						<thead><tr><th>{tx('Период', 'Period')}</th><th>%</th><th>{v.currency === 'USD' ? '$' : '₪'}</th><th>{r.benchmark ? tl(r.benchmark.label) : ''}</th></tr></thead>
+						<tbody>
+							{#each KEYS as k (k)}
+								{@const x = r.periods.find((y) => y.key === k)}
+								<tr class:on={k === period}>
+									<td>{tx(...PERIOD[k])}</td>
+									{#if x}
+										<td><Pct value={x.returnPct} /></td>
+										<td class="num" class:up={x.money > 0} class:down={x.money < 0}>{money(x.money, v.currency, true)}</td>
+										<td><Pct value={x.benchPct} plain /></td>
+									{:else}
+										<td class="muted">—</td><td class="muted">—</td><td class="muted">—</td>
+									{/if}
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+					<p class="muted small parts">
+						{tx('Из чего заработок', 'What the money is made of')}: {tx('на бумагах сейчас', 'on what is held')} {money(r.unrealized, v.currency, true)} · {tx('закрытые сделки', 'closed trades')} {money(r.realized, v.currency, true)} · {tx('дивиденды', 'dividends')} {money(r.dividends, v.currency, true)}
+					</p>
+					{#if r.holdings.length}
+						<ul class="menu hold">
+							{#each r.holdings as h (h.positionId)}
+								<li>
+									<button onclick={() => openHolding(r, h)}>
+										<span class="who"><b>{h.symbol}</b><span class="muted small">{h.portfolio} · {qtyText(h.qty)} {tx('шт.', 'sh.')}</span></span>
+										<span class="right"><span class="num">{money(h.value, v.currency)}</span><br /><span class="small"><Pct value={h.unrealizedPct} /></span></span>
+										<ChevronRight size={18} />
+									</button>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+					{#if r.closed}<p class="muted small">{tx(`Закрытых позиций: ${r.closed} — их результат в «закрытых сделках».`, `Closed positions: ${r.closed} — their result is in «closed trades».`)}</p>{/if}
+				</details>
+			{:else}
+				<p class="muted small">{tx('Пока ни одной покупки. Стратегию выбирают в форме «Купил» — или относят к ней покупки из очереди «Без стратегии».', 'No purchase yet. A strategy is chosen in the «Bought» form — or purchases are given to it from the «No strategy» queue.')}</p>
+			{/if}
+		</section>
+	{/each}
+
+	<button class="plain add" onclick={() => edit(null)}><Plus size={18} /> {tx('Новая стратегия', 'New strategy')}</button>
+{/if}
+
+{#if assigning && v}
+	{@const a = assigning}
+	<Sheet title={a.title} onclose={() => (assigning = null)}>
+		<p class="muted small">{a.sub}</p>
+		{#if a.from === null && a.buys.length > 1}
+			<p class="muted small cap">{tx('Покупки — сними галочку с тех, что куплены для другой стратегии', 'Purchases — untick those bought for another strategy')}</p>
+			<ul class="buys">
+				{#each a.buys as b (b.eventId)}
+					<li><label class="check"><input type="checkbox" checked={a.picked.includes(b.eventId)} onchange={() => toggle(b.eventId)} /> {b.kind === 'opening' ? tx('перенос', 'carried in') : tx('покупка', 'bought')} {day(b.date)} · {qtyText(b.qty)} {tx('шт.', 'sh.')} · {priceText(b.price, b.priceUnit)}</label></li>
+				{/each}
+			</ul>
+		{:else if a.from === null && a.buys[0]}
+			<p class="muted small">{a.buys[0].kind === 'opening' ? tx('Перенос', 'Carried in') : tx('Покупка', 'Bought')} {day(a.buys[0].date)} · {qtyText(a.buys[0].qty)} {tx('шт.', 'sh.')} · {priceText(a.buys[0].price, a.buys[0].priceUnit)}</p>
+		{/if}
+		<p class="muted small cap">{a.from === null ? tx('Для какой стратегии куплено?', 'Which strategy was it bought for?') : tx('Перевести в стратегию', 'Move to the strategy')}</p>
+		<div class="pick">
+			{#each v.strategies.filter((s) => s.id !== a.from) as s (s.id)}
+				<button style:--c={hex(s.color)} disabled={!a.picked.length} onclick={() => assign(s.id, s.name)}><i></i><span><b>{s.name}</b>{#if s.note}<span class="muted small">{s.note}</span>{/if}</span></button>
+			{/each}
+			{#if a.from}<button style:--c={GREY} onclick={() => assign(null, NONE())}><i></i><span><b>{NONE()}</b></span></button>{/if}
+		</div>
+		{#if a.from === null && queue.length > 1}<button class="plain" onclick={skip}>{tx('Пропустить — решу позже', 'Skip — decide later')}</button>{/if}
+	</Sheet>
+{/if}
+
+{#if editing}
+	{@const e = editing}
+	<Sheet title={e.id === null ? tx('Новая стратегия', 'New strategy') : tx('Стратегия', 'Strategy')} onclose={() => (editing = null)}>
+		<label class="muted small cap" for="sname">{tx('Название', 'Name')}</label>
+		<input id="sname" class="in" maxlength="60" bind:value={e.name} placeholder={tx('Например: Дивидендная', 'E.g. Dividend')} />
+
+		<p class="muted small cap">{tx('Бюджет', 'Budget')} <HelpIcon topicKey="portfolio.strategy_budget" label={tx('бюджет стратегии', 'a strategy\'s budget')} /></p>
+		<div class="seg">
+			<button class:on={e.targetKind === 'target'} aria-pressed={e.targetKind === 'target'} onclick={() => (e.targetKind = 'target')}>{tx('Доля', 'A share')}</button>
+			<button class:on={e.targetKind === 'max'} aria-pressed={e.targetKind === 'max'} onclick={() => (e.targetKind = 'max')}>{tx('Потолок', 'A ceiling')}</button>
+		</div>
+		<div class="budgetrow">
+			<StrategyGauge fill={e.targetKind === 'max' ? 0.7 : 0.6} kind={e.targetKind} color={hex(e.color)} size={44} label={tx('пример', 'a sample')} />
+			<label><input class="in" inputmode="decimal" bind:value={e.targetPct} placeholder={tx('не задан', 'not set')} aria-label={tx('Бюджет, % вложенных денег', 'Budget, % of the invested money')} /> <span>%</span></label>
+		</div>
+		<p class="muted small">{e.targetKind === 'max' ? tx('Потолок: стратегии нельзя занимать больше этой доли вложенных денег. Выше — градусник зашкаливает.', 'A ceiling: the strategy must not take more than this share of the invested money. Over it the thermometer goes off the scale.') : tx('Доля: столько вложенных денег стратегия должна занимать. Кувшин показывает, насколько она наполнена.', 'A share: this much of the invested money the strategy is meant to hold. The jug shows how full it is.')}{e.spec ? ' ' + tx('Это то же число, что бюджет спекуляций правила 3: изменишь здесь — изменится и там.', 'It is the same number as rule 3\'s speculation budget: a change here changes it there.') : ''}</p>
+
+		<p class="muted small cap">{tx('Цвет', 'Colour')}</p>
+		<div class="colors">
+			{#each Object.entries(COLORS) as [k, c] (k)}
+				<button class:on={e.color === k} style:--c={c.hex} onclick={() => (e.color = k)} aria-label={tx(c.ru, c.en)} aria-pressed={e.color === k} title={tx(c.ru, c.en)}></button>
+			{/each}
+		</div>
+		<label class="muted small cap" for="snote">{tx('Что это за стратегия — своими словами', 'What the strategy is — in your words')}</label>
+		<textarea id="snote" class="in" rows="2" maxlength="1000" bind:value={e.note} placeholder={tx('Что покупаю, на какой срок и когда продаю', 'What I buy, for how long, and when I sell')}></textarea>
+
+		{#if error}<p class="err">{error}</p>{/if}
+		<button class="primary" onclick={() => save()}>{tx('Сохранить', 'Save')}</button>
+		{#if e.id !== null && !e.spec}
+			<button class="plain" disabled={e.holds} onclick={() => save(true)}>{e.holds ? tx('В архив — когда в стратегии не останется бумаг', 'To the archive — once it holds nothing') : tx('Убрать в архив', 'Archive')}</button>
+		{/if}
+	</Sheet>
+{/if}
+
+<style>
+	.card {
+		margin-bottom: var(--s4);
+		padding: var(--s3) var(--s4);
+		border-radius: var(--r2);
+		background: var(--surface);
+	}
+	h2 {
+		display: flex;
+		align-items: center;
+		gap: var(--s2);
+		margin: 0 0 var(--s2);
+		font-size: var(--fs-m);
+	}
+	.small {
+		font-size: var(--fs-xs);
+	}
+	.muted {
+		color: var(--muted);
+	}
+	.num {
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+	}
+	.up {
+		color: var(--up);
+	}
+	.down {
+		color: var(--down);
+	}
+	.cap {
+		display: block;
+		margin: var(--s3) 0 var(--s1);
+	}
+	.filters {
+		display: flex;
+		gap: var(--s2);
+		margin-bottom: var(--s3);
+	}
+	.filters .seg {
+		width: 96px;
+		margin: 0;
+	}
+	.filters select {
+		flex: 1;
+		min-width: 0;
+		min-height: 40px;
+		padding: 0 var(--s3);
+		border: 1px solid var(--line);
+		border-radius: var(--r2);
+		background: var(--surface);
+		color: var(--text);
+	}
+	.seg {
+		display: grid;
+		grid-auto-flow: column;
+		grid-auto-columns: 1fr;
+		gap: 2px;
+		padding: 2px;
+		margin-bottom: var(--s2);
+		border-radius: var(--r2);
+		background: var(--surface-2);
+	}
+	.seg button {
+		min-height: 36px;
+		border: none;
+		border-radius: 10px;
+		background: none;
+		color: var(--text);
+		cursor: pointer;
+	}
+	.seg button.on {
+		background: var(--surface);
+		font-weight: 600;
+		box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+	}
+	.total {
+		margin: 0 0 var(--s2);
+		font-size: var(--fs-l);
+	}
+	/* one whole split into strategies: the gap in the surface colour does the separating */
+	.bar {
+		display: flex;
+		gap: 2px;
+		height: 14px;
+		margin-bottom: var(--s3);
+	}
+	.bar span {
+		min-width: 3px;
+		flex-basis: 0;
+	}
+	.bar span:first-child {
+		border-radius: 4px 0 0 4px;
+	}
+	.bar span:last-child {
+		border-radius: 0 4px 4px 0;
+	}
+	.bar span:only-child {
+		border-radius: 4px;
+	}
+	.legend {
+		display: grid;
+		gap: var(--s1);
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.legend li {
+		display: grid;
+		grid-template-columns: 10px minmax(0, 1fr) auto 88px;
+		align-items: baseline;
+		gap: var(--s2);
+	}
+	.legend b {
+		font-variant-numeric: tabular-nums;
+		text-align: end;
+	}
+	.legend .small {
+		text-align: end;
+	}
+	.legend i,
+	.strat h2 i,
+	.pick i {
+		flex: none;
+		width: 10px;
+		height: 10px;
+		border-radius: 50%;
+		background: var(--c);
+		align-self: center;
+	}
+	.count {
+		padding: 0 var(--s2);
+		border-radius: var(--r-pill);
+		background: var(--warn-bg);
+		color: var(--warn-text);
+		font-size: var(--fs-s);
+	}
+	.menu {
+		margin: var(--s2) calc(-1 * var(--s4)) 0;
+		padding: 0;
+		list-style: none;
+	}
+	.menu li + li {
+		border-top: 1px solid var(--line);
+	}
+	.menu button {
+		display: flex;
+		align-items: center;
+		gap: var(--s3);
+		width: 100%;
+		min-height: var(--tap);
+		padding: var(--s2) var(--s4);
+		border: none;
+		background: none;
+		color: var(--text);
+		font: inherit;
+		text-align: start;
+		cursor: pointer;
+	}
+	.who {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		min-width: 0;
+	}
+	.who .small {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.right {
+		text-align: end;
+	}
+	.periods {
+		display: flex;
+		align-items: center;
+		gap: var(--s1);
+		margin: 0 calc(-1 * var(--s2)) var(--s3);
+		padding: 0 var(--s2);
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+	.periods button {
+		flex: none;
+		min-height: 34px;
+		padding: 0 var(--s3);
+		border: 1px solid var(--line);
+		border-radius: var(--r-pill);
+		background: var(--surface);
+		color: var(--text);
+		cursor: pointer;
+	}
+	.periods button.on {
+		border-color: var(--accent);
+		background: var(--accent);
+		color: var(--accent-text);
+		font-weight: 600;
+	}
+	.strat header {
+		display: flex;
+		align-items: flex-start;
+		gap: var(--s2);
+	}
+	.strat .name {
+		flex: 1;
+		min-width: 0;
+	}
+	.strat h2 {
+		margin-bottom: var(--s1);
+	}
+	.worth {
+		margin: 0;
+		font-size: var(--fs-l);
+	}
+	.worth .muted {
+		font-size: var(--fs-m);
+	}
+	.budget {
+		padding: 0;
+		border: none;
+		background: none;
+		cursor: pointer;
+	}
+	.icon {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-width: 36px;
+		min-height: 36px;
+		border: none;
+		background: none;
+		color: var(--muted);
+		cursor: pointer;
+	}
+	.budgetline {
+		margin: var(--s1) 0 var(--s2);
+		font-size: var(--fs-s);
+	}
+	.budgetline.over {
+		padding: var(--s1) var(--s2);
+		border-radius: var(--r1);
+		background: var(--warn-bg);
+		color: var(--warn-text);
+	}
+	.budgetline.over .muted {
+		color: inherit;
+	}
+	.sign {
+		display: inline-block;
+		width: 16px;
+		height: 16px;
+		margin-inline-end: var(--s1);
+		border-radius: 50%;
+		background: var(--down);
+		color: #fff;
+		font-size: 11px;
+		font-weight: 700;
+		line-height: 16px;
+		text-align: center;
+	}
+	.note {
+		margin: 0 0 var(--s2);
+	}
+	.result {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		gap: var(--s2);
+		margin: var(--s2) 0;
+		padding: var(--s2) 0;
+		border-top: 1px solid var(--line);
+		border-bottom: 1px solid var(--line);
+	}
+	.result div {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		min-width: 0;
+	}
+	.big {
+		font-size: var(--fs-m);
+	}
+	.result .num:not(.big) {
+		font-size: var(--fs-s);
+	}
+	details summary {
+		display: flex;
+		align-items: center;
+		gap: var(--s1);
+		min-height: 36px;
+		color: var(--link);
+		font-size: var(--fs-s);
+		cursor: pointer;
+		list-style: none;
+	}
+	details summary::-webkit-details-marker {
+		display: none;
+	}
+	details summary::before {
+		content: '▸';
+	}
+	details[open] summary::before {
+		content: '▾';
+	}
+	.tbl {
+		width: 100%;
+		border-collapse: collapse;
+		font-size: var(--fs-s);
+	}
+	.tbl th {
+		padding: var(--s1) 0;
+		color: var(--muted);
+		font-weight: 400;
+		text-align: end;
+	}
+	.tbl td {
+		padding: 6px 0;
+		border-top: 1px solid var(--line);
+		text-align: end;
+	}
+	.tbl th:first-child,
+	.tbl td:first-child {
+		text-align: start;
+	}
+	.tbl tr.on td:first-child {
+		font-weight: 600;
+	}
+	.parts {
+		margin: var(--s2) 0;
+	}
+	.hold {
+		margin-top: 0;
+	}
+	.add {
+		width: 100%;
+	}
+	.plain {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: var(--s2);
+		width: 100%;
+		min-height: var(--tap);
+		margin-top: var(--s2);
+		border: none;
+		background: none;
+		color: var(--link);
+		font: inherit;
+		cursor: pointer;
+	}
+	.plain:disabled {
+		color: var(--muted);
+		cursor: default;
+	}
+	.primary {
+		width: 100%;
+		min-height: var(--tap);
+		margin-top: var(--s4);
+		border: none;
+		border-radius: var(--r2);
+		background: var(--accent);
+		color: var(--accent-text);
+		font: inherit;
+		font-weight: 600;
+		cursor: pointer;
+	}
+	.in {
+		box-sizing: border-box;
+		width: 100%;
+		min-height: 44px;
+		padding: var(--s2) var(--s3);
+		border: 1px solid var(--line);
+		border-radius: var(--r2);
+		background: var(--bg);
+		color: var(--text);
+		font: inherit;
+	}
+	.budgetrow {
+		display: flex;
+		align-items: center;
+		gap: var(--s3);
+		margin: var(--s2) 0;
+	}
+	.budgetrow label {
+		display: flex;
+		flex: 1;
+		align-items: center;
+		gap: var(--s2);
+	}
+	.colors {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--s2);
+	}
+	.colors button {
+		width: 32px;
+		height: 32px;
+		border: 2px solid var(--surface);
+		border-radius: 50%;
+		background: var(--c);
+		cursor: pointer;
+	}
+	.colors button.on {
+		box-shadow: 0 0 0 2px var(--text);
+	}
+	.pick {
+		display: grid;
+		gap: var(--s2);
+	}
+	.pick button {
+		display: flex;
+		align-items: center;
+		gap: var(--s3);
+		min-height: 52px;
+		padding: var(--s2) var(--s3);
+		border: 1px solid var(--line);
+		border-radius: var(--r2);
+		background: var(--bg);
+		color: var(--text);
+		font: inherit;
+		text-align: start;
+		cursor: pointer;
+	}
+	.pick button:disabled {
+		opacity: 0.5;
+	}
+	.pick button span {
+		display: flex;
+		flex-direction: column;
+	}
+	.pick i {
+		width: 14px;
+		height: 14px;
+	}
+	.buys {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.check {
+		display: flex;
+		align-items: center;
+		gap: var(--s2);
+		min-height: 40px;
+		font-size: var(--fs-s);
+	}
+	.err {
+		color: var(--down);
+	}
+	@media (min-width: 720px) {
+		.result {
+			grid-template-columns: repeat(3, minmax(0, 220px));
+		}
+	}
+</style>

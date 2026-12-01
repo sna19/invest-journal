@@ -218,6 +218,13 @@
       "when": 1796019202803,
       "tag": "0030_rule_body",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "6",
+      "when": 1796103978131,
+      "tag": "0031_strategies",
+      "breakpoints": true
     }
   ]
 }

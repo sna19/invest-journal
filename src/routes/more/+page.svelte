@@ -15,6 +15,7 @@
 	import Filter from '@lucide/svelte/icons/filter';
 	import Earth from '@lucide/svelte/icons/earth';
 	import Shapes from '@lucide/svelte/icons/shapes';
+	import ChartPie from '@lucide/svelte/icons/chart-pie';
 	import { t, tx } from '#lib/i18n.js';
 </script>
 
@@ -25,6 +26,7 @@
 	<li><a href="/signals"><Radar size={20} /><span>{tx('Сигналы', 'Signals')}</span><ChevronRight size={18} /></a></li>
 	<li><a href="/journal"><BookOpen size={20} /><span>{tx('Дневник', 'Diary')}</span><ChevronRight size={18} /></a></li>
 	<li><a href="/review"><Scale size={20} /><span>{tx('Честный разбор', 'Honest review')}</span><ChevronRight size={18} /></a></li>
+	<li><a href="/strategies"><ChartPie size={20} /><span>{tx('Стратегии', 'Strategies')}</span><ChevronRight size={18} /></a></li>
 	<li><a href="/model"><CalendarRange size={20} /><span>{tx('Квартальная модель', 'Quarterly model')}</span><ChevronRight size={18} /></a></li>
 	<li><a href="/model/momentum"><Globe size={20} /><span>{tx('Страновой моментум', 'Country momentum')}</span><ChevronRight size={18} /></a></li>
 	<li><a href="/rules"><ListChecks size={20} /><span>{tx('Мои правила', 'My rules')}</span><ChevronRight size={18} /></a></li>

@@ -90,6 +90,27 @@
 		['changed_mind', 'Передумал', 'Changed my mind']
 	];
 	let rules = $state<{ id: number; text: string }[]>([]);
+	// 1.12.2026: the strategy the shares are bought for; at a sale — only when the position is held for more than one
+	let strategies = $state<{ id: number; name: string; planKind: string | null; color: string | null }[]>([]);
+	let heldBy = $state<{ id: number; qty: number }[]>([]);
+	let strategyId = $state<number | null>(null);
+	let strategyTouched = false;
+	const withStrategy = $derived(!edit && strategies.length > 0 && (kind === 'buy' || kind === 'opening' || (kind === 'sell' && heldBy.length > 1)));
+	// until chosen by hand the strategy follows the kind of the trade: a model's — the quarterly one, a speculation — the swing
+	$effect(() => {
+		const k = tplan.kind;
+		if (strategyTouched || kind !== 'buy' || !strategies.length) return;
+		strategyId = strategies.find((s) => s.planKind === k)?.id ?? (heldBy.length === 1 && heldBy[0].id ? heldBy[0].id : null);
+	});
+	function pickStrategy(id: number | null) {
+		strategyTouched = true;
+		strategyId = id;
+		if (kind !== 'buy') return;
+		// and the kind follows the strategy: a swing is a speculation (rule 3 counts its budget), the rest are not
+		const pk = strategies.find((s) => s.id === id)?.planKind;
+		if (pk === 'spec') tplan.kind = 'spec';
+		else if (tplan.kind === 'spec') tplan.kind = planKinds[0] ?? 'own';
+	}
 	// T-016: a purchase that takes the job's industry over its limit or the speculation over its budget — warned, not refused
 	let limitWarns = $state<string[]>([]);
 	// T-019 (5): rule 2 — a model's trade later than the first 5 trading days of its quarter
@@ -231,6 +252,15 @@
 
 	onMount(async () => {
 		if (initialNote && !edit) note = initialNote;
+		if (!edit && (kind === 'buy' || kind === 'opening' || kind === 'sell'))
+			fetch(`/api/strategies?form=1${position ? `&position=${position.id}` : ''}`)
+				.then((r) => (r.ok ? r.json() : null))
+				.then((j) => {
+					if (!j) return;
+					heldBy = j.held ?? [];
+					strategies = j.strategies ?? [];
+				})
+				.catch(() => {});
 		if (withPlan) {
 			tplan = newDraft(modelVariant ? 'model' : hypothesisId ? 'hypothesis' : 'own', israelDate());
 			fetch('/api/rules').then((r) => r.json()).then((j) => (rules = j.items ?? [])).catch(() => {});
@@ -298,6 +328,7 @@
 			note,
 			hypothesisId: edit ? undefined : hypothesisId,
 			modelVariant: edit ? undefined : (modelVariant ?? undefined),
+			strategyId: withStrategy && strategyId !== null ? strategyId : undefined,
 			plan: withPlan ? planBody(tplan, n(price)) : undefined,
 			review: withReview ? { reason: exitReason, followed } : undefined,
 			discipline: edit ? undefined : true,
@@ -401,6 +432,26 @@
 			</p>
 		{/if}
 
+		{#if withStrategy}
+			<div class="strategy">
+				<span class="cap">{kind === 'sell' ? tx('Из какой стратегии продаю', 'Which strategy I sell from') : tx('Стратегия', 'Strategy')} <HelpIcon topicKey="portfolio.strategy" label={tx('стратегия покупки', 'a purchase\'s strategy')} /></span>
+				<div class="chips" role="radiogroup" aria-label={tx('Стратегия', 'Strategy')}>
+					{#if kind === 'sell'}
+						<button type="button" role="radio" aria-checked={strategyId === null} class:on={strategyId === null} onclick={() => pickStrategy(null)}>{tx('По порядку покупок', 'In the order bought')}</button>
+						{#each heldBy.filter((h) => h.id) as h (h.id)}
+							{@const s = strategies.find((x) => x.id === h.id)}
+							{#if s}<button type="button" role="radio" aria-checked={strategyId === s.id} class:on={strategyId === s.id} onclick={() => pickStrategy(s.id)}>{s.name} · {qtyText(h.qty)}</button>{/if}
+						{/each}
+					{:else}
+						{#each strategies as s (s.id)}
+							<button type="button" role="radio" aria-checked={strategyId === s.id} class:on={strategyId === s.id} onclick={() => pickStrategy(strategyId === s.id ? null : s.id)}>{s.name}</button>
+						{/each}
+					{/if}
+				</div>
+				{#if kind !== 'sell' && strategyId === null}<em class="hint">{tx('Не выбрана — покупка встанет в очередь «Без стратегии».', 'Not chosen — the purchase waits in the «No strategy» queue.')}</em>{/if}
+			</div>
+		{/if}
+
 		{#if kind === 'basis'}
 			<div class="row">
 				<label>
@@ -499,6 +550,38 @@
 </div>
 
 <style>
+	.strategy {
+		margin: var(--s2) 0 var(--s3);
+	}
+	.strategy .cap {
+		display: flex;
+		align-items: center;
+		gap: var(--s1);
+		margin-bottom: var(--s1);
+		color: var(--muted);
+		font-size: var(--fs-s);
+	}
+	.chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--s2);
+	}
+	.chips button {
+		min-height: 36px;
+		padding: 0 var(--s3);
+		border: 1px solid var(--line);
+		border-radius: var(--r-pill);
+		background: var(--surface);
+		color: var(--text);
+		font: inherit;
+		cursor: pointer;
+	}
+	.chips button.on {
+		border-color: var(--accent);
+		background: var(--accent);
+		color: var(--accent-text);
+		font-weight: 600;
+	}
 	.form {
 		display: flex;
 		flex-direction: column;

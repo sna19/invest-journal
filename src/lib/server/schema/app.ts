@@ -271,12 +271,40 @@ export const positionEvents = sqliteTable(
 		reversesEventId: integer(),
 		/** written by the app (an automatic portfolio), not by a person */
 		auto: integer({ mode: 'boolean' }).notNull().default(false),
+		/**
+		 * The investment strategy (1.12.2026): of a buy or an opening — the strategy these shares were bought for;
+		 * of a sell — the strategy they are sold from (null — in the order of the purchases). The same security can
+		 * be held for two strategies, as two purchases.
+		 */
+		strategyId: integer(),
 		/** an input error undone within 24 hours */
 		cancelledAt: text(),
 		createdAt: now()
 	},
 	(t) => [index('position_events_position').on(t.positionId, t.date), index('position_events_hypothesis').on(t.hypothesisId)]
 );
+
+/**
+ * Investment strategies (owner's request 1.12.2026): the lasting ways the money is invested — the quarterly model,
+ * dividends, long-term funds, swing trades. Every purchase belongs to one; each is a small portfolio of its own
+ * with a return, a share of the whole and a budget.
+ */
+export const strategies = sqliteTable('strategies', {
+	id: integer().primaryKey({ autoIncrement: true }),
+	name: text().notNull(),
+	/** the kind of trade a purchase of this strategy has by default: model | spec | null */
+	planKind: text(),
+	/** its budget: a share of the invested money, % */
+	targetPct: real(),
+	/** target — a share to hold; max — a ceiling not to pass (a speculation budget) */
+	targetKind: text().notNull().default('target'),
+	/** a palette key of the app's marks (lib/marks.ts) */
+	color: text(),
+	note: text(),
+	sortOrder: integer().notNull().default(0),
+	archivedAt: text(),
+	createdAt: now()
+});
 
 export const cashEvents = sqliteTable(
 	'cash_events',
