@@ -6,6 +6,8 @@
 
 **How to use it.** For a dollar portfolio there is one more line: what its dollars are worth in shekels now and what they would be worth at the rate of your own conversions. The difference is what the dollar rate gave (or took).
 
+Below — the same securities by strategy: the bar of shares and each strategy's sum over all portfolios; the details are on the «Strategies» screen.
+
 The screen only adds up: nothing changes in the portfolios themselves, their return stays in their currency.
 
 **Reminder.** How much do I have in total, and where?

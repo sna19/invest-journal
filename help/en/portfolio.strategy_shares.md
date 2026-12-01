@@ -10,6 +10,7 @@
 - **The grey part** — purchases without a strategy. While it is large the other shares are understated: work through the queue.
 - **A share and a ceiling.** Next to the percent — what the strategy's budget says: «share 30%» or «ceiling 3%».
 - **One portfolio.** Choose a portfolio at the top — the shares are counted for it alone.
+- **All together.** The same bar stands on «Portfolio → All together»: all portfolios, one currency, the sums by strategy.
 
 **Reminder.** Did I decide this — or did it just happen?
 

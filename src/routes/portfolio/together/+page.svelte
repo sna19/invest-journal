@@ -3,6 +3,9 @@
 	import { onMount } from 'svelte';
 	import TopBar from '#lib/TopBar.svelte';
 	import { money } from '#lib/portfolio.js';
+	import StrategyBar from '#lib/StrategyBar.svelte';
+	import HelpIcon from '#lib/HelpIcon.svelte';
+	import type { strategiesView } from '#lib/server/strategies.js';
 
 	/**
 	 * Spec section 18 «Всё вместе»: every real portfolio in one currency at today's Bank of Israel rate, «по курсу на
@@ -18,9 +21,13 @@
 	const KEY = 'together-currency';
 	let cur = $state<'USD' | 'ILS'>('ILS');
 	let t = $state<T | null>(null);
+	// 1.12.2026: the same money by strategy — the whole picture across the portfolios
+	let st = $state<ReturnType<typeof strategiesView> | null>(null);
+	const rows = $derived(st ? [...st.strategies, ...(st.none ? [{ ...st.none, name: tx('Без стратегии', 'No strategy') }] : [])] : []);
 	async function load() {
-		const r = await fetch(`/api/together?currency=${cur}`).catch(() => null);
+		const [r, s] = await Promise.all([fetch(`/api/together?currency=${cur}`).catch(() => null), fetch(`/api/strategies?currency=${cur}`).catch(() => null)]);
 		t = r?.ok ? await r.json() : null;
+		st = s?.ok ? await s.json() : null;
 	}
 	onMount(() => {
 		try {
@@ -76,10 +83,26 @@
 			<li class="muted">{tx('Реальных портфелей пока нет.', 'No real portfolios yet.')}</li>
 		{/each}
 	</ul>
+	{#if st && st.total > 0}
+		<section class="card">
+			<span class="k">{tx('Бумаги всех портфелей по стратегиям', 'Securities of all portfolios by strategy')} <HelpIcon topicKey="portfolio.strategy_shares" label={tx('доли стратегий', 'the strategies\' shares')} /></span>
+			<b class="big">{money(st.total, st.currency)}</b>
+			<span class="sub gap">{tx('без свободных денег', 'without free cash')}</span>
+			<StrategyBar {rows} currency={st.currency} values />
+			<a class="go" href="/strategies">{tx('Результат каждой стратегии', 'Each strategy\'s result')} →</a>
+		</section>
+	{/if}
 	<p class="muted small">{tx('Экран только складывает: в самих портфелях ничего не меняется, их доходность — в их валюте.', 'This screen only adds up: nothing changes in the portfolios themselves, their return stays in their currency.')}</p>
 {/if}
 
 <style>
+	.gap {
+		margin-bottom: var(--s2);
+	}
+	.go {
+		margin-top: var(--s3);
+		color: var(--link);
+	}
 	.seg {
 		display: flex;
 		gap: 4px;

@@ -8,7 +8,11 @@
 	import Pct from '#lib/Pct.svelte';
 	import HelpIcon from '#lib/HelpIcon.svelte';
 	import StrategyGauge from '#lib/StrategyGauge.svelte';
-	import { COLORS } from '#lib/marks.js';
+	import StrategyBar from '#lib/StrategyBar.svelte';
+	import Mark from '#lib/Mark.svelte';
+	import { MARK_ICONS } from '#lib/markIcons.js';
+	import { loadMarks, marks } from '#lib/marks.svelte.js';
+	import { COLORS, STRATEGY_ICONS, firstLetter, type MarkDef } from '#lib/marks.js';
 	import { money, qtyText, priceText } from '#lib/portfolio.js';
 	import { budgetState, type PeriodKey } from '#lib/strategies.js';
 	import { loc, tl, tx } from '#lib/i18n.js';
@@ -50,6 +54,11 @@
 		v = await r.json();
 		failed = false;
 	}
+	/** a strategy's sign: the one the bank of marks keeps, or what it will be for a draft */
+	const markOf = (id: number | null, name: string, color: string | null, glyph?: string | null): MarkDef => {
+		const d = id === null ? undefined : marks.defs[`strategy:${id}`];
+		return { key: `strategy:${id ?? 0}`, type: 'strategy', id: id ?? 0, name, glyph: glyph ?? d?.glyph ?? firstLetter(name || '•'), color: color ?? d?.color ?? 'slate', frame: d?.frame ?? 'diamond', fill: d?.fill ?? 'solid', label: d?.label ?? null, show: true, auto: !d };
+	};
 	function remember() {
 		try {
 			localStorage.setItem('strategies.view', JSON.stringify({ currency, period }));
@@ -66,10 +75,10 @@
 			/* nothing remembered */
 		}
 		void load();
+		void loadMarks(true);
 	});
 
 	const rows = $derived(v ? [...v.strategies, ...(v.none ? [{ ...v.none, name: NONE() }] : [])] : []);
-	const live = $derived(rows.filter((r) => r.value > 0));
 
 	/** the budget in words: the picture never says it alone */
 	function budgetText(r: StrategyRow): string {
@@ -133,7 +142,7 @@
 		if (!r.ok) return void showToast(tl((await r.json().catch(() => ({}))).message) || tx('Не получилось', 'It did not work'));
 		showToast(`${assigning.title} → ${name}`);
 		assigning = null;
-		await load();
+		await Promise.all([load(), loadMarks(true)]);
 		// the queue goes on by itself: the next purchase without a strategy
 		const next = wasQueue ? queue.find((g) => !skipped.includes(g.positionId)) : undefined;
 		if (next) openQueue(next);
@@ -148,13 +157,13 @@
 	}
 
 	// ── a strategy itself ─────────────────────────────────────────────────────────────────────────────────
-	let editing = $state<{ id: number | null; name: string; targetPct: string; targetKind: 'target' | 'max'; color: string; note: string; spec: boolean; holds: boolean } | null>(null);
+	let editing = $state<{ id: number | null; name: string; targetPct: string; targetKind: 'target' | 'max'; color: string; note: string; spec: boolean; holds: boolean; glyph: string | null; glyph0: string | null } | null>(null);
 	let error = $state<string | null>(null);
 	function edit(r: StrategyRow | null) {
 		error = null;
 		editing = r
-			? { id: r.id, name: r.name, targetPct: r.targetPct === null ? '' : String(r.targetPct), targetKind: r.targetKind, color: r.color ?? 'slate', note: r.note ?? '', spec: r.planKind === 'spec', holds: r.holdings.length > 0 }
-			: { id: null, name: '', targetPct: '', targetKind: 'target', color: Object.keys(COLORS).find((c) => c !== 'slate' && !v?.strategies.some((s) => s.color === c)) ?? 'slate', note: '', spec: false, holds: false };
+			? { id: r.id, name: r.name, targetPct: r.targetPct === null ? '' : String(r.targetPct), targetKind: r.targetKind, color: r.color ?? 'slate', note: r.note ?? '', spec: r.planKind === 'spec', holds: r.holdings.length > 0, glyph: marks.defs[`strategy:${r.id}`]?.glyph ?? null, glyph0: marks.defs[`strategy:${r.id}`]?.glyph ?? null }
+			: { id: null, name: '', targetPct: '', targetKind: 'target', color: Object.keys(COLORS).find((c) => c !== 'slate' && !v?.strategies.some((s) => s.color === c)) ?? 'slate', note: '', spec: false, holds: false, glyph: null, glyph0: null };
 	}
 	async function save(archived?: boolean) {
 		if (!editing) return;
@@ -165,9 +174,12 @@
 			body: JSON.stringify({ ...(id === null ? {} : { id }), name, targetPct: targetPct.trim() === '' ? null : targetPct, targetKind, color, note, ...(archived ? { archived: true } : {}) })
 		});
 		if (!r.ok) return void (error = tl((await r.json().catch(() => ({}))).message) || tx('Не сохранилось', 'Not saved'));
+		// the sign lives in the bank of marks, next to the portfolios' and the groups'
+		const made = (await r.json().catch(() => ({}))).id as number | undefined;
+		if (made && editing.glyph && editing.glyph !== editing.glyph0) await fetch('/api/marks', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'strategy', id: made, glyph: editing.glyph }) });
 		editing = null;
 		showToast(archived ? tx('Стратегия убрана в архив', 'Strategy archived') : tx('Стратегия сохранена', 'Strategy saved'));
-		await load();
+		await Promise.all([load(), loadMarks(true)]);
 	}
 </script>
 
@@ -202,14 +214,7 @@
 		<h2>{tx('Доли', 'Shares')} <HelpIcon topicKey="portfolio.strategy_shares" label={tx('доли стратегий', 'the strategies\' shares')} /></h2>
 		{#if v.total > 0}
 			<p class="total"><b>{money(v.total, v.currency)}</b> <span class="muted small">{tx('в бумагах на', 'in securities on')} {day(v.asOf)}</span></p>
-			<div class="bar" role="img" aria-label={live.map((r) => `${r.name} ${pct(r.sharePct)}`).join(', ')}>
-				{#each live as r (r.id)}<span style:flex-grow={r.sharePct} style:background={hex(r.color)} title="{r.name}: {pct(r.sharePct)} · {money(r.value, v.currency)}"></span>{/each}
-			</div>
-			<ul class="legend">
-				{#each rows as r (r.id)}
-					<li><i style:background={hex(r.color)}></i><span>{r.name}</span><b>{pct(r.sharePct)}</b>{#if r.targetPct !== null}<span class="muted small">{r.targetKind === 'max' ? tx('потолок', 'ceiling') : tx('доля', 'share')} {pct(r.targetPct, r.targetPct % 1 ? 1 : 0)}</span>{/if}</li>
-				{/each}
-			</ul>
+			<StrategyBar {rows} currency={v.currency} />
 		{:else}
 			<p class="muted">{tx('В настоящих портфелях пока нет бумаг. Стратегия появляется вместе с первой покупкой.', 'The real portfolios hold nothing yet. A strategy starts with its first purchase.')}</p>
 		{/if}
@@ -244,7 +249,7 @@
 		<section class="card strat" style:--c={hex(r.color)}>
 			<header>
 				<div class="name">
-					<h2><i></i>{r.name}</h2>
+					<h2>{#if r.id !== 0}<Mark def={markOf(r.id, r.name, r.color)} size={22} />{:else}<i></i>{/if}{r.name}</h2>
 					<p class="worth"><b>{money(r.value, v.currency)}</b> <span class="muted">· {pct(r.sharePct)}</span></p>
 				</div>
 				{#if r.id !== 0}
@@ -352,7 +357,7 @@
 		<p class="muted small cap">{a.from === null ? tx('Для какой стратегии куплено?', 'Which strategy was it bought for?') : tx('Перевести в стратегию', 'Move to the strategy')}</p>
 		<div class="pick">
 			{#each v.strategies.filter((s) => s.id !== a.from) as s (s.id)}
-				<button style:--c={hex(s.color)} disabled={!a.picked.length} onclick={() => assign(s.id, s.name)}><i></i><span><b>{s.name}</b>{#if s.note}<span class="muted small">{s.note}</span>{/if}</span></button>
+				<button style:--c={hex(s.color)} disabled={!a.picked.length} onclick={() => assign(s.id, s.name)}><Mark def={markOf(s.id, s.name, s.color)} size={24} quiet /><span><b>{s.name}</b>{#if s.note}<span class="muted small">{s.note}</span>{/if}</span></button>
 			{/each}
 			{#if a.from}<button style:--c={GREY} onclick={() => assign(null, NONE())}><i></i><span><b>{NONE()}</b></span></button>{/if}
 		</div>
@@ -365,6 +370,25 @@
 	<Sheet title={e.id === null ? tx('Новая стратегия', 'New strategy') : tx('Стратегия', 'Strategy')} onclose={() => (editing = null)}>
 		<label class="muted small cap" for="sname">{tx('Название', 'Name')}</label>
 		<input id="sname" class="in" maxlength="60" bind:value={e.name} placeholder={tx('Например: Дивидендная', 'E.g. Dividend')} />
+
+		<p class="muted small cap">{tx('Значок — им бумага стратегии помечена во всех списках', 'The sign — it marks the strategy\'s securities in every list')}</p>
+		<div class="signrow">
+			<Mark def={markOf(e.id, e.name, e.color, e.glyph)} size={40} quiet />
+			<div class="signs">
+				{#each STRATEGY_ICONS as g (g.ru)}
+					<div class="signgroup" title={tx(g.ru, g.en)}>
+						<span class="muted small">{tx(g.ru, g.en)}</span>
+						<div>
+							{#each g.items as name (name)}
+								{@const Icon = MARK_ICONS[name]}
+								<button class:on={e.glyph === `i:${name}`} onclick={() => (e.glyph = `i:${name}`)} aria-label={name} aria-pressed={e.glyph === `i:${name}`}><Icon size={20} /></button>
+							{/each}
+						</div>
+					</div>
+				{/each}
+			</div>
+		</div>
+		{#if e.id !== null}<a class="more" href="/marks?edit=strategy:{e.id}">{tx('Буквы, эмодзи, рамка и подпись…', 'Letters, emoji, frame and caption…')}</a>{/if}
 
 		<p class="muted small cap">{tx('Бюджет', 'Budget')} <HelpIcon topicKey="portfolio.strategy_budget" label={tx('бюджет стратегии', 'a strategy\'s budget')} /></p>
 		<div class="seg">
@@ -474,47 +498,6 @@
 		margin: 0 0 var(--s2);
 		font-size: var(--fs-l);
 	}
-	/* one whole split into strategies: the gap in the surface colour does the separating */
-	.bar {
-		display: flex;
-		gap: 2px;
-		height: 14px;
-		margin-bottom: var(--s3);
-	}
-	.bar span {
-		min-width: 3px;
-		flex-basis: 0;
-	}
-	.bar span:first-child {
-		border-radius: 4px 0 0 4px;
-	}
-	.bar span:last-child {
-		border-radius: 0 4px 4px 0;
-	}
-	.bar span:only-child {
-		border-radius: 4px;
-	}
-	.legend {
-		display: grid;
-		gap: var(--s1);
-		margin: 0;
-		padding: 0;
-		list-style: none;
-	}
-	.legend li {
-		display: grid;
-		grid-template-columns: 10px minmax(0, 1fr) auto 88px;
-		align-items: baseline;
-		gap: var(--s2);
-	}
-	.legend b {
-		font-variant-numeric: tabular-nums;
-		text-align: end;
-	}
-	.legend .small {
-		text-align: end;
-	}
-	.legend i,
 	.strat h2 i,
 	.pick i {
 		flex: none;
@@ -769,6 +752,46 @@
 		background: var(--bg);
 		color: var(--text);
 		font: inherit;
+	}
+	.signrow {
+		display: flex;
+		align-items: flex-start;
+		gap: var(--s3);
+	}
+	.signs {
+		display: grid;
+		flex: 1;
+		gap: var(--s2);
+		max-height: 190px;
+		overflow-y: auto;
+	}
+	.signgroup div {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px;
+		margin-top: 2px;
+	}
+	.signgroup button {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 38px;
+		height: 38px;
+		border: 1px solid var(--line);
+		border-radius: var(--r1);
+		background: var(--bg);
+		color: var(--text);
+		cursor: pointer;
+	}
+	.signgroup button.on {
+		border-color: var(--accent);
+		box-shadow: 0 0 0 1px var(--accent);
+	}
+	.more {
+		display: inline-block;
+		margin-top: var(--s2);
+		color: var(--link);
+		font-size: var(--fs-s);
 	}
 	.budgetrow {
 		display: flex;

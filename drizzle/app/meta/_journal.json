@@ -225,6 +225,13 @@
       "when": 1796103978131,
       "tag": "0031_strategies",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 1796105781278,
+      "tag": "0032_strategy_marks",
+      "breakpoints": true
     }
   ]
 }

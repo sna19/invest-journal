@@ -11,6 +11,8 @@
 	import BasisPicker from '../journal/BasisPicker.svelte';
 	import RichEditor from '../journal/RichEditor.svelte';
 	import { journalVersion } from '../journal/screen.svelte.js';
+	import Mark from '../Mark.svelte';
+	import { loadMarks, marks } from '../marks.svelte.js';
 
 	/**
 	 * Spec section 18 «Быстрый ввод» — one form for every step of a position. «Купил / Продал» in under 30 s:
@@ -259,6 +261,7 @@
 					if (!j) return;
 					heldBy = j.held ?? [];
 					strategies = j.strategies ?? [];
+					void loadMarks();
 				})
 				.catch(() => {});
 		if (withPlan) {
@@ -352,6 +355,8 @@
 			ask = null;
 			// the diary, its feeds and the history show the new decision at once
 			journalVersion.n++;
+			// and the signs next to the security: its portfolio, its strategy
+			void loadMarks(true);
 			// a buy without enough money only warns (section 18)
 			if (j.warning) {
 				warning = j.warning;
@@ -440,11 +445,11 @@
 						<button type="button" role="radio" aria-checked={strategyId === null} class:on={strategyId === null} onclick={() => pickStrategy(null)}>{tx('По порядку покупок', 'In the order bought')}</button>
 						{#each heldBy.filter((h) => h.id) as h (h.id)}
 							{@const s = strategies.find((x) => x.id === h.id)}
-							{#if s}<button type="button" role="radio" aria-checked={strategyId === s.id} class:on={strategyId === s.id} onclick={() => pickStrategy(s.id)}>{s.name} · {qtyText(h.qty)}</button>{/if}
+							{#if s}<button type="button" role="radio" aria-checked={strategyId === s.id} class:on={strategyId === s.id} onclick={() => pickStrategy(s.id)}>{#if marks.defs[`strategy:${s.id}`]}<Mark def={marks.defs[`strategy:${s.id}`]} size={18} quiet />{/if}{s.name} · {qtyText(h.qty)}</button>{/if}
 						{/each}
 					{:else}
 						{#each strategies as s (s.id)}
-							<button type="button" role="radio" aria-checked={strategyId === s.id} class:on={strategyId === s.id} onclick={() => pickStrategy(strategyId === s.id ? null : s.id)}>{s.name}</button>
+							<button type="button" role="radio" aria-checked={strategyId === s.id} class:on={strategyId === s.id} onclick={() => pickStrategy(strategyId === s.id ? null : s.id)}>{#if marks.defs[`strategy:${s.id}`]}<Mark def={marks.defs[`strategy:${s.id}`]} size={18} quiet />{/if}{s.name}</button>
 						{/each}
 					{/if}
 				</div>
@@ -567,6 +572,9 @@
 		gap: var(--s2);
 	}
 	.chips button {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
 		min-height: 36px;
 		padding: 0 var(--s3);
 		border: 1px solid var(--line);
@@ -708,6 +716,9 @@
 		gap: var(--s1);
 	}
 	.chips button {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
 		min-height: 36px;
 		padding: 0 var(--s3);
 		border: 1px solid var(--line);

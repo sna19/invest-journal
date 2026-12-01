@@ -1,17 +1,18 @@
 /**
  * Marks (owner's request 30.11.2026): one small sign per thing — a portfolio, a group of hypotheses — shown next
  * to a security wherever it stands, so that a glance tells «held there», «planned», «in that hypothesis».
- * The vocabulary is fixed: the shape says the kind (a circle — a portfolio, a square — hypotheses), the fill says
+ * The vocabulary is fixed: the shape says the kind (a circle — a portfolio, a diamond — a strategy the shares were
+ * bought for, a square — hypotheses), the fill says
  * the state (solid — held or open, dashed — only planned), the letter or picture and the colour are the owner's.
  * A mark never speaks by colour alone.
  */
-export type MarkType = 'portfolio' | 'group' | 'system';
-export type Frame = 'circle' | 'square' | 'none';
+export type MarkType = 'portfolio' | 'strategy' | 'group' | 'system';
+export type Frame = 'circle' | 'square' | 'diamond' | 'none';
 export type Fill = 'solid' | 'outline';
 export type MarkState = 'hold' | 'plan_buy' | 'plan_sell' | 'open';
 
 export interface MarkDef {
-	/** «portfolio:3», «group:12», «system:hyp» */
+	/** «portfolio:3», «strategy:2», «group:12», «system:hyp» */
 	key: string;
 	type: MarkType;
 	id: number;
@@ -55,7 +56,7 @@ export const COLORS: Record<string, { hex: string; ru: string; en: string }> = {
 };
 const AUTO_COLORS = ['blue', 'teal', 'purple', 'orange', 'pink', 'green', 'cyan', 'amber', 'brown', 'red', 'olive'];
 
-export const FRAMES: Frame[] = ['circle', 'square', 'none'];
+export const FRAMES: Frame[] = ['circle', 'square', 'diamond', 'none'];
 export const FILLS: Fill[] = ['solid', 'outline'];
 
 /** A glyph as text: its first letter or digit run, upper case — «Модель A · 2027-Q1» → «М» */
@@ -69,7 +70,7 @@ export function autoMark(type: MarkType, id: number, name: string): Pick<MarkDef
 	return {
 		glyph: firstLetter(name),
 		color: AUTO_COLORS[(id + (type === 'group' ? 4 : 0)) % AUTO_COLORS.length],
-		frame: type === 'portfolio' ? 'circle' : 'square',
+		frame: type === 'portfolio' ? 'circle' : type === 'strategy' ? 'diamond' : 'square',
 		fill: 'solid'
 	};
 }
@@ -96,6 +97,8 @@ const STATE: Record<MarkState, [string, string]> = {
 
 /** The hint of a mark next to a security: «Основной: в портфеле», «ИИ-корзина: открытая гипотеза ×2» */
 export function markText(d: MarkDef, m: SecurityMark | null, en = false): string {
+	// a strategy's sign says what the shares were bought for
+	if (d.type === 'strategy') return [`${en ? 'Strategy' : 'Стратегия'}: ${d.name}`, d.label].filter(Boolean).join(' — ');
 	const what = m ? STATE[m.s][en ? 1 : 0] + (m.n && m.n > 1 ? ` ×${m.n}` : '') : '';
 	const head = d.type === 'system' ? (m ? '' : d.name) : d.name;
 	return [head && what ? `${head}: ${what}` : head || what.charAt(0).toUpperCase() + what.slice(1), d.label].filter(Boolean).join(' — ');
@@ -124,3 +127,17 @@ export const EMOJI_BANK: { ru: string; en: string; items: string[] }[] = [
 	{ ru: 'Отрасли', en: 'Sectors', items: ['🤖', '💻', '📱', '🧠', '🔋', '⚡', '🛢️', '⛏️', '☢️', '🌾', '💊', '🧬', '🏥', '🏠', '🏗️', '🏭', '🚗', '✈️', '🚢', '🚀', '🛰️', '🛒', '👕', '🍔', '🎮', '🎬', '📡', '🔬', '🧪', '💧'] },
 	{ ru: 'Сигналы', en: 'Signals', items: ['⭐', '🔥', '⚠️', '❗', '❓', '✅', '❌', '👀', '🔔', '⚓', '🧊', '🌋', '🌈', '🍀', '☂️'] }
 ];
+
+/**
+ * Names of the line icons kept for strategies alone (1.12.2026), by what a strategy is: its term, its income, growth, swing, a basket,
+ * calm. No portfolio or group can take one, so the picture itself says «a strategy».
+ */
+export const STRATEGY_ICONS: { ru: string; en: string; items: string[] }[] = [
+	{ ru: 'Срок', en: 'Term', items: ['calendar-range', 'calendar-clock', 'calendar-sync', 'milestone', 'turtle', 'rabbit'] },
+	{ ru: 'Доход', en: 'Income', items: ['hand-coins', 'badge-percent', 'banknote-arrow-up', 'egg', 'vault', 'nut'] },
+	{ ru: 'Рост и долгосрок', en: 'Growth and long term', items: ['mountain-snow', 'trees', 'sailboat', 'flower-2', 'clover', 'chart-spline'] },
+	{ ru: 'Свинг и спекуляция', en: 'Swing and speculation', items: ['activity', 'audio-waveform', 'dices', 'swords', 'tornado', 'arrow-up-down', 'shuffle', 'fishing-hook'] },
+	{ ru: 'Индекс и корзины', en: 'Index and baskets', items: ['layers-2', 'boxes', 'blocks', 'chart-no-axes-combined', 'magnet', 'gauge'] },
+	{ ru: 'Покой и защита', en: 'Calm and defence', items: ['armchair', 'bed', 'house-plus'] },
+];
+export const STRATEGY_ONLY = new Set(STRATEGY_ICONS.flatMap((g) => g.items));

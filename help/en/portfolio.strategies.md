@@ -11,7 +11,9 @@
 - **A strategy's card.** Its value and share; a jug or a thermometer — the budget; the result of the chosen period in percent and in money, with its market's index beside; what it has earned in all.
 - **Periods.** Day, week, month, 3 and 6 months, year, all time — the row of buttons above the cards. A period the strategy has not lived through shows a dash.
 - **Periods and holdings.** Open the card: every period in a table, what the money is made of, and the strategy's securities. Tap one to move its purchases to another strategy.
-- **Change.** The pencil: name, budget, colour, a note «what this strategy is». «+» at the top — a new strategy.
+- **Change.** The pencil: name, sign, budget, colour, a note «what this strategy is». «+» at the top — a new strategy.
+- **A strategy's sign.** A diamond with its own picture from the strategies' bank. It marks every bought security wherever it appears: the portfolio, hypotheses, signals, the screener, the search. Tap the diamond — it names the strategy.
+- **The whole picture.** The screen opens on all portfolios at once; the same split by strategy is in «Portfolio → All together».
 - **Only what is bought.** What is not bought is a hypothesis; strategies do not hold those.
 
 **Reminder.** Which strategy earns, and which only holds money?

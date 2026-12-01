@@ -17,6 +17,8 @@
 	const planned = $derived(state?.s === 'plan_buy');
 	const solid = $derived(def.frame !== 'none' && def.fill === 'solid' && !planned && (letters || !!Icon));
 	const n = $derived([...def.glyph].length);
+	// a diamond leaves less room inside than a circle or a square
+	const k = $derived(def.frame === 'diamond' ? 0.84 : 1);
 
 	function tell(e: MouseEvent) {
 		if (quiet) return;
@@ -35,13 +37,13 @@
 	class:pic={!letters && !Icon}
 	style:--c={hex}
 	style:--z="{size}px"
-	style:font-size="{letters ? Math.round(size * (n <= 1 ? 0.62 : n === 2 ? 0.5 : 0.4)) : Math.round(size * (def.frame === 'none' ? 0.9 : 0.66))}px"
+	style:font-size="{letters ? Math.round(size * k * (n <= 1 ? 0.62 : n === 2 ? 0.5 : 0.4)) : Math.round(size * k * (def.frame === 'none' ? 0.9 : 0.66))}px"
 	title={text}
 	role="img"
 	aria-label={text}
 	onclick={tell}
 >
-	{#if Icon}<Icon size={Math.round(size * (def.frame === 'none' ? 0.92 : 0.66))} strokeWidth={2.25} />{:else}{def.glyph}{/if}
+	{#if Icon}<Icon size={Math.round(size * k * (def.frame === 'none' ? 0.92 : 0.66))} strokeWidth={2.25} />{:else}{def.glyph}{/if}
 </span>
 
 <style>
@@ -74,6 +76,27 @@
 	}
 	.none {
 		border-color: transparent;
+	}
+	/* a strategy: a square stood on its corner, drawn behind the glyph so that the glyph stays upright */
+	.diamond {
+		isolation: isolate;
+		border-color: transparent;
+	}
+	.diamond::before {
+		content: '';
+		position: absolute;
+		inset: 7%;
+		z-index: -1;
+		box-sizing: border-box;
+		border: 1.5px solid var(--c);
+		border-radius: 3px;
+		transform: rotate(45deg);
+	}
+	.diamond.solid {
+		background: none;
+	}
+	.diamond.solid::before {
+		background: var(--c);
 	}
 	.solid {
 		background: var(--c);

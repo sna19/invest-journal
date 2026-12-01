@@ -102,3 +102,42 @@ describe('marks in the journal', () => {
 		expect(securityTraits(m, [])).toEqual({});
 	});
 });
+
+describe('a strategy has its own sign', () => {
+	it('a diamond in the strategy\'s colour; the shares bought for it are marked wherever the security stands', () => {
+		const { app, market, add } = setup();
+		const sec = add('SSS');
+		const other = add('OOO');
+		const p = createPortfolio(app.sqlite, { name: 'Основной', kind: 'real', currency: 'USD' });
+		const paper = createPortfolio(app.sqlite, { name: 'Бумажный', kind: 'virtual', currency: 'USD' });
+		const [quarter, dividend] = app.sqlite.prepare('select id from strategies order by sort_order').all().map((x) => (x as { id: number }).id);
+		const pos = (portfolioId: number, security: number, symbol: string) =>
+			Number(app.sqlite.prepare(`insert into positions (portfolio_id, security_id, symbol, security_name, exchange_code, currency, price_unit, stage, opened_at) values (?, ?, ?, ?, 'NASDAQ', 'USD', 'USD', 'holding', '2026-11-02')`).run(portfolioId, security, symbol, symbol).lastInsertRowid);
+		const ev = app.sqlite.prepare(`insert into position_events (position_id, kind, date, qty, price, currency, strategy_id) values (?, ?, ?, ?, 100, 'USD', ?)`);
+		const a = pos(p.id, sec, 'SSS');
+		ev.run(a, 'buy', '2026-11-02', 10, quarter);
+		ev.run(a, 'buy', '2026-11-03', 5, dividend);
+		// the quarterly lot is sold out: its sign goes, the dividend one stays
+		ev.run(a, 'sell', '2026-11-10', 10, quarter);
+		const b = pos(paper.id, other, 'OOO');
+		ev.run(b, 'buy', '2026-11-02', 10, quarter);
+
+		const defs = listMarks(app.sqlite);
+		const d = defs.find((x) => x.key === `strategy:${dividend}`)!;
+		expect(d).toMatchObject({ type: 'strategy', name: 'Дивидендная', frame: 'diamond', glyph: 'i:hand-coins', color: 'teal', show: true });
+		const by = securityMarks(app.sqlite, defs, market.sqlite);
+		expect(by[sec].map((m) => m.k)).toEqual([`portfolio:${p.id}`, `strategy:${dividend}`]);
+		// a paper portfolio's purchase is not a strategy's
+		expect(by[other].map((m) => m.k)).toEqual([`portfolio:${paper.id}`]);
+		expect(markText(d, by[sec][1])).toBe('Стратегия: Дивидендная');
+	});
+	it('its colour is the strategy\'s own; its icons are not given to a portfolio', () => {
+		const { app } = setup();
+		const p = createPortfolio(app.sqlite, { name: 'Основной', kind: 'real', currency: 'USD' });
+		const id = (app.sqlite.prepare(`select id from strategies where name = 'Свинг'`).get() as { id: number }).id;
+		expect(saveMark(app.sqlite, { type: 'strategy', id, glyph: 'i:dices', color: 'red' })).toMatchObject({ glyph: 'i:dices', color: 'red', frame: 'diamond' });
+		expect((app.sqlite.prepare('select color from strategies where id = ?').get(id) as { color: string }).color).toBe('red');
+		expect(() => saveMark(app.sqlite, { type: 'portfolio', id: p.id, glyph: 'i:dices' })).toThrow(InputError);
+		expect(saveMark(app.sqlite, { type: 'portfolio', id: p.id, glyph: 'i:rocket' }).glyph).toBe('i:rocket');
+	});
+});

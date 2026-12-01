@@ -160,6 +160,41 @@ import ITent from '@lucide/svelte/icons/tent';
 import ISunrise from '@lucide/svelte/icons/sunrise';
 import ISunset from '@lucide/svelte/icons/sunset';
 import IThermometer from '@lucide/svelte/icons/thermometer';
+import ICalendarRange from '@lucide/svelte/icons/calendar-range';
+import ICalendarClock from '@lucide/svelte/icons/calendar-clock';
+import ICalendarSync from '@lucide/svelte/icons/calendar-sync';
+import IMilestone from '@lucide/svelte/icons/milestone';
+import ITurtle from '@lucide/svelte/icons/turtle';
+import IRabbit from '@lucide/svelte/icons/rabbit';
+import IHandCoins from '@lucide/svelte/icons/hand-coins';
+import IBadgePercent from '@lucide/svelte/icons/badge-percent';
+import IBanknoteArrowUp from '@lucide/svelte/icons/banknote-arrow-up';
+import IEgg from '@lucide/svelte/icons/egg';
+import IVault from '@lucide/svelte/icons/vault';
+import INut from '@lucide/svelte/icons/nut';
+import IMountainSnow from '@lucide/svelte/icons/mountain-snow';
+import ITrees from '@lucide/svelte/icons/trees';
+import ISailboat from '@lucide/svelte/icons/sailboat';
+import IFlower2 from '@lucide/svelte/icons/flower-2';
+import IClover from '@lucide/svelte/icons/clover';
+import IChartSpline from '@lucide/svelte/icons/chart-spline';
+import IActivity from '@lucide/svelte/icons/activity';
+import IAudioWaveform from '@lucide/svelte/icons/audio-waveform';
+import IDices from '@lucide/svelte/icons/dices';
+import ISwords from '@lucide/svelte/icons/swords';
+import ITornado from '@lucide/svelte/icons/tornado';
+import IArrowUpDown from '@lucide/svelte/icons/arrow-up-down';
+import IShuffle from '@lucide/svelte/icons/shuffle';
+import IFishingHook from '@lucide/svelte/icons/fishing-hook';
+import ILayers2 from '@lucide/svelte/icons/layers-2';
+import IBoxes from '@lucide/svelte/icons/boxes';
+import IBlocks from '@lucide/svelte/icons/blocks';
+import IChartNoAxesCombined from '@lucide/svelte/icons/chart-no-axes-combined';
+import IMagnet from '@lucide/svelte/icons/magnet';
+import IGauge from '@lucide/svelte/icons/gauge';
+import IArmchair from '@lucide/svelte/icons/armchair';
+import IBed from '@lucide/svelte/icons/bed';
+import IHousePlus from '@lucide/svelte/icons/house-plus';
 
 export const MARK_ICONS: Record<string, Component<{ size?: number; strokeWidth?: number }>> = {
 	'briefcase': IBriefcase,
@@ -319,4 +354,39 @@ export const MARK_ICONS: Record<string, Component<{ size?: number; strokeWidth?:
 	'sunrise': ISunrise,
 	'sunset': ISunset,
 	'thermometer': IThermometer,
+	'calendar-range': ICalendarRange,
+	'calendar-clock': ICalendarClock,
+	'calendar-sync': ICalendarSync,
+	'milestone': IMilestone,
+	'turtle': ITurtle,
+	'rabbit': IRabbit,
+	'hand-coins': IHandCoins,
+	'badge-percent': IBadgePercent,
+	'banknote-arrow-up': IBanknoteArrowUp,
+	'egg': IEgg,
+	'vault': IVault,
+	'nut': INut,
+	'mountain-snow': IMountainSnow,
+	'trees': ITrees,
+	'sailboat': ISailboat,
+	'flower-2': IFlower2,
+	'clover': IClover,
+	'chart-spline': IChartSpline,
+	'activity': IActivity,
+	'audio-waveform': IAudioWaveform,
+	'dices': IDices,
+	'swords': ISwords,
+	'tornado': ITornado,
+	'arrow-up-down': IArrowUpDown,
+	'shuffle': IShuffle,
+	'fishing-hook': IFishingHook,
+	'layers-2': ILayers2,
+	'boxes': IBoxes,
+	'blocks': IBlocks,
+	'chart-no-axes-combined': IChartNoAxesCombined,
+	'magnet': IMagnet,
+	'gauge': IGauge,
+	'armchair': IArmchair,
+	'bed': IBed,
+	'house-plus': IHousePlus,
 };

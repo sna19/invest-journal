@@ -1,5 +1,5 @@
 import { json } from '@sveltejs/kit';
-import { getApp } from '#lib/server/db.js';
+import { getApp, getMarket } from '#lib/server/db.js';
 import { listMarks, saveMark, securityMarks } from '#lib/server/marks.js';
 import { body, fail } from '#lib/server/respond.js';
 
@@ -7,7 +7,7 @@ import { body, fail } from '#lib/server/respond.js';
 export function GET() {
 	const app = getApp().sqlite;
 	const defs = listMarks(app);
-	return json({ defs, bySecurity: securityMarks(app, defs) });
+	return json({ defs, bySecurity: securityMarks(app, defs, getMarket().sqlite) });
 }
 
 /** PUT { type, id, glyph?, color?, frame?, fill?, label?, show?, reset? } */

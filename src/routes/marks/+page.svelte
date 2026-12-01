@@ -7,7 +7,7 @@
 	import Mark from '#lib/Mark.svelte';
 	import { MARK_ICONS } from '#lib/markIcons.js';
 	import { loadMarks, marks } from '#lib/marks.svelte.js';
-	import { COLORS, EMOJI_BANK, FILLS, FRAMES, TEXT_BANK, cleanGlyph, isIcon, isText, type Fill, type Frame, type MarkDef } from '#lib/marks.js';
+	import { COLORS, EMOJI_BANK, FILLS, FRAMES, STRATEGY_ICONS, STRATEGY_ONLY, TEXT_BANK, cleanGlyph, isIcon, isText, type Fill, type Frame, type MarkDef } from '#lib/marks.js';
 	import { tl, tx } from '#lib/i18n.js';
 	import { showToast } from '#lib/toast.svelte.js';
 
@@ -23,10 +23,11 @@
 
 	const SECTIONS: { type: MarkDef['type']; ru: string; en: string }[] = [
 		{ type: 'portfolio', ru: 'Портфели', en: 'Portfolios' },
+		{ type: 'strategy', ru: 'Стратегии', en: 'Strategies' },
 		{ type: 'group', ru: 'Группы гипотез', en: 'Groups of hypotheses' },
 		{ type: 'system', ru: 'Гипотезы и виды сигнала', en: 'Hypotheses and kinds of a signal' }
 	];
-	const FRAME: Record<Frame, [string, string]> = { circle: ['Круг', 'Circle'], square: ['Квадрат', 'Square'], none: ['Без рамки', 'No frame'] };
+	const FRAME: Record<Frame, [string, string]> = { circle: ['Круг', 'Circle'], square: ['Квадрат', 'Square'], diamond: ['Ромб', 'Diamond'], none: ['Без рамки', 'No frame'] };
 	const FILL: Record<Fill, [string, string]> = { solid: ['Заливка', 'Solid'], outline: ['Контур', 'Outline'] };
 	const sample = (d: MarkDef, over: Partial<MarkDef> = {}): MarkDef => ({ ...d, ...over });
 	const twin = $derived(draft ? marks.list.find((d) => d.key !== draft!.key && d.show && d.glyph === draft!.glyph && d.color === draft!.color && d.frame === draft!.frame) : undefined);
@@ -89,6 +90,7 @@
 		{@const g = marks.list.find((d) => d.type === 'group') ?? marks.defs['system:1']}
 		<ul class="read">
 			<li><Mark def={sample(p, { frame: 'circle' })} state={{ k: p.key, s: 'hold' }} quiet /> {tx('круг — портфель: бумага в нём есть', 'a circle — a portfolio: it holds the security')}</li>
+			{#if marks.list.find((d) => d.type === 'strategy')}{@const st = marks.list.find((d) => d.type === 'strategy')!}<li><Mark def={sample(st, { frame: 'diamond' })} quiet /> {tx('ромб — стратегия, для которой куплены акции', 'a diamond — the strategy the shares were bought for')}</li>{/if}
 			<li><Mark def={sample(p, { frame: 'circle' })} state={{ k: p.key, s: 'plan_buy' }} quiet /> {tx('пунктир — только план: «хочу купить»', 'dashed — only a plan: «want to buy»')}</li>
 			<li><Mark def={sample(p, { frame: 'circle' })} state={{ k: p.key, s: 'plan_sell' }} quiet /> {tx('красная точка — есть, но «хочу продать»', 'a red dot — held, but «want to sell»')}</li>
 			{#if g}<li><Mark def={sample(g, { frame: 'square' })} state={{ k: g.key, s: 'open' }} quiet /> {tx('квадрат — открытая гипотеза по бумаге, значок её группы', 'a square — an open hypothesis on the security, its group\'s mark')}</li>{/if}
@@ -140,9 +142,20 @@
 				<p class="muted small cap">{tx(b.ru, b.en)}</p>
 				<div class="grid text">{#each b.items as g (g)}<button class:on={d.glyph === g} onclick={() => pick(g)}>{g}</button>{/each}</div>
 			{/each}
+		{:else if tab === 'icon' && d.type === 'strategy'}
+			<!-- a strategy takes its sign from its own bank, by what the strategy is -->
+			{#each STRATEGY_ICONS as b (b.ru)}
+				<p class="muted small cap">{tx(b.ru, b.en)}</p>
+				<div class="grid icons own">
+					{#each b.items as name (name)}
+						{@const Icon = MARK_ICONS[name]}
+						<button class:on={d.glyph === `i:${name}`} onclick={() => pick(`i:${name}`)} aria-label={name} title={name}><Icon size={20} /></button>
+					{/each}
+				</div>
+			{/each}
 		{:else if tab === 'icon'}
 			<div class="grid icons">
-				{#each Object.entries(MARK_ICONS) as [name, Icon] (name)}
+				{#each Object.entries(MARK_ICONS).filter(([name]) => !STRATEGY_ONLY.has(name)) as [name, Icon] (name)}
 					<button class:on={d.glyph === `i:${name}`} onclick={() => pick(`i:${name}`)} aria-label={name} title={name}><Icon size={20} /></button>
 				{/each}
 			</div>
@@ -302,6 +315,9 @@
 	.grid.icons {
 		max-height: 220px;
 		overflow-y: auto;
+	}
+	.grid.icons.own {
+		max-height: none;
 	}
 	.grid button {
 		display: flex;
