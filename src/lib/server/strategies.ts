@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3';
 import { israelDate } from '../hypothesis.js';
 import { effective, fifo, trades, unitFactor } from '../portfolio.js';
-import { NO_STRATEGY, PERIODS, dayBefore, fillOf, heldByStrategy, sleeveBook, sleeveResult, splitByStrategy, type PeriodKey, type SleevePosition } from '../strategies.js';
+import { NO_STRATEGY, PERIODS, chartDays, dayBefore, fillOf, heldByStrategy, sleeveBook, sleeveLine, sleeveResult, splitByStrategy, type PeriodKey, type SleevePosition } from '../strategies.js';
 import { InputError } from './journal.js';
 import { benchmarkId, listPortfolios, marketView } from './portfolio.js';
 import { limits, setLimits } from './portfolioRisk.js';
@@ -133,7 +133,7 @@ export interface StrategyRow {
  * The strategies of the real portfolios (all, or one), in one currency: each one's value, share, budget, profit and
  * return by period against its market's index; then the purchases that have no strategy yet.
  */
-export function strategiesView(app: Database.Database, market: Database.Database, opts: { currency?: 'ILS' | 'USD'; portfolioId?: number | null } = {}, today = israelDate()) {
+export function strategiesView(app: Database.Database, market: Database.Database, opts: { currency?: 'ILS' | 'USD'; portfolioId?: number | null; chart?: PeriodKey | 'all' | null } = {}, today = israelDate()) {
 	const C = opts.currency === 'USD' ? 'USD' : 'ILS';
 	const m = marketView(market);
 	const ports = listPortfolios(app).filter((p) => p.kind === 'real');
@@ -230,9 +230,41 @@ export function strategiesView(app: Database.Database, market: Database.Database
 		r.sharePct = total > 1e-9 ? (r.value / total) * 100 : 0;
 		r.fill = fillOf(r.sharePct, r.targetPct);
 	}
+	// 1.12.2026: the strategies on one chart over a period — each one's return from the window's start, the indices
+	// beside them, and the money each earned in the window
+	const chartOf = (key: PeriodKey | 'all') => {
+		const live = [...rows, ...(none ? [{ ...none, name: '' }] : [])].filter((r) => r.from);
+		if (!live.length) return null;
+		const first = live.map((r) => r.from!).sort()[0];
+		const want = key === 'all' ? first : dayBefore(end, PERIODS.find((p) => p.key === key)!.days);
+		const from = want > first ? want : first;
+		const days = chartDays(from, end);
+		const lines = live
+			.map((r) => ({ id: r.id, name: r.name, color: r.color, points: sleeveLine(sleeveBook(C, sleeves.get(r.id) ?? []), m, end, from, days) }))
+			.filter((l) => l.points.length > 1);
+		const keys = [...new Set(live.map((r) => r.benchmark?.key).filter((k): k is string => !!k))] as ('benchmark:SPX' | 'benchmark:TA125')[];
+		const benchmarks = keys
+			.map((k) => {
+				const b0 = bench(k, from);
+				const points = b0 ? days.map((d) => ({ date: d, value: bench(k, d) })).filter((p): p is { date: string; value: number } => p.value !== null).map((p) => ({ date: p.date, value: (p.value / b0 - 1) * 100 })) : [];
+				return { key: k, label: k === 'benchmark:SPX' ? 'S&P 500' : 'ТА-125', points };
+			})
+			.filter((b) => b.points.length > 1);
+		// the money of the window: the period's own figure, or — for a strategy born inside it — its whole life
+		const bars = live
+			.map((r) => {
+				const p = r.periods.find((x) => x.key === key);
+				const all = r.periods.find((x) => x.key === 'all')!;
+				const x = p ?? all;
+				return { id: r.id, name: r.name, color: r.color, money: x.money, returnPct: x.returnPct, since: p || key === 'all' ? null : r.from };
+			})
+			.filter((b) => lines.some((l) => l.id === b.id) || Math.abs(b.money) > 0.005);
+		return { key, from, to: end, lines, benchmarks, bars };
+	};
 	return {
 		currency: C,
 		asOf: end,
+		chart: opts.chart ? chartOf(opts.chart) : null,
 		total,
 		portfolios: ports.map((p) => ({ id: p.id, name: p.name })),
 		strategies: rows,

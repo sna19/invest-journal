@@ -10,6 +10,7 @@
 	import HelpIcon from '#lib/HelpIcon.svelte';
 	import StrategyGauge from '#lib/StrategyGauge.svelte';
 	import StrategyBar from '#lib/StrategyBar.svelte';
+	import LineChart, { type Line } from '#lib/charts/LineChart.svelte';
 	import Mark from '#lib/Mark.svelte';
 	import { MARK_ICONS } from '#lib/markIcons.js';
 	import { loadMarks, marks } from '#lib/marks.svelte.js';
@@ -54,7 +55,36 @@
 		if (!r?.ok) return void (failed = true);
 		v = await r.json();
 		failed = false;
+		void loadChart();
 	}
+	// ── the strategies compared over the chosen period: one chart, and the money each earned ───────────────────────
+	type Compare = NonNullable<View['chart']>;
+	let cmp = $state<Compare | null>(null);
+	let cmpKey = '';
+	async function loadChart() {
+		const key = `${currency}:${portfolio}:${period}`;
+		cmpKey = key;
+		const r = await fetch(`/api/strategies?currency=${currency}${portfolio ? `&portfolio=${portfolio}` : ''}&chart=${period}`).catch(() => null);
+		const j = r?.ok ? ((await r.json()) as Compare | null) : null;
+		if (cmpKey === key) cmp = j;
+	}
+	const cmpLines = $derived<Line[]>(
+		cmp
+			? [
+					...cmp.lines.map((l) => ({ key: `s${l.id}`, label: l.id === 0 ? NONE() : l.name, points: l.points, color: l.id === 0 ? '#5b6472' : hex(l.color), width: 2 as const })),
+					...cmp.benchmarks.map((b) => ({ key: b.key, label: tl(b.label), points: b.points, color: b.key === 'benchmark:SPX' ? GREY : '#9a8a26', dashed: true }))
+				]
+			: []
+	);
+	const cmpBars = $derived.by(() => {
+		const bars = (cmp?.bars ?? []).slice().sort((a, b) => b.money - a.money);
+		const pos = Math.max(0, ...bars.map((b) => b.money));
+		const neg = Math.max(0, ...bars.map((b) => -b.money));
+		const span = pos + neg || 1;
+		const zero = (neg / span) * 100;
+		return { zero, rows: bars.map((b) => ({ ...b, name: b.id === 0 ? NONE() : b.name, left: b.money >= 0 ? zero : zero - (-b.money / span) * 100, width: Math.max(0.8, (Math.abs(b.money) / span) * 100) })) };
+	});
+
 	/** a strategy's sign: the one the bank of marks keeps, or what it will be for a draft */
 	const markOf = (id: number | null, name: string, color: string | null, glyph?: string | null): MarkDef => {
 		const d = id === null ? undefined : marks.defs[`strategy:${id}`];
@@ -246,9 +276,37 @@
 	{/if}
 
 	<div class="periods" role="radiogroup" aria-label={tx('Период', 'Period')}>
-		{#each KEYS as k (k)}<button role="radio" aria-checked={period === k} class:on={period === k} onclick={() => ((period = k), remember())}>{tx(...PERIOD[k])}</button>{/each}
+		{#each KEYS as k (k)}<button role="radio" aria-checked={period === k} class:on={period === k} onclick={() => ((period = k), remember(), loadChart())}>{tx(...PERIOD[k])}</button>{/each}
 		<HelpIcon topicKey="portfolio.strategy_return" label={tx('доходность стратегии', 'a strategy\'s return')} />
 	</div>
+
+	{#if cmp && cmpBars.rows.length}
+		<section class="card compare">
+			<h2>{tx('Сравнение стратегий', 'Strategies compared')} <HelpIcon topicKey="portfolio.strategy_compare" label={tx('сравнение стратегий', 'strategies compared')} /></h2>
+			<p class="muted small when">{tx(...PERIOD[period])}: {day(cmp.from)} — {day(cmp.to)}</p>
+			{#if period === 'day'}
+				<p class="muted small">{tx('За один день линию не построить — ниже сколько каждая стратегия принесла за день.', 'One day makes no line — below is what each strategy brought over the day.')}</p>
+			{:else if cmpLines.length}
+				<LineChart lines={cmpLines} percent height={230} />
+			{/if}
+			<p class="muted small cap">{tx('Заработано за период', 'Earned over the period')}, {v.currency === 'USD' ? '$' : '₪'}</p>
+			<ul class="cbars">
+				{#each cmpBars.rows as b (b.id)}
+					<li>
+						<span class="chead">
+							{#if b.id !== 0}<Mark def={markOf(b.id, b.name, b.color)} size={18} quiet />{:else}<i style:background={GREY}></i>{/if}
+							<span class="cname">{b.name}{#if b.since}<span class="muted small">&nbsp;· {tx('с', 'since')} {day(b.since).slice(0, 5)}</span>{/if}</span>
+							<span class="small"><Pct value={b.returnPct} /></span>
+							<b class="num" class:up={b.money > 0} class:down={b.money < 0}>{money(b.money, v.currency, true)}</b>
+						</span>
+						<span class="ctrack" style:--zero="{cmpBars.zero}%">
+							<span class="cbar" class:neg={b.money < 0} style:left="{b.left}%" style:width="{b.width}%" style:background={b.id === 0 ? GREY : hex(b.color)}></span>
+						</span>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
 
 	{#each rows as r (r.id)}
 		{@const p = r.periods.find((x) => x.key === period)}
@@ -592,6 +650,57 @@
 		background: var(--accent);
 		color: var(--accent-text);
 		font-weight: 600;
+	}
+	.compare .when {
+		margin: 0 0 var(--s2);
+	}
+	.cbars {
+		display: grid;
+		gap: var(--s3);
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.cbars li {
+		display: grid;
+		gap: 4px;
+	}
+	.chead {
+		display: grid;
+		grid-template-columns: 18px minmax(0, 1fr) auto auto;
+		align-items: center;
+		gap: var(--s2);
+		font-size: var(--fs-s);
+	}
+	.chead i {
+		justify-self: center;
+		width: 10px;
+		height: 10px;
+		border-radius: 50%;
+	}
+	.cname {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.chead b {
+		min-width: 84px;
+		text-align: end;
+	}
+	/* money from one zero line: gains run right of it, losses left; the same scale for every strategy */
+	.ctrack {
+		position: relative;
+		height: 10px;
+		background: linear-gradient(var(--line), var(--line)) var(--zero) 0 / 1px 100% no-repeat;
+	}
+	.cbar {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		border-radius: 0 4px 4px 0;
+	}
+	.cbar.neg {
+		border-radius: 4px 0 0 4px;
 	}
 	.strat header {
 		display: flex;

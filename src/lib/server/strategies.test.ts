@@ -107,6 +107,35 @@ describe('strategies: the result across the real portfolios', () => {
 		expect(one.total).toBeCloseTo(550, 6);
 		expect(one.strategies.find((x) => x.id === s.d)!.sharePct).toBeCloseTo(100, 6);
 	});
+	it('the strategies compared over a period: a line each, the index, the money of the window', () => {
+		const s = setup();
+		const a = s.trade(s.us.id, s.aaa, 'buy', '2026-01-05', 10, 100);
+		const b = s.trade(s.us.id, s.bbb, 'buy', '2026-03-02', 20, 50);
+		assignStrategy(s.app, [a], s.d);
+		assignStrategy(s.app, [b], s.s);
+		expect(strategiesView(s.app, s.market, { currency: 'USD' }, TODAY).chart).toBeNull();
+		const c = strategiesView(s.app, s.market, { currency: 'USD', chart: 'month' }, TODAY).chart!;
+		expect(c).toMatchObject({ key: 'month', from: '2026-03-31', to: TODAY });
+		// the dividend strategy is older than a month: from zero on the first day; AAA stood at 110 then, 120 now
+		const div = c.lines.find((l) => l.id === s.d)!;
+		expect(div.points[0]).toEqual({ date: '2026-03-31', value: 0 });
+		expect(div.points.at(-1)!.value).toBeCloseTo((120 / 110 - 1) * 100, 6);
+		expect(c.bars.find((x) => x.id === s.d)).toMatchObject({ since: null });
+		expect(c.bars.find((x) => x.id === s.d)!.money).toBeCloseTo(100, 6);
+		// the swing was bought on 2.03 — older than a month too: 50 then, 40 now
+		expect(c.bars.find((x) => x.id === s.s)!.money).toBeCloseTo(-200, 6);
+		expect(c.benchmarks.map((x) => x.key)).toEqual(['benchmark:SPX']);
+		expect(c.benchmarks[0].points.at(-1)!.value).toBeCloseTo((1100 / 1050 - 1) * 100, 6);
+		// over all time the younger one joins on its own day and carries the date it started
+		const all = strategiesView(s.app, s.market, { currency: 'USD', chart: 'all' }, TODAY).chart!;
+		expect(all.from).toBe('2026-01-05');
+		expect(all.lines.find((l) => l.id === s.s)!.points[0]).toEqual({ date: '2026-03-01', value: 0 });
+		expect(all.bars.every((x) => x.since === null)).toBe(true);
+		// three months back: the swing was born inside the window — its whole life, with its start
+		const m3 = strategiesView(s.app, s.market, { currency: 'USD', chart: 'm3' }, TODAY).chart!;
+		expect(m3.bars.find((x) => x.id === s.s)).toMatchObject({ since: '2026-03-02' });
+		expect(m3.bars.find((x) => x.id === s.s)!.money).toBeCloseTo(-200, 6);
+	});
 	it('purchases without a strategy wait in a queue and count apart', () => {
 		const s = setup();
 		const a = s.trade(s.us.id, s.aaa, 'buy', '2026-01-05', 10, 100);

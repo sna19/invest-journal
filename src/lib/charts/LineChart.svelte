@@ -22,6 +22,8 @@
 		/** the main line carries the marks and the price scale label */
 		main?: boolean;
 		dashed?: boolean;
+		/** lines compared as equals (strategies) are all drawn at this width */
+		width?: 1 | 2;
 		/** owner 27.11.2026: the legend's name is a link to the security's card (to open and compare at once) */
 		href?: string;
 	}
@@ -93,7 +95,7 @@
 		for (const l of lines) {
 			const s = chart.addSeries(lib.LineSeries, {
 				color: l.color ?? css('--accent'),
-				lineWidth: l.main ? 2 : 1,
+				lineWidth: l.width ?? (l.main ? 2 : 1),
 				lineStyle: l.dashed ? lib.LineStyle.Dashed : lib.LineStyle.Solid,
 				priceLineVisible: false,
 				lastValueVisible: !!l.main,

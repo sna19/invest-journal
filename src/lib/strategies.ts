@@ -157,3 +157,32 @@ export function budgetState(fill: number | null, kind: 'target' | 'max'): Budget
 	if (kind === 'max') return fill > 1 ? 'over' : fill > 0.8 ? 'near' : 'ok';
 	return fill > 1.1 ? 'over' : fill >= 0.9 ? 'ok' : 'low';
 }
+
+// ── strategies compared on one chart ────────────────────────────────────────────────────────────────────
+
+/** The days of a chart from `from` to `end`, both included: every day, or thinned so that about `max` stand */
+export function chartDays(from: string, end: string, max = 160): string[] {
+	const n = Math.max(0, Math.round((Date.parse(end) - Date.parse(from)) / 86400000));
+	const step = Math.max(1, Math.ceil(n / max));
+	const out: string[] = [];
+	for (let i = 0; i < n; i += step) out.unshift(dayBefore(end, i));
+	return [from, ...out.filter((d) => d > from)];
+}
+
+/**
+ * A strategy's line for the comparison: its return in % from the start of the window. A strategy older than the
+ * window starts at zero on the window's first day; one born in the window — at zero the day before its first purchase, so
+ * the line's end is its whole return. A strategy that held nothing in the window has no line.
+ */
+export function sleeveLine(book: Book, m: Market, end: string, from: string, days: string[]): { date: string; value: number }[] {
+	const { flows } = cashFlow(book, m);
+	if (!flows.length) return [];
+	const start = flows[0].date;
+	const t = twr(book, m, end, days);
+	// born in the window (or on its first day): from its money, so the first day's move from the purchase price counts
+	if (start >= from) return [{ date: dayBefore(start, 1), value: 0 }, ...t.series.map((s) => ({ date: s.date, value: (s.growth - 1) * 100 }))];
+	const base = t.series.find((s) => s.date === from);
+	if (!base || base.growth <= 0) return [];
+	if (base.value <= 1e-9 && !flows.some((f) => f.date > from)) return [];
+	return t.series.filter((s) => s.date >= from).map((s) => ({ date: s.date, value: (s.growth / base.growth - 1) * 100 }));
+}

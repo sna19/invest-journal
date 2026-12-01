@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fifo, type Market, type Trade } from './portfolio.js';
-import { fillOf, heldByStrategy, NO_STRATEGY, sleeveBook, sleeveResult, splitByStrategy } from './strategies.js';
+import { chartDays, fillOf, heldByStrategy, NO_STRATEGY, sleeveBook, sleeveLine, sleeveResult, splitByStrategy } from './strategies.js';
 
 const t = (id: number, kind: Trade['kind'], date: string, qty: number, price: number, fee = 0): Trade => ({ id, kind, date, qty, price, fee, fx: 1, at: `${date} 10:00:0${id}` });
 const prices: Record<string, number> = { '2026-01-05': 100, '2026-02-02': 110, '2026-03-02': 120, '2026-04-01': 132 };
@@ -86,5 +86,39 @@ describe('a strategy counted as a small portfolio', () => {
 		expect(fillOf(15, 30)).toBe(0.5);
 		expect(fillOf(4.5, 3)).toBe(1.5);
 		expect(fillOf(10, null)).toBeNull();
+	});
+});
+
+describe('strategies on one chart', () => {
+	const pos = (trades: Trade[]) => [{ positionId: 1, securityId: 1, f: 1, currency: 'USD', trades, dividends: [] }];
+	it('the days of the window: both ends, thinned when long', () => {
+		expect(chartDays('2026-03-30', '2026-04-01')).toEqual(['2026-03-30', '2026-03-31', '2026-04-01']);
+		const year = chartDays('2025-04-01', '2026-04-01');
+		expect(year[0]).toBe('2025-04-01');
+		expect(year.at(-1)).toBe('2026-04-01');
+		expect(year.length).toBeLessThan(170);
+		expect(chartDays('2026-04-01', '2026-04-01')).toEqual(['2026-04-01']);
+	});
+	it('an older strategy starts at zero on the window\'s first day; its end is the period\'s return', () => {
+		const book = sleeveBook('USD', pos([t(1, 'buy', '2026-01-05', 10, 100)]));
+		const line = sleeveLine(book, market, '2026-04-01', '2026-03-02', chartDays('2026-03-02', '2026-04-01'));
+		expect(line[0]).toEqual({ date: '2026-03-02', value: 0 });
+		expect(line.at(-1)!.date).toBe('2026-04-01');
+		expect(line.at(-1)!.value).toBeCloseTo(10, 6);
+		expect(line.at(-1)!.value).toBeCloseTo(sleeveResult(book, market, '2026-04-01').periods.find((p) => p.key === 'month')!.returnPct!, 6);
+	});
+	it('a younger one starts at zero the day before its first purchase and ends at its whole return', () => {
+		const book = sleeveBook('USD', pos([t(1, 'buy', '2026-03-02', 10, 110)]));
+		const line = sleeveLine(book, market, '2026-04-01', '2026-01-05', chartDays('2026-01-05', '2026-04-01'));
+		expect(line[0]).toEqual({ date: '2026-03-01', value: 0 });
+		// bought at 110 on a day that closed at 120, then 132
+		expect(line[1].date).toBe('2026-03-02');
+		expect(line[1].value).toBeCloseTo((120 / 110 - 1) * 100, 6);
+		expect(line.at(-1)!.value).toBeCloseTo(20, 6);
+	});
+	it('sold out before the window — no line; nothing bought — no line', () => {
+		const book = sleeveBook('USD', pos([t(1, 'buy', '2026-01-05', 10, 100), t(2, 'sell', '2026-02-02', 10, 110)]));
+		expect(sleeveLine(book, market, '2026-04-01', '2026-03-02', chartDays('2026-03-02', '2026-04-01'))).toEqual([]);
+		expect(sleeveLine(sleeveBook('USD', []), market, '2026-04-01', '2026-03-02', ['2026-03-02', '2026-04-01'])).toEqual([]);
 	});
 });

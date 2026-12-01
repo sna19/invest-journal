@@ -37,6 +37,7 @@ export const WHERE = {
 	'portfolio.strategy_shares': 'Экран «Стратегии», блок «Доли»; экран «Всё вместе», блок «по стратегиям»',
 	'portfolio.strategy_spread': 'Экран «Портфель», блок «Стратегии»',
 	'portfolio.strategy_queue': 'Экран «Стратегии», блок «Без стратегии»',
+	'portfolio.strategy_compare': 'Экран «Стратегии», блок «Сравнение стратегий»',
 	'portfolio.strategy_return': 'Экран «Стратегии», строка периодов над карточками',
 	'portfolio.strategy_budget': 'Экран «Стратегии», окно стратегии (карандаш), «Бюджет»',
 	'portfolio.strategy': 'Формы «Купил», «Перенос» и «Продал», поле «Стратегия»',
