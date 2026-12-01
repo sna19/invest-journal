@@ -33,6 +33,7 @@
 	import FlagChips from '#lib/path/FlagChips.svelte';
 	import ScoreDot from '#lib/ScoreDot.svelte';
 	import Marks from '#lib/Marks.svelte';
+	import StrategySpread from '#lib/portfolio/Strategies.svelte';
 	import Mark from '#lib/Mark.svelte';
 	import { loadMarks, marks } from '#lib/marks.svelte.js';
 	import PortfolioPath from '#lib/path/PortfolioPath.svelte';
@@ -620,7 +621,7 @@
 			<button onclick={() => (cashing = true)}><Wallet size={18} /> {tx('Деньги', 'Cash')}</button>
 			<button onclick={() => ((transferring = true), (transferPreview = null), (transferError = null))}>{tx('Перенос позиций', 'Carry over positions')}</button>
 			<a class="together" href="/portfolio/together">{tx('Всё вместе', 'All together')}</a>
-			<a class="together" href="/strategies">{tx('Стратегии', 'Strategies')}</a>
+			<a class="together" href="/strategies?p={v.portfolio.id}">{tx('Стратегии', 'Strategies')}</a>
 			<a class="together" href="/portfolio/report?p={v.portfolio.id}">{tx('Отчёт', 'Report')}</a>
 			<a class="together" href="/portfolio/risk?p={v.portfolio.id}">{tx('Риск', 'Risk')}</a>
 		</div>
@@ -700,6 +701,8 @@
 	{#if v.positions.some((p) => p.valuePc > 0) || v.summary.cash > 0}
 		<Allocation positions={v.positions} cash={v.summary.cash} currency={v.summary.currency} />
 	{/if}
+	<!-- owner 1.12.2026: how the portfolio's securities are spread over the strategies -->
+	{#if v.portfolio.kind === 'real' && !v.portfolio.auto_source_id}{#key v.portfolio.id}<StrategySpread portfolioId={v.portfolio.id} currency={v.summary.currency} version={loads} />{/key}{/if}
 	<!-- owner 28.11.2026: what the held securities pay, and the dividend strategy's numbers -->
 	{#key v.portfolio.id}<Dividends portfolioId={v.portfolio.id} version={loads} />{/key}
 

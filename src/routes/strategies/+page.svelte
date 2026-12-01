@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { page } from '$app/state';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import Plus from '@lucide/svelte/icons/plus';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -74,6 +75,9 @@
 		} catch {
 			/* nothing remembered */
 		}
+		// opened from a portfolio: its strategies at once (the list at the top widens it back to all)
+		const p = Number(page.url.searchParams.get('p'));
+		if (Number.isInteger(p) && p > 0) portfolio = p;
 		void load();
 		void loadMarks(true);
 	});
@@ -185,7 +189,7 @@
 
 <svelte:head><title>{tx('Стратегии', 'Strategies')} · {tx('Журнал гипотез', 'Hypothesis journal')}</title></svelte:head>
 
-<TopBar title={tx('Стратегии', 'Strategies')} help="portfolio.strategies" back={{ href: '/portfolio', label: tx('Портфель', 'Portfolio') }}>
+<TopBar title={tx('Стратегии', 'Strategies')} help="portfolio.strategies" back={{ href: portfolio ? `/portfolio?p=${portfolio}` : '/portfolio', label: tx('Портфель', 'Portfolio') }}>
 	{#snippet actions()}
 		<button class="icon" onclick={() => edit(null)} aria-label={tx('Новая стратегия', 'New strategy')} title={tx('Новая стратегия', 'New strategy')}><Plus size={22} /></button>
 	{/snippet}
@@ -209,6 +213,9 @@
 			</select>
 		{/if}
 	</div>
+	{#if portfolio && v.portfolios.some((p) => p.id === portfolio)}
+		<p class="narrow muted small">{tx('Только портфель', 'Only the portfolio')} «{v.portfolios.find((p) => p.id === portfolio)?.name}»: {tx('доли и бюджет считаются от его бумаг.', 'shares and budgets are counted from its securities.')} <button onclick={() => ((portfolio = 0), load())}>{tx('Показать все портфели', 'Show all portfolios')}</button></p>
+	{/if}
 
 	<section class="card">
 		<h2>{tx('Доли', 'Shares')} <HelpIcon topicKey="portfolio.strategy_shares" label={tx('доли стратегий', 'the strategies\' shares')} /></h2>
@@ -456,6 +463,17 @@
 		display: flex;
 		gap: var(--s2);
 		margin-bottom: var(--s3);
+	}
+	.narrow {
+		margin: 0 0 var(--s3);
+	}
+	.narrow button {
+		padding: 0;
+		border: none;
+		background: none;
+		color: var(--link);
+		font: inherit;
+		cursor: pointer;
 	}
 	.filters .seg {
 		width: 96px;
