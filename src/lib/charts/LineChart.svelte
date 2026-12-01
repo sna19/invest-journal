@@ -45,10 +45,15 @@
 		onmarker?: (id: string) => void;
 		/** how the price reads in the legend */
 		format?: (v: number) => string;
+		/** how the scale's own labels read (money in whole units); by default as prices with two decimals */
+		axisFormat?: (v: number) => string;
+		/** the screen names the lines itself (a list under the chart): no legend here, the values under the finger go to `oncross` */
+		bare?: boolean;
+		oncross?: (at: { date: string; values: Record<string, number> } | null) => void;
 		/** T-020: periods shaded on the chart (a quarter in each year), dates inclusive */
 		bands?: { from: string; to: string }[];
 	}
-	let { lines, marks = [], percent = false, height = 260, onmarker, format, bands = [] }: Props = $props();
+	let { lines, marks = [], percent = false, height = 260, onmarker, format, axisFormat, bare = false, oncross, bands = [] }: Props = $props();
 	let bandSeries: ISeriesApi<'Histogram'> | null = null;
 
 	let el: HTMLDivElement;
@@ -100,7 +105,7 @@
 				priceLineVisible: false,
 				lastValueVisible: !!l.main,
 				crosshairMarkerRadius: 3,
-				priceFormat: percent ? { type: 'custom', formatter: (v: number) => `${v.toFixed(0)}%`, minMove: 0.01 } : { type: 'price', precision: 2, minMove: 0.01 }
+				priceFormat: percent ? { type: 'custom', formatter: (v: number) => `${v.toFixed(0)}%`, minMove: 0.01 } : axisFormat ? { type: 'custom', formatter: axisFormat, minMove: 0.01 } : { type: 'price', precision: 2, minMove: 0.01 }
 			});
 			s.setData(l.points.map((p) => ({ time: p.date as Time, value: p.value })));
 			series.push(s);
@@ -129,6 +134,14 @@
 	}
 
 	function onCross(p: MouseEventParams<Time>) {
+		if (oncross) {
+			const values: Record<string, number> = {};
+			if (p.time) series.forEach((sr, i) => {
+				const d = p.seriesData.get(sr) as { value?: number } | undefined;
+				if (d?.value !== undefined) values[lines[i].key] = d.value;
+			});
+			oncross(p.time && Object.keys(values).length ? { date: String(p.time), values } : null);
+		}
 		if (!p.time || !p.seriesData.size) return (legend = null);
 		legend = {
 			date: new Date(String(p.time) + 'T12:00:00').toLocaleDateString(loc(), { day: 'numeric', month: 'short', year: 'numeric' }),
@@ -176,12 +189,14 @@
 		void lines;
 		void marks;
 		void bands;
+		void percent;
 		draw();
 	});
 	void markersApi;
 </script>
 
 <div class="wrap">
+	{#if !bare}
 	<div class="legend" aria-live="polite">
 		{#if legend}
 			<span class="d">{legend.date}</span>
@@ -190,6 +205,7 @@
 			{#each lines as l (l.key)}<span><i style:background={l.color ?? 'var(--accent)'} class:dash={l.dashed}></i>{#if l.href}<a href={l.href}>{l.label}</a>{:else}{l.label}{/if}</span>{/each}
 		{/if}
 	</div>
+	{/if}
 	<div class="chart" bind:this={el} style:height="{height}px" role="img" aria-label="{tx('График', 'Chart')}: {lines.map((l) => l.label).join(', ')}"></div>
 </div>
 

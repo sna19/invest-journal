@@ -33,6 +33,8 @@
 	let currency = $state<'ILS' | 'USD'>('ILS');
 	let portfolio = $state(0);
 	let period = $state<Key>('month');
+	/** the comparison reads in percent; a tap turns it to money and back (owner 1.12.2026: «слишком много данных») */
+	let unit = $state<'pct' | 'money'>('pct');
 
 	const PERIOD: Record<Key, [string, string]> = {
 		day: ['День', 'Day'],
@@ -66,23 +68,40 @@
 		cmpKey = key;
 		const r = await fetch(`/api/strategies?currency=${currency}${portfolio ? `&portfolio=${portfolio}` : ''}&chart=${period}`).catch(() => null);
 		const j = r?.ok ? ((await r.json()) as Compare | null) : null;
-		if (cmpKey === key) cmp = j;
+		if (cmpKey === key) ((cmp = j), (cross = null));
 	}
+	const flip = () => ((unit = unit === 'pct' ? 'money' : 'pct'), (cross = null), remember());
 	const cmpLines = $derived<Line[]>(
 		cmp
 			? [
-					...cmp.lines.map((l) => ({ key: `s${l.id}`, label: l.id === 0 ? NONE() : l.name, points: l.points, color: l.id === 0 ? '#5b6472' : hex(l.color), width: 2 as const })),
-					...cmp.benchmarks.map((b) => ({ key: b.key, label: tl(b.label), points: b.points, color: b.key === 'benchmark:SPX' ? GREY : '#9a8a26', dashed: true }))
+					...cmp.lines.map((l) => ({ key: `s${l.id}`, label: l.id === 0 ? NONE() : l.name, points: l.points.map((p) => ({ date: p.date, value: unit === 'money' ? p.money : p.value })), color: l.id === 0 ? '#5b6472' : hex(l.color), width: 2 as const })),
+					// an index earns no money of mine: it stands only on the percent chart
+					...(unit === 'pct' ? cmp.benchmarks.map((b) => ({ key: b.key, label: tl(b.label), points: b.points, color: b.key === 'benchmark:SPX' ? GREY : '#9a8a26', dashed: true })) : [])
 				]
 			: []
 	);
-	const cmpBars = $derived.by(() => {
-		const bars = (cmp?.bars ?? []).slice().sort((a, b) => b.money - a.money);
-		const pos = Math.max(0, ...bars.map((b) => b.money));
-		const neg = Math.max(0, ...bars.map((b) => -b.money));
+	// under the finger the list shows that day's values instead of the period's end
+	let cross = $state<{ date: string; values: Record<string, number> } | null>(null);
+	/** one number a strategy, the best first; in percent the index stands among them */
+	const cmpRows = $derived.by(() => {
+		const m = unit === 'money';
+		const rows = (cmp?.bars ?? []).map((b) => ({ key: `s${b.id}`, id: b.id, name: b.id === 0 ? NONE() : b.name, color: b.color, since: b.since, end: m ? b.money : (b.returnPct ?? 0), index: false }));
+		if (!m) for (const b of cmp?.benchmarks ?? []) rows.push({ key: b.key, id: -1, name: tl(b.label), color: null, since: null, end: b.points.at(-1)?.value ?? 0, index: true });
+		rows.sort((a, b) => b.end - a.end);
+		// one scale for the whole period, so the bars do not jump while a finger moves over the chart
+		const every = [...rows.map((r) => r.end), ...(period === 'day' ? [] : cmpLines.flatMap((l) => l.points.map((p) => p.value)))];
+		const pos = Math.max(0, ...every);
+		const neg = Math.max(0, ...every.map((x) => -x));
 		const span = pos + neg || 1;
 		const zero = (neg / span) * 100;
-		return { zero, rows: bars.map((b) => ({ ...b, name: b.id === 0 ? NONE() : b.name, left: b.money >= 0 ? zero : zero - (-b.money / span) * 100, width: Math.max(0.8, (Math.abs(b.money) / span) * 100) })) };
+		return {
+			zero,
+			rows: rows.map((r) => {
+				const x = cross ? (cross.values[r.key] ?? null) : r.end;
+				const w = x === null ? 0 : (Math.abs(x) / span) * 100;
+				return { ...r, x, left: x !== null && x < 0 ? zero - w : zero, width: x === null ? 0 : Math.max(0.8, w) };
+			})
+		};
 	});
 
 	/** a strategy's sign: the one the bank of marks keeps, or what it will be for a draft */
@@ -92,7 +111,7 @@
 	};
 	function remember() {
 		try {
-			localStorage.setItem('strategies.view', JSON.stringify({ currency, period }));
+			localStorage.setItem('strategies.view', JSON.stringify({ currency, period, unit }));
 		} catch {
 			/* a private window: the choice lives until the page is closed */
 		}
@@ -102,6 +121,7 @@
 			const s = JSON.parse(localStorage.getItem('strategies.view') ?? '{}');
 			if (s.currency === 'USD') currency = 'USD';
 			if (KEYS.includes(s.period)) period = s.period;
+			if (s.unit === 'money') unit = 'money';
 		} catch {
 			/* nothing remembered */
 		}
@@ -280,31 +300,41 @@
 		<HelpIcon topicKey="portfolio.strategy_return" label={tx('доходность стратегии', 'a strategy\'s return')} />
 	</div>
 
-	{#if cmp && cmpBars.rows.length}
+	{#if cmp && cmpRows.rows.length}
+		{@const sign = v.currency === 'USD' ? '$' : '₪'}
 		<section class="card compare">
-			<h2>{tx('Сравнение стратегий', 'Strategies compared')} <HelpIcon topicKey="portfolio.strategy_compare" label={tx('сравнение стратегий', 'strategies compared')} /></h2>
-			<p class="muted small when">{tx(...PERIOD[period])}: {day(cmp.from)} — {day(cmp.to)}</p>
-			{#if period === 'day'}
-				<p class="muted small">{tx('За один день линию не построить — ниже сколько каждая стратегия принесла за день.', 'One day makes no line — below is what each strategy brought over the day.')}</p>
-			{:else if cmpLines.length}
-				<LineChart lines={cmpLines} percent height={230} />
+			<header class="chd">
+				<h2>{tx('Сравнение стратегий', 'Strategies compared')} <HelpIcon topicKey="portfolio.strategy_compare" label={tx('сравнение стратегий', 'strategies compared')} /></h2>
+				<div class="seg unit" role="radiogroup" aria-label={tx('В чём показывать', 'Shown in')}>
+					<button role="radio" aria-checked={unit === 'pct'} class:on={unit === 'pct'} onclick={() => unit === 'pct' || flip()}>%</button>
+					<button role="radio" aria-checked={unit === 'money'} class:on={unit === 'money'} onclick={() => unit === 'money' || flip()}>{sign}</button>
+				</div>
+			</header>
+			{#if period !== 'day' && cmpLines.length}
+				{#if unit === 'pct'}
+					<LineChart lines={cmpLines} percent height={200} bare oncross={(c) => (cross = c)} />
+				{:else}
+					<LineChart lines={cmpLines} height={200} bare oncross={(c) => (cross = c)} axisFormat={(x) => Math.round(x).toLocaleString(loc())} />
+				{/if}
 			{/if}
-			<p class="muted small cap">{tx('Заработано за период', 'Earned over the period')}, {v.currency === 'USD' ? '$' : '₪'}</p>
+			<!-- a tap on the list turns percent to money and back -->
 			<ul class="cbars">
-				{#each cmpBars.rows as b (b.id)}
+				{#each cmpRows.rows as b (b.key)}
 					<li>
-						<span class="chead">
-							{#if b.id !== 0}<Mark def={markOf(b.id, b.name, b.color)} size={18} quiet />{:else}<i style:background={GREY}></i>{/if}
-							<span class="cname">{b.name}{#if b.since}<span class="muted small">&nbsp;· {tx('с', 'since')} {day(b.since).slice(0, 5)}</span>{/if}</span>
-							<span class="small"><Pct value={b.returnPct} /></span>
-							<b class="num" class:up={b.money > 0} class:down={b.money < 0}>{money(b.money, v.currency, true)}</b>
-						</span>
-						<span class="ctrack" style:--zero="{cmpBars.zero}%">
-							<span class="cbar" class:neg={b.money < 0} style:left="{b.left}%" style:width="{b.width}%" style:background={b.id === 0 ? GREY : hex(b.color)}></span>
-						</span>
+						<button onclick={flip} title={unit === 'pct' ? tx(`Показать в ${sign}`, `Show in ${sign}`) : tx('Показать в %', 'Show in %')}>
+							<span class="chead">
+								{#if b.index}<i class="dash"></i>{:else if b.id !== 0}<Mark def={markOf(b.id, b.name, b.color)} size={18} quiet />{:else}<i style:background={GREY}></i>{/if}
+								<span class="cname" class:muted={b.index}>{b.name}{#if b.since}<span class="muted small">&nbsp;· {tx('с', 'since')} {day(b.since).slice(0, 5)}</span>{/if}</span>
+								{#if b.x === null}<b class="muted">—</b>{:else if unit === 'pct'}<b><Pct value={b.x} plain={b.index} /></b>{:else}<b class="num" class:up={b.x > 0} class:down={b.x < 0}>{money(b.x, v.currency, true)}</b>{/if}
+							</span>
+							<span class="ctrack" style:--zero="{cmpRows.zero}%">
+								<span class="cbar" class:neg={b.x !== null && b.x < 0} style:left="{b.left}%" style:width="{b.width}%" style:background={b.index || b.id === 0 ? GREY : hex(b.color)}></span>
+							</span>
+						</button>
 					</li>
 				{/each}
 			</ul>
+			<p class="muted small foot">{#if cross}{tx('на', 'on')} {day(cross.date)}{:else}{tx(...PERIOD[period])}, {day(cmp.from).slice(0, 5)} — {day(cmp.to).slice(0, 5)}{/if} · {unit === 'pct' ? tx(`нажми — покажу в ${sign}`, `tap — in ${sign}`) : tx('нажми — покажу в %', 'tap — in %')}</p>
 		</section>
 	{/if}
 
@@ -651,23 +681,45 @@
 		color: var(--accent-text);
 		font-weight: 600;
 	}
-	.compare .when {
-		margin: 0 0 var(--s2);
+	.chd {
+		display: flex;
+		align-items: center;
+		gap: var(--s2);
+		margin-bottom: var(--s2);
+	}
+	.chd h2 {
+		flex: 1;
+		margin: 0;
+	}
+	.seg.unit {
+		width: 84px;
+		margin: 0;
+	}
+	.seg.unit button {
+		min-height: 30px;
 	}
 	.cbars {
 		display: grid;
-		gap: var(--s3);
-		margin: 0;
+		gap: 6px;
+		margin: var(--s2) 0 0;
 		padding: 0;
 		list-style: none;
 	}
-	.cbars li {
+	.cbars button {
 		display: grid;
-		gap: 4px;
+		gap: 3px;
+		width: 100%;
+		padding: 2px 0;
+		border: none;
+		background: none;
+		color: var(--text);
+		font: inherit;
+		text-align: start;
+		cursor: pointer;
 	}
 	.chead {
 		display: grid;
-		grid-template-columns: 18px minmax(0, 1fr) auto auto;
+		grid-template-columns: 18px minmax(0, 1fr) auto;
 		align-items: center;
 		gap: var(--s2);
 		font-size: var(--fs-s);
@@ -678,29 +730,34 @@
 		height: 10px;
 		border-radius: 50%;
 	}
+	.chead i.dash {
+		width: 14px;
+		height: 0;
+		border-top: 2px dashed var(--muted);
+		border-radius: 0;
+	}
 	.cname {
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	.chead b {
-		min-width: 84px;
-		text-align: end;
-	}
-	/* money from one zero line: gains run right of it, losses left; the same scale for every strategy */
+	/* one zero line: gains run right of it, losses left; the same scale for every row */
 	.ctrack {
 		position: relative;
-		height: 10px;
+		height: 6px;
 		background: linear-gradient(var(--line), var(--line)) var(--zero) 0 / 1px 100% no-repeat;
 	}
 	.cbar {
 		position: absolute;
 		top: 0;
 		bottom: 0;
-		border-radius: 0 4px 4px 0;
+		border-radius: 0 3px 3px 0;
 	}
 	.cbar.neg {
-		border-radius: 4px 0 0 4px;
+		border-radius: 3px 0 0 3px;
+	}
+	.foot {
+		margin: var(--s2) 0 0;
 	}
 	.strat header {
 		display: flex;

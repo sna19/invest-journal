@@ -118,8 +118,10 @@ describe('strategies: the result across the real portfolios', () => {
 		expect(c).toMatchObject({ key: 'month', from: '2026-03-31', to: TODAY });
 		// the dividend strategy is older than a month: from zero on the first day; AAA stood at 110 then, 120 now
 		const div = c.lines.find((l) => l.id === s.d)!;
-		expect(div.points[0]).toEqual({ date: '2026-03-31', value: 0 });
+		expect(div.points[0]).toEqual({ date: '2026-03-31', value: 0, money: 0 });
 		expect(div.points.at(-1)!.value).toBeCloseTo((120 / 110 - 1) * 100, 6);
+		// the money line ends where the bar stands
+		expect(div.points.at(-1)!.money).toBeCloseTo(100, 6);
 		expect(c.bars.find((x) => x.id === s.d)).toMatchObject({ since: null });
 		expect(c.bars.find((x) => x.id === s.d)!.money).toBeCloseTo(100, 6);
 		// the swing was bought on 2.03 — older than a month too: 50 then, 40 now
@@ -129,7 +131,7 @@ describe('strategies: the result across the real portfolios', () => {
 		// over all time the younger one joins on its own day and carries the date it started
 		const all = strategiesView(s.app, s.market, { currency: 'USD', chart: 'all' }, TODAY).chart!;
 		expect(all.from).toBe('2026-01-05');
-		expect(all.lines.find((l) => l.id === s.s)!.points[0]).toEqual({ date: '2026-03-01', value: 0 });
+		expect(all.lines.find((l) => l.id === s.s)!.points[0]).toEqual({ date: '2026-03-01', value: 0, money: 0 });
 		expect(all.bars.every((x) => x.since === null)).toBe(true);
 		// three months back: the swing was born inside the window — its whole life, with its start
 		const m3 = strategiesView(s.app, s.market, { currency: 'USD', chart: 'm3' }, TODAY).chart!;

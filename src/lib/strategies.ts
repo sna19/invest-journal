@@ -172,17 +172,20 @@ export function chartDays(from: string, end: string, max = 160): string[] {
 /**
  * A strategy's line for the comparison: its return in % from the start of the window. A strategy older than the
  * window starts at zero on the window's first day; one born in the window — at zero the day before its first purchase, so
- * the line's end is its whole return. A strategy that held nothing in the window has no line.
+ * the line's end is its whole return. `money` — what it earned by that day since the same start, in the book's
+ * currency. A strategy that held nothing in the window has no line.
  */
-export function sleeveLine(book: Book, m: Market, end: string, from: string, days: string[]): { date: string; value: number }[] {
+export function sleeveLine(book: Book, m: Market, end: string, from: string, days: string[]): { date: string; value: number; money: number }[] {
 	const { flows } = cashFlow(book, m);
 	if (!flows.length) return [];
 	const start = flows[0].date;
 	const t = twr(book, m, end, days);
+	// what came in (less what left) after a day and up to another: the money earned is the value's change without it
+	const flowed = (after: string, upTo: string) => flows.filter((f) => f.date > after && f.date <= upTo).reduce((n, f) => n + f.value, 0);
 	// born in the window (or on its first day): from its money, so the first day's move from the purchase price counts
-	if (start >= from) return [{ date: dayBefore(start, 1), value: 0 }, ...t.series.map((s) => ({ date: s.date, value: (s.growth - 1) * 100 }))];
+	if (start >= from) return [{ date: dayBefore(start, 1), value: 0, money: 0 }, ...t.series.map((s) => ({ date: s.date, value: (s.growth - 1) * 100, money: s.value - flowed('', s.date) }))];
 	const base = t.series.find((s) => s.date === from);
 	if (!base || base.growth <= 0) return [];
 	if (base.value <= 1e-9 && !flows.some((f) => f.date > from)) return [];
-	return t.series.filter((s) => s.date >= from).map((s) => ({ date: s.date, value: (s.growth / base.growth - 1) * 100 }));
+	return t.series.filter((s) => s.date >= from).map((s) => ({ date: s.date, value: (s.growth / base.growth - 1) * 100, money: s.value - base.value - flowed(from, s.date) }));
 }

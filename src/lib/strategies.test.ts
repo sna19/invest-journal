@@ -102,15 +102,19 @@ describe('strategies on one chart', () => {
 	it('an older strategy starts at zero on the window\'s first day; its end is the period\'s return', () => {
 		const book = sleeveBook('USD', pos([t(1, 'buy', '2026-01-05', 10, 100)]));
 		const line = sleeveLine(book, market, '2026-04-01', '2026-03-02', chartDays('2026-03-02', '2026-04-01'));
-		expect(line[0]).toEqual({ date: '2026-03-02', value: 0 });
+		expect(line[0]).toEqual({ date: '2026-03-02', value: 0, money: 0 });
 		expect(line.at(-1)!.date).toBe('2026-04-01');
 		expect(line.at(-1)!.value).toBeCloseTo(10, 6);
+		// 10 shares from 120 to 132
+		expect(line.at(-1)!.money).toBeCloseTo(120, 6);
 		expect(line.at(-1)!.value).toBeCloseTo(sleeveResult(book, market, '2026-04-01').periods.find((p) => p.key === 'month')!.returnPct!, 6);
 	});
 	it('a younger one starts at zero the day before its first purchase and ends at its whole return', () => {
 		const book = sleeveBook('USD', pos([t(1, 'buy', '2026-03-02', 10, 110)]));
 		const line = sleeveLine(book, market, '2026-04-01', '2026-01-05', chartDays('2026-01-05', '2026-04-01'));
-		expect(line[0]).toEqual({ date: '2026-03-01', value: 0 });
+		expect(line[0]).toEqual({ date: '2026-03-01', value: 0, money: 0 });
+		expect(line[1].money).toBeCloseTo(100, 6);
+		expect(line.at(-1)!.money).toBeCloseTo(220, 6);
 		// bought at 110 on a day that closed at 120, then 132
 		expect(line[1].date).toBe('2026-03-02');
 		expect(line[1].value).toBeCloseTo((120 / 110 - 1) * 100, 6);
