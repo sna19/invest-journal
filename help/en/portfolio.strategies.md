@@ -15,6 +15,7 @@
 - **A strategy's sign.** A diamond with its own picture from the strategies' bank. It marks every bought security wherever it appears: the portfolio, hypotheses, signals, the screener, the search. Tap the diamond — it names the strategy.
 - **The whole picture.** The screen opens on all portfolios at once; the same split by strategy is in «Portfolio → All together».
 - **Only what is bought.** What is not bought is a hypothesis; strategies do not hold those.
+- **The list of positions by strategy.** In «Portfolio», above the list of positions — «Group → by strategy»: the securities held stand under their strategy, each with its count, value and share. A security bought for two strategies stands under both, with a note of the part that belongs to this one. The sort works inside a strategy.
 
 **Reminder.** Which strategy earns, and which only holds money?
 

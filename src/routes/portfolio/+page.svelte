@@ -481,6 +481,63 @@
 			/* no storage: the order of entry */
 		}
 	});
+	/**
+	 * The list of positions in groups (owner 3.12.2026: «в моём портфеле список акций нельзя сгруппировать по
+	 * стратегии — сделаем опцию сгруппировать по различным: для начала по стратегиям»): what is held stands under the
+	 * strategy it was bought for, each strategy with its count, its value and its share; a position bought for two
+	 * strategies stands under both, with the part that is the strategy's. What has no strategy comes last. The sort
+	 * goes on working inside a group.
+	 */
+	type GroupBy = '' | 'strategy';
+	interface StratPart {
+		id: number;
+		name: string;
+		value: number;
+		sharePct: number;
+		holdings: { positionId: number; value: number }[];
+	}
+	let groupBy = $state<GroupBy>('');
+	let strat = $state<{ strategies: StratPart[]; none: StratPart | null } | null>(null);
+	onMount(() => {
+		try {
+			if (localStorage.getItem('portfolio-group') === 'strategy') groupBy = 'strategy';
+		} catch {
+			/* private mode */
+		}
+	});
+	function keepGroup() {
+		try {
+			localStorage.setItem('portfolio-group', groupBy);
+		} catch {
+			/* private mode */
+		}
+	}
+	const canGroup = $derived(!!v && v.portfolio.kind === 'real' && !v.portfolio.auto_source_id);
+	// read again with every load of the portfolio: a trade moves shares between strategies
+	$effect(() => {
+		const id = v?.portfolio.id;
+		const cur = v?.summary.currency;
+		void loads;
+		if (groupBy !== 'strategy' || !canGroup || !id) return void (strat = null);
+		fetch(`/api/strategies?currency=${cur}&portfolio=${id}`)
+			.then((r) => (r.ok ? r.json() : null))
+			.then((j) => (strat = j ? { strategies: j.strategies, none: j.none } : null))
+			.catch(() => (strat = null));
+	});
+	function groupsOf(rows: Pos[]) {
+		const out: { key: string; name: string; rest: boolean; value: number; sharePct: number | null; rows: { p: Pos; part: number | null }[] }[] = [];
+		const taken = new Set<number>();
+		for (const s of strat?.strategies ?? []) {
+			const mine = rows.map((p) => ({ p, part: s.holdings.find((h) => h.positionId === p.id)?.value ?? null })).filter((x) => x.part !== null);
+			if (!mine.length) continue;
+			mine.forEach((x) => taken.add(x.p.id));
+			out.push({ key: String(s.id), name: s.name, rest: false, value: mine.reduce((n, x) => n + (x.part ?? 0), 0), sharePct: s.sharePct, rows: mine });
+		}
+		// bought with no strategy named — wholly, or a part of a position
+		const none = rows.map((p) => ({ p, part: strat?.none?.holdings.find((h) => h.positionId === p.id)?.value ?? (taken.has(p.id) ? null : p.valuePc) })).filter((x) => x.part !== null);
+		if (none.length) out.push({ key: '0', name: tx('Без стратегии', 'No strategy'), rest: true, value: none.reduce((n, x) => n + (x.part ?? 0), 0), sharePct: strat?.none?.sharePct ?? null, rows: none });
+		return out;
+	}
 	function setSort(k: SortKey) {
 		if (sortKey === k) sortDesc = !sortDesc;
 		else {
@@ -641,43 +698,72 @@
 		</div>
 	{/if}
 
+	{#if canGroup && v.positions.length > 1}
+		<label class="groupby">
+			<span>{tx('Группировать', 'Group')}</span>
+			<select bind:value={groupBy} onchange={keepGroup}>
+				<option value="">{tx('не группировать', 'no grouping')}</option>
+				<option value="strategy">{tx('по стратегиям', 'by strategy')}</option>
+			</select>
+			<HelpIcon topicKey="portfolio.strategies" label={tx('стратегии', 'strategies')} />
+		</label>
+	{/if}
+
 	{#each STAGES as st (st)}
 		{@const rows = by(st)}
 		{#if rows.length}
 			<Fold key="portfolio-stage-{st}" remind="portfolio.stages" title={`${STAGE_LABEL[st]} · ${rows.length}`} open={st !== 'closed'} summary={rows.map((r) => r.symbol).join(' · ')}>
 				{#snippet aside()}{#if st === 'holding'}<HelpIcon topicKey="portfolio.stages" label={tx('этапы позиции', 'position stages')} />{/if}{/snippet}
 				<ul class="list">
-					{#each rows as p (p.id)}
-						<li>
-							<button onclick={() => goto(`/security/${p.securityId}?position=${p.id}`)}>
-								<span class="top">
-									<b>{p.symbol}</b>
-									{#if st !== 'closed'}<ScoreDot id={p.securityId} />{/if}
-									{#if st !== 'closed' && pathFlags[p.securityId]}<FlagChips flags={pathFlags[p.securityId]} />{/if}
-									<span class="grow"></span>
-									{#if st === 'holding' || st === 'plan_sell'}
-										<span class="val">{money(p.valuePc, v.summary.currency)}</span>
-										<span class="day" title={tx('за день', 'today')}><Pct value={p.dayPct} /></span>
-										<b class="res" title={tx('с покупки', 'since purchase')}><Pct value={p.unrealizedPct} /></b>
-										<span class="src" class:live={p.livePrice} title={p.livePrice && p.priceTime ? `${tx('котировка', 'quote')} ${hm(p.priceTime)}` : p.lastClose ? `${tx('закрытие', 'close')} ${d(p.lastClose)}` : tx('нет цены', 'no price')}></span>
-									{:else if st === 'closed'}
-										<span class="sub">{p.closedAt ? d(p.closedAt) : ''}</span>
-										{#if p.realizedPc}<b class="res">{money(p.realizedPc, v.summary.currency, true)}</b>{/if}
-									{:else if p.plan?.price}
-										<span class="sub">{tx('по', 'at')} {priceText(p.plan.price, p.priceUnit)} · {tx('сейчас', 'now')} {priceText(p.lastPrice, p.priceUnit)}</span>
-									{:else}
-										<span class="sub">{priceText(p.lastPrice, p.priceUnit)}</span>
-									{/if}
-								</span>
-								<span class="mid">
-									{#if (st === 'holding' || st === 'plan_sell') && p.dayPc !== null}<span class="dayline">{dayWord(p.dayDate)} {money(p.dayPc, v.summary.currency, true)}</span>{' · '}{/if}{p.name}{#if st === 'holding' || st === 'plan_sell'}{' · '}{qtyText(p.qty)} {tx('шт.', 'pcs')} · {tx('доля', 'weight')} {Math.round(p.weight ?? 0)}%{#if sortKey === 'cost'} · {tx('вложено', 'invested')} {money(costOf(p), v.summary.currency)}{:else if sortKey === 'profit'} · {tx('прибыль', 'profit')} {money(profitOf(p), v.summary.currency, true)}{/if}{#if p.fromTransfer} · {tx('с даты переноса', 'since carry-over')}{/if}{#if p.eventPrice} · {tx('цена переноса', 'carry-over price')}{/if}{/if}{#if st !== 'closed'}<Marks id={p.securityId} not={[`portfolio:${current}`]} />{/if}
-								</span>
-								{#if p.plan?.note && st !== 'closed' && st !== 'holding'}<span class="note">{p.plan.note}</span>{/if}
-								<ChevronRight size={18} />
-							</button>
-							<span class="tvpos"><TvLink exchange={p.exchange} symbol={p.symbol} /></span>
-						</li>
-					{/each}
+					<!-- the row stands in the plain list and under a strategy: declared inside the list, whose styles it wears -->
+					{#snippet posRow(p: Pos, part: number | null)}
+									<li>
+										<button onclick={() => goto(`/security/${p.securityId}?position=${p.id}`)}>
+											<span class="top">
+												<b>{p.symbol}</b>
+												{#if st !== 'closed'}<ScoreDot id={p.securityId} />{/if}
+												{#if st !== 'closed' && pathFlags[p.securityId]}<FlagChips flags={pathFlags[p.securityId]} />{/if}
+												<span class="grow"></span>
+												{#if st === 'holding' || st === 'plan_sell'}
+													<span class="nums">
+														<span class="val">{money(p.valuePc, v!.summary.currency)}</span>
+														<span class="day" title={tx('за день', 'today')}><Pct value={p.dayPct} /></span>
+														<b class="res" title={tx('с покупки', 'since purchase')}><Pct value={p.unrealizedPct} /></b>
+														<span class="src" class:live={p.livePrice} title={p.livePrice && p.priceTime ? `${tx('котировка', 'quote')} ${hm(p.priceTime)}` : p.lastClose ? `${tx('закрытие', 'close')} ${d(p.lastClose)}` : tx('нет цены', 'no price')}></span>
+													</span>
+												{:else if st === 'closed'}
+													<span class="sub">{p.closedAt ? d(p.closedAt) : ''}</span>
+													{#if p.realizedPc}<b class="res">{money(p.realizedPc, v!.summary.currency, true)}</b>{/if}
+												{:else if p.plan?.price}
+													<span class="sub">{tx('по', 'at')} {priceText(p.plan.price, p.priceUnit)} · {tx('сейчас', 'now')} {priceText(p.lastPrice, p.priceUnit)}</span>
+												{:else}
+													<span class="sub">{priceText(p.lastPrice, p.priceUnit)}</span>
+												{/if}
+											</span>
+											<span class="mid">
+												{#if (st === 'holding' || st === 'plan_sell') && p.dayPc !== null}<span class="dayline">{dayWord(p.dayDate)} {money(p.dayPc, v!.summary.currency, true)}</span>{' · '}{/if}{p.name}{#if st === 'holding' || st === 'plan_sell'}{' · '}{qtyText(p.qty)} {tx('шт.', 'pcs')} · {tx('доля', 'weight')} {Math.round(p.weight ?? 0)}%{#if sortKey === 'cost'} · {tx('вложено', 'invested')} {money(costOf(p), v!.summary.currency)}{:else if sortKey === 'profit'} · {tx('прибыль', 'profit')} {money(profitOf(p), v!.summary.currency, true)}{/if}{#if p.fromTransfer} · {tx('с даты переноса', 'since carry-over')}{/if}{#if p.eventPrice} · {tx('цена переноса', 'carry-over price')}{/if}{/if}{#if st !== 'closed'}<Marks id={p.securityId} not={[`portfolio:${current}`]} />{/if}
+											</span>
+											{#if p.plan?.note && st !== 'closed' && st !== 'holding'}<span class="note">{p.plan.note}</span>{/if}
+											{#if part !== null && p.valuePc > 0 && part < p.valuePc * 0.99}<span class="note part">{tx('под эту стратегию', 'for this strategy')}: {money(part, v!.summary.currency)} · {Math.round((part / p.valuePc) * 100)}%</span>{/if}
+											<ChevronRight size={18} />
+										</button>
+										<span class="tvpos"><TvLink exchange={p.exchange} symbol={p.symbol} /></span>
+									</li>
+					{/snippet}
+					{#if groupBy === 'strategy' && strat && (st === 'holding' || st === 'plan_sell')}
+						{#each groupsOf(rows) as g (g.key)}
+							<li class="sgh" class:rest={g.rest}>
+								{#if marks.defs[`strategy:${g.key}`]}<Mark def={marks.defs[`strategy:${g.key}`]} size={18} quiet />{/if}
+								<b>{g.name}</b><small>{g.rows.length}</small>
+								<span class="grow"></span>
+								<span class="val">{money(g.value, v.summary.currency)}</span>
+								{#if g.sharePct !== null}<small>{Math.round(g.sharePct)}%</small>{/if}
+							</li>
+							{#each g.rows as x (x.p.id)}{@render posRow(x.p, x.part)}{/each}
+						{/each}
+					{:else}
+						{#each rows as p (p.id)}{@render posRow(p, null)}{/each}
+					{/if}
 				</ul>
 			</Fold>
 		{/if}
@@ -1061,6 +1147,53 @@ cash ILS 5290.91 · cash USD 663.15 · tax 2881.45`)}</pre>
 	.sorts {
 		margin: var(--s3) 0 0;
 	}
+	/* how the list of positions is laid out: by the sorts, right above the list */
+	.groupby {
+		display: flex;
+		align-items: center;
+		gap: var(--s2);
+		margin-top: var(--s2);
+		font-size: var(--fs-s);
+		color: var(--muted);
+	}
+	.groupby select {
+		min-height: 32px;
+		padding: 0 var(--s2);
+		border: 1px solid var(--line);
+		border-radius: var(--r-pill);
+		background: none;
+		color: var(--text);
+		font-size: var(--fs-s);
+	}
+	/* a strategy's heading inside the list: its sign and name, how many stand under it, its value and share */
+	.list .sgh {
+		display: flex;
+		align-items: center;
+		gap: var(--s2);
+		min-height: 38px;
+		padding: var(--s2) 0 2px;
+		border-bottom: 2px solid var(--line);
+		font-size: var(--fs-s);
+	}
+	.list .sgh:not(:first-child) {
+		margin-top: var(--s3);
+	}
+	.sgh small {
+		color: var(--muted);
+	}
+	.sgh .grow {
+		flex: 1;
+	}
+	.sgh .val {
+		font-variant-numeric: tabular-nums;
+		font-weight: 600;
+	}
+	.sgh.rest b {
+		color: var(--muted);
+	}
+	.note.part {
+		font-style: normal;
+	}
 	.marklink {
 		display: block;
 		margin: var(--s4) 0 0;
@@ -1368,8 +1501,22 @@ cash ILS 5290.91 · cash USD 663.15 · tax 2881.45`)}</pre>
 	}
 	.top {
 		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 2px var(--s2);
+	}
+	/* the numbers of a held position keep together: where the line is too short for them they take the next one,
+	   at its end — a long row must not push the page wider than the screen */
+	.nums {
+		display: inline-flex;
 		align-items: baseline;
 		gap: var(--s2);
+		margin-inline-start: auto;
+		white-space: nowrap;
+	}
+	.top .sub {
+		min-width: 0;
+		overflow-wrap: anywhere;
 	}
 	.grow {
 		flex: 1;
