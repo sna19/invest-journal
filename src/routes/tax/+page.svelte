@@ -1,0 +1,473 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { page } from '$app/state';
+	import { replaceState } from '$app/navigation';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import TopBar from '#lib/TopBar.svelte';
+	import HelpIcon from '#lib/HelpIcon.svelte';
+	import { dividendNet, realGain, saleEffect, TAX_DEFAULTS, type TaxRates } from '#lib/tax.js';
+	import { loc, tx } from '#lib/i18n.js';
+
+	/**
+	 * «Налоги» (owner 3.12.2026): first the alphabet — what is taxed, how much, who pays, how a loss lowers the tax,
+	 * what to do in December, dividends in Israel and in the US — in chapters of plain words and steps; then the
+	 * calculator that follows the same rules: one more sale in the year, a gain in a foreign currency, a dividend's
+	 * way. Every rate is a setting kept on the device. An estimate — the broker's form 867 is the authority.
+	 */
+	interface Chapter {
+		key: string;
+		n: number;
+		title: string;
+		html: string;
+	}
+	let chapters = $state<Chapter[] | null>(null);
+	let view = $state<'guide' | 'calc'>(page.url.searchParams.get('v') === 'calc' ? 'calc' : 'guide');
+	let open = $state<string | null>(page.url.searchParams.get('c'));
+	let calc = $state<'sale' | 'fx' | 'div'>('sale');
+
+	// what is typed stays on the device: the calculator is come back to
+	let rates = $state<TaxRates>({ ...TAX_DEFAULTS });
+	let surtax = $state(false);
+	let sale = $state({ result: '', gains: '', losses: '', dividends: '', carried: '' });
+	let fx = $state({ qty: '', buy: '', sell: '', fxBuy: '', fxSell: '' });
+	let div = $state({ gross: '', market: 'US' as 'US' | 'IL', w8: true });
+	const KEY = 'tax-calc';
+	onMount(() => {
+		fetch('/api/guides?set=tax')
+			.then((r) => (r.ok ? r.json() : null))
+			.then((j) => (chapters = j?.chapters ?? []))
+			.catch(() => (chapters = []));
+		try {
+			const v = JSON.parse(localStorage.getItem(KEY) ?? 'null');
+			if (v) {
+				rates = { ...TAX_DEFAULTS, ...v.rates };
+				surtax = !!v.surtax;
+				sale = { ...sale, ...v.sale };
+				fx = { ...fx, ...v.fx };
+				div = { ...div, ...v.div };
+				if (v.calc === 'fx' || v.calc === 'div') calc = v.calc;
+			}
+		} catch {
+			/* private mode */
+		}
+	});
+	$effect(() => {
+		const all = JSON.stringify({ rates, surtax, sale, fx, div, calc });
+		try {
+			localStorage.setItem(KEY, all);
+		} catch {
+			/* private mode */
+		}
+	});
+	function keep() {
+		const u = new URL(page.url.href);
+		const set = (k: string, v: string | null) => (v ? u.searchParams.set(k, v) : u.searchParams.delete(k));
+		set('v', view === 'calc' ? 'calc' : null);
+		set('c', view === 'guide' ? open : null);
+		replaceState(u, {});
+	}
+	const num = (s: string | number) => {
+		const x = Number(String(s).replace(/\s/g, '').replace(',', '.').replace('−', '-'));
+		return Number.isFinite(x) ? x : 0;
+	};
+	const r = $derived<TaxRates>({ ...rates, surtaxPct: surtax ? 5 : 0 });
+	const il = (x: number) => `${Math.round(x).toLocaleString(loc())} ₪`;
+	const il2 = (x: number) => `${x.toLocaleString(loc(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₪`;
+
+	const year = $derived({ gains: num(sale.gains), losses: num(sale.losses), dividends: num(sale.dividends), carried: num(sale.carried) });
+	const eff = $derived(saleEffect(year, num(sale.result), r));
+	const g = $derived(realGain(num(fx.qty), num(fx.buy), num(fx.sell), num(fx.fxBuy), num(fx.fxSell)));
+	const fxReady = $derived(num(fx.qty) > 0 && num(fx.buy) > 0 && num(fx.sell) > 0 && num(fx.fxBuy) > 0 && num(fx.fxSell) > 0);
+	const d = $derived(dividendNet(num(div.gross), div.market, div.w8, r));
+	const rate = $derived(r.gainPct + r.surtaxPct);
+
+	/** what the sale does, in a sentence */
+	const verdict = $derived.by(() => {
+		const x = num(sale.result);
+		if (!x) return tx('Впиши прибыль или убыток этой продажи — убыток со знаком минус.', 'Type this sale\'s gain or loss — a loss with a minus.');
+		if (x > 0) {
+			if (eff.taxChange <= 0.005) return tx('Эта продажа не добавит налога: её прибыль закрывают убытки.', 'This sale adds no tax: losses cover its gain.');
+			if (eff.taxChange < eff.alone - 0.005) return tx(`Налог с этой продажи — ${il(eff.taxChange)} вместо ${il(eff.alone)}: часть прибыли закрывают убытки.`, `The tax of this sale is ${il(eff.taxChange)} instead of ${il(eff.alone)}: losses cover a part of the gain.`);
+			return tx(`Эта продажа добавит ${il(eff.taxChange)} налога (${rate}% от прибыли).`, `This sale adds ${il(eff.taxChange)} of tax (${rate}% of the gain).`);
+		}
+		if (eff.taxChange < -0.005) return tx(`Этот убыток вернёт ${il(-eff.taxChange)} налога за год.`, `This loss gives back ${il(-eff.taxChange)} of the year's tax.`);
+		return tx('В этом году этому убытку нечего закрывать. Он перейдёт на следующие годы — только если подать годовой отчёт.', 'This year the loss has nothing to cover. It goes to later years — only with a yearly return.');
+	});
+	const toggle = (k: string) => ((open = open === k ? null : k), keep());
+</script>
+
+<svelte:head><title>{tx('Налоги', 'Taxes')}</title></svelte:head>
+
+<TopBar title={tx('Налоги', 'Taxes')} help="tax.screen" back={{ href: '/more', label: tx('Ещё', 'More') }} />
+
+<div class="seg" role="radiogroup" aria-label={tx('Раздел', 'Section')}>
+	<button role="radio" aria-checked={view === 'guide'} class:on={view === 'guide'} onclick={() => ((view = 'guide'), keep())}>{tx('Азбука', 'The alphabet')}</button>
+	<button role="radio" aria-checked={view === 'calc'} class:on={view === 'calc'} onclick={() => ((view = 'calc'), keep())}>{tx('Калькулятор', 'Calculator')}</button>
+</div>
+
+{#if view === 'guide'}
+	<p class="note">{tx('Израильский житель, биржи Израиля и США. Читай по порядку: каждая глава опирается на предыдущие. Это объяснение общих правил, не консультация — последняя глава говорит, что проверено и что нет.', 'An Israeli resident, the exchanges of Israel and the US. Read in order: each chapter stands on the ones before. An explanation of the general rules, not advice — the last chapter says what was checked and what was not.')}</p>
+	{#if loc() !== 'ru-RU'}<p class="note">The chapters are written in Russian for now.</p>{/if}
+	{#if chapters === null}
+		<p class="muted">…</p>
+	{:else}
+		<ol class="chapters">
+			{#each chapters as c (c.key)}
+				<li class:open={open === c.key}>
+					<button aria-expanded={open === c.key} onclick={() => toggle(c.key)}>
+						<i>{c.n}</i><span>{c.title}</span><ChevronDown size={18} />
+					</button>
+					{#if open === c.key}<div class="text">{@html c.html}</div>{/if}
+				</li>
+			{/each}
+		</ol>
+	{/if}
+{:else}
+	<div class="chips" role="radiogroup" aria-label={tx('Что посчитать', 'What to count')}>
+		<button role="radio" aria-checked={calc === 'sale'} class:on={calc === 'sale'} onclick={() => (calc = 'sale')}>{tx('Продажа и год', 'A sale and the year')}</button>
+		<button role="radio" aria-checked={calc === 'fx'} class:on={calc === 'fx'} onclick={() => (calc = 'fx')}>{tx('Валюта', 'Currency')}</button>
+		<button role="radio" aria-checked={calc === 'div'} class:on={calc === 'div'} onclick={() => (calc = 'div')}>{tx('Дивиденд', 'A dividend')}</button>
+	</div>
+
+	{#if calc === 'sale'}
+		<section class="card">
+			<h2>{tx('Что будет, если я продам', 'What if I sell')} <HelpIcon topicKey="tax.screen" label={tx('налоги', 'taxes')} /></h2>
+			<label class="big">{tx('Прибыль этой продажи, ₪ (убыток — с минусом)', 'This sale\'s gain, ₪ (a loss with a minus)')}<input inputmode="text" placeholder="0" bind:value={sale.result} /></label>
+			<p class="cap">{tx('Уже за этот год', 'Already this year')}</p>
+			<div class="grid">
+				<label>{tx('Реализованная прибыль, ₪', 'Realized gains, ₪')}<input inputmode="decimal" placeholder="0" bind:value={sale.gains} /></label>
+				<label>{tx('Реализованные убытки, ₪', 'Realized losses, ₪')}<input inputmode="decimal" placeholder="0" bind:value={sale.losses} /></label>
+				<label>{tx('Дивиденды и проценты от бумаг, ₪', 'Dividends and interest from securities, ₪')}<input inputmode="decimal" placeholder="0" bind:value={sale.dividends} /></label>
+				<label>{tx('Убытки прошлых лет (из годового отчёта), ₪', 'Losses of earlier years (from a yearly return), ₪')}<input inputmode="decimal" placeholder="0" bind:value={sale.carried} /></label>
+			</div>
+			<p class="verdict" class:good={eff.taxChange < -0.005} class:bad={eff.taxChange > 0.005}>{verdict}</p>
+			<table class="out">
+				<thead><tr><th></th><th>{tx('До продажи', 'Before')}</th><th>{tx('После', 'After')}</th></tr></thead>
+				<tbody>
+					<tr><th>{tx('Прибыль, с которой берут налог', 'Gains the tax is counted from')}</th><td>{il(eff.before.taxedGains)}</td><td>{il(eff.after.taxedGains)}</td></tr>
+					<tr><th>{tx('Дивиденды, с которых берут налог', 'Dividends the tax is counted from')}</th><td>{il(eff.before.taxedDividends)}</td><td>{il(eff.after.taxedDividends)}</td></tr>
+					<tr class="sum"><th>{tx('Налог за год', 'The year\'s tax')} · {rate}%</th><td>{il(eff.before.tax)}</td><td>{il(eff.after.tax)}</td></tr>
+					<tr><th>{tx('Убыток, который останется на будущее', 'The loss left for later')}</th><td>{il(eff.before.carryNew + eff.before.carryOld)}</td><td>{il(eff.after.carryNew + eff.after.carryOld)}</td></tr>
+				</tbody>
+			</table>
+			{#if eff.after.carryNew > 0.005}<p class="note">{tx(`Из остатка ${il(eff.after.carryNew)} — убыток этого года: у брокера он обнулится 31 декабря. Чтобы сохранить его, нужен годовой отчёт.`, `Of what is left, ${il(eff.after.carryNew)} is this year's loss: the broker forgets it on 31 December. A yearly return keeps it.`)}</p>{/if}
+		</section>
+	{:else if calc === 'fx'}
+		<section class="card">
+			<h2>{tx('Прибыль бумаги в валюте — в шекелях', 'A gain in a foreign currency — in shekels')}</h2>
+			<div class="grid">
+				<label>{tx('Количество', 'Quantity')}<input inputmode="decimal" placeholder="10" bind:value={fx.qty} /></label>
+				<span></span>
+				<label>{tx('Цена покупки, в валюте', 'Buy price, in the currency')}<input inputmode="decimal" placeholder="100" bind:value={fx.buy} /></label>
+				<label>{tx('Курс в день покупки', 'The rate on the buy day')}<input inputmode="decimal" placeholder="3,50" bind:value={fx.fxBuy} /></label>
+				<label>{tx('Цена продажи, в валюте', 'Sell price, in the currency')}<input inputmode="decimal" placeholder="120" bind:value={fx.sell} /></label>
+				<label>{tx('Курс в день продажи', 'The rate on the sell day')}<input inputmode="decimal" placeholder="3,85" bind:value={fx.fxSell} /></label>
+			</div>
+			{#if fxReady}
+				<table class="out one">
+					<tbody>
+						<tr><th>{tx('Купил, в шекелях', 'Bought, in shekels')}</th><td>{il2(g.cost)}</td></tr>
+						<tr><th>{tx('Продал, в шекелях', 'Sold, in shekels')}</th><td>{il2(g.proceeds)}</td></tr>
+						<tr><th>{tx('Прибыль в шекелях', 'The gain in shekels')}</th><td>{il2(g.nominal)}</td></tr>
+						<tr><th>{tx('Из неё сделала только валюта — не облагается', 'Of it the currency alone made — not taxed')}</th><td>{il2(g.currencyPart)}</td></tr>
+						<tr class="sum"><th>{g.real >= 0 ? tx('Реальная прибыль', 'The real gain') : tx('Убыток', 'The loss')}</th><td>{il2(g.real)}</td></tr>
+						<tr class="sum"><th>{tx('Налог', 'The tax')} · {rate}%</th><td>{il2(Math.max(0, g.real) * (rate / 100))}</td></tr>
+					</tbody>
+				</table>
+				<button class="link" onclick={() => ((sale.result = String(Math.round(g.real))), (calc = 'sale'))}>{tx('Подставить в «Продажа и год» →', 'Put it into «A sale and the year» →')}</button>
+			{:else}
+				<p class="note">{tx('Заполни пять полей — увидишь расчёт по шагам, как в главе «Прибыль считается в шекелях».', 'Fill the five fields to see the steps, as in the chapter «The gain is counted in shekels».')}</p>
+			{/if}
+		</section>
+	{:else}
+		<section class="card">
+			<h2>{tx('Дивиденд: сколько дойдёт до счёта', 'A dividend: how much reaches the account')}</h2>
+			<div class="grid">
+				<label>{tx('Дивиденд до налога', 'The dividend before tax')}<input inputmode="decimal" placeholder="1000" bind:value={div.gross} /></label>
+				<label>{tx('Чья бумага', 'Whose security')}
+					<select bind:value={div.market}><option value="US">{tx('США', 'US')}</option><option value="IL">{tx('Израиль', 'Israel')}</option></select>
+				</label>
+			</div>
+			{#if div.market === 'US'}<label class="cb"><input type="checkbox" bind:checked={div.w8} /> {tx('Форма W-8BEN у брокера есть', 'The broker has my W-8BEN form')}</label>{/if}
+			<table class="out one">
+				<tbody>
+					{#if div.market === 'US'}<tr><th>{tx('Удержат в США', 'Kept in the US')} · {div.w8 ? r.usTreatyPct : r.usNoFormPct}%</th><td>{num(div.gross) ? `−${d.abroad.toLocaleString(loc(), { maximumFractionDigits: 2 })}` : '—'}</td></tr>{/if}
+					<tr><th>{div.market === 'US' ? tx('Добавит Израиль', 'Israel adds') : tx('Удержит Израиль', 'Kept in Israel')}</th><td>{num(div.gross) ? `−${d.israel.toLocaleString(loc(), { maximumFractionDigits: 2 })}` : '—'}</td></tr>
+					<tr class="sum"><th>{tx('Придёт на счёт', 'Reaches the account')} · {tx('налог', 'tax')} {d.totalPct.toLocaleString(loc(), { maximumFractionDigits: 1 })}%</th><td>{num(div.gross) ? d.net.toLocaleString(loc(), { maximumFractionDigits: 2 }) : '—'}</td></tr>
+				</tbody>
+			</table>
+			<p class="note">{div.market === 'US' ? tx('Налог, взятый в США, израильским убытком не вернуть. Без W-8BEN теряешь лишние 5%.', 'A loss in Israel does not give back the tax kept in the US. Without W-8BEN another 5% is lost.') : tx('Убыток этого года от продаж можно зачесть против этого дивиденда — брокер вернёт налог.', 'This year\'s loss from sales can be set off against this dividend — the broker gives the tax back.')}</p>
+		</section>
+	{/if}
+
+	<section class="card">
+		<h2>{tx('Мои ставки', 'My rates')}</h2>
+		<div class="grid">
+			<label>{tx('Налог на прибыль и дивиденды, %', 'Tax on gains and dividends, %')}<input inputmode="decimal" bind:value={rates.gainPct} /></label>
+			<label>{tx('США с дивиденда, с формой, %', 'US on a dividend, with the form, %')}<input inputmode="decimal" bind:value={rates.usTreatyPct} /></label>
+			<label>{tx('США с дивиденда, без формы, %', 'US on a dividend, without the form, %')}<input inputmode="decimal" bind:value={rates.usNoFormPct} /></label>
+		</div>
+		<label class="cb"><input type="checkbox" bind:checked={surtax} /> {tx('Мой доход за год выше порога надбавки (+5% на доход от капитала)', 'My yearly income is over the surtax threshold (+5% on capital income)')}</label>
+		<p class="note">{tx('Оценка по общим правилам. Точные числа — в годовом отчёте брокера (טופס 867); решение на заметную сумму покажи бухгалтеру.', 'An estimate by the general rules. The exact numbers are in the broker\'s yearly form (867); show a decision of a notable sum to an accountant.')} <button class="link" onclick={() => ((rates = { ...TAX_DEFAULTS }), (surtax = false))}>{tx('Вернуть обычные ставки', 'Back to the usual rates')}</button></p>
+	</section>
+{/if}
+
+<style>
+	.seg {
+		display: inline-grid;
+		grid-auto-flow: column;
+		grid-auto-columns: 1fr;
+		gap: 2px;
+		padding: 2px;
+		margin-bottom: var(--s3);
+		border-radius: var(--r2);
+		background: var(--surface-2);
+	}
+	.seg button {
+		min-height: 36px;
+		padding: 0 18px;
+		border: none;
+		border-radius: 10px;
+		background: none;
+		font-size: var(--fs-s);
+		cursor: pointer;
+	}
+	.seg button.on {
+		background: var(--surface);
+		font-weight: 700;
+		box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+	}
+	.note {
+		max-width: 680px;
+		margin: 0 0 var(--s3);
+		font-size: var(--fs-s);
+		color: var(--muted);
+	}
+	.muted {
+		color: var(--muted);
+	}
+	/* the chapters: a numbered list, one open at a time, read as a page of a book */
+	.chapters {
+		display: grid;
+		gap: var(--s2);
+		max-width: 680px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.chapters li {
+		border-radius: var(--r2);
+		background: var(--surface);
+	}
+	.chapters button {
+		display: grid;
+		grid-template-columns: 28px minmax(0, 1fr) auto;
+		align-items: center;
+		gap: var(--s2);
+		width: 100%;
+		min-height: 52px;
+		padding: var(--s2) var(--s4);
+		border: none;
+		background: none;
+		color: var(--text);
+		font-size: var(--fs-m);
+		font-weight: 600;
+		text-align: start;
+		cursor: pointer;
+	}
+	.chapters i {
+		display: grid;
+		place-items: center;
+		width: 28px;
+		height: 28px;
+		border-radius: 50%;
+		background: var(--surface-2);
+		font-size: var(--fs-xs);
+		font-style: normal;
+		font-weight: 700;
+	}
+	.chapters li.open i {
+		background: var(--text);
+		color: var(--bg);
+	}
+	.chapters button :global(svg) {
+		color: var(--muted);
+		transition: transform 0.15s;
+	}
+	.chapters li:not(.open) button :global(svg) {
+		transform: rotate(-90deg);
+	}
+	.text {
+		padding: 0 var(--s4) var(--s4);
+		font-size: var(--fs-m);
+		line-height: 1.55;
+		overflow-wrap: anywhere;
+	}
+	.text :global(p) {
+		margin: 0 0 var(--s3);
+	}
+	.text :global(ol),
+	.text :global(ul) {
+		margin: 0 0 var(--s3);
+		padding-inline-start: 22px;
+	}
+	.text :global(li) {
+		margin-bottom: 4px;
+		background: none;
+	}
+	.text :global(table) {
+		width: 100%;
+		border-collapse: collapse;
+		font-size: var(--fs-s);
+	}
+	.text :global(th),
+	.text :global(td) {
+		padding: 6px 8px 6px 0;
+		border-bottom: 1px solid var(--line);
+		text-align: start;
+		vertical-align: top;
+	}
+	.text :global(a) {
+		color: var(--link);
+	}
+	.chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		margin-bottom: var(--s3);
+	}
+	.chips button {
+		min-height: 32px;
+		padding: 0 14px;
+		border: 1px solid var(--line);
+		border-radius: var(--r-pill);
+		background: var(--surface);
+		font-size: 13px;
+		cursor: pointer;
+	}
+	.chips button.on {
+		border-color: var(--text);
+		background: var(--text);
+		color: var(--bg);
+		font-weight: 600;
+	}
+	.card {
+		max-width: 680px;
+		box-sizing: border-box;
+		margin-bottom: var(--s4);
+		padding: var(--s4);
+		border-radius: var(--r3);
+		background: var(--surface);
+	}
+	h2 {
+		display: flex;
+		align-items: center;
+		gap: var(--s2);
+		margin: 0 0 var(--s3);
+		font-size: var(--fs-l);
+	}
+	label {
+		display: grid;
+		gap: 4px;
+		font-size: var(--fs-xs);
+		color: var(--muted);
+	}
+	input:not([type='checkbox']),
+	select {
+		box-sizing: border-box;
+		width: 100%;
+		min-height: 42px;
+		padding: 0 10px;
+		border: 1px solid var(--line);
+		border-radius: var(--r1);
+		background: var(--bg);
+		color: var(--text);
+		font-size: 16px;
+		font-variant-numeric: tabular-nums;
+	}
+	.big input {
+		min-height: 52px;
+		font-size: 22px;
+		font-weight: 700;
+	}
+	.grid {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: var(--s3);
+		align-items: end;
+	}
+	.cap {
+		margin: var(--s4) 0 var(--s2);
+		font-size: var(--fs-xs);
+		font-weight: 700;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+		color: var(--muted);
+	}
+	.cb {
+		display: flex;
+		align-items: center;
+		gap: var(--s2);
+		min-height: 40px;
+		margin-top: var(--s2);
+		font-size: var(--fs-s);
+		color: var(--text);
+	}
+	.verdict {
+		margin: var(--s4) 0 var(--s3);
+		padding: var(--s3);
+		border-radius: var(--r2);
+		background: var(--surface-2);
+		font-size: var(--fs-m);
+		font-weight: 600;
+	}
+	.verdict.good {
+		box-shadow: inset 3px 0 0 var(--up);
+	}
+	.verdict.bad {
+		box-shadow: inset 3px 0 0 var(--down);
+	}
+	.out {
+		width: 100%;
+		margin-top: var(--s3);
+		border-collapse: collapse;
+		font-size: var(--fs-s);
+	}
+	.out th,
+	.out td {
+		padding: 7px 0 7px 8px;
+		border-bottom: 1px solid var(--line);
+		text-align: end;
+		font-weight: 400;
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+	}
+	.out thead th {
+		font-size: var(--fs-xs);
+		color: var(--muted);
+	}
+	.out tbody th {
+		padding-left: 0;
+		text-align: start;
+		white-space: normal;
+	}
+	.out .sum th,
+	.out .sum td {
+		font-weight: 700;
+	}
+	.link {
+		padding: 0;
+		border: none;
+		background: none;
+		color: var(--link);
+		font-size: var(--fs-s);
+		text-decoration: underline;
+		cursor: pointer;
+	}
+	.card .note {
+		margin: var(--s3) 0 0;
+	}
+	.card > .link {
+		margin-top: var(--s3);
+	}
+</style>

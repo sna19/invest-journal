@@ -15,13 +15,14 @@ WORKDIR /app
 # Volumes (spec section 10): databases in /data, backups in /backups, raw provider answers in /raw.
 ENV NODE_ENV=production PORT=3002 TZ=Asia/Jerusalem \
     DATA_DIR=/data BACKUP_DIR=/backups RAW_DIR=/raw \
-    MIGRATIONS_DIR=/app/drizzle HELP_DIR=/app/help \
+    MIGRATIONS_DIR=/app/drizzle HELP_DIR=/app/help GUIDES_DIR=/app/guides \
     BODY_SIZE_LIMIT=8M
 COPY --from=build /app/build ./build
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/package.json ./
 COPY drizzle ./drizzle
 COPY help ./help
+COPY guides ./guides
 # Files from the Synology share arrive as 700 root (ACL); the app runs as the compose user (1026:100).
 # chmod in a RUN step works with any builder (COPY --chmod needs BuildKit).
 RUN chmod -R a+rX,go-w /app && mkdir -p /data /backups /raw && chown node:node /data /backups /raw

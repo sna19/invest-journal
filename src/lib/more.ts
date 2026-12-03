@@ -15,6 +15,7 @@ import Database from '@lucide/svelte/icons/database';
 import Shapes from '@lucide/svelte/icons/shapes';
 import Settings from '@lucide/svelte/icons/settings';
 import UserRound from '@lucide/svelte/icons/user-round';
+import Landmark from '@lucide/svelte/icons/landmark';
 import { t, tx } from './i18n.js';
 
 /**
@@ -36,6 +37,7 @@ export const MORE_ITEMS: MoreItem[] = [
 	{ href: '/model', icon: CalendarRange, label: () => tx('Квартальная модель', 'Quarterly model') },
 	{ href: '/model/momentum', icon: Globe, label: () => tx('Страновой моментум', 'Country momentum') },
 	{ href: '/rules', icon: ListChecks, label: () => tx('Мои правила', 'My rules') },
+	{ href: '/tax', icon: Landmark, label: () => tx('Налоги', 'Taxes') },
 	{ href: '/screener', icon: Filter, label: () => tx('Скринер', 'Screener') },
 	{ href: '/countries', icon: Earth, label: () => tx('Страны (ETF)', 'Countries (ETF)') },
 	{ href: '/charts', icon: ChartLine, label: () => tx('Наборы и графики', 'Sets and charts') },
