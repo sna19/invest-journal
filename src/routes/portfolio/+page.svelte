@@ -14,6 +14,7 @@
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import FileJson from '@lucide/svelte/icons/file-json';
 	import TopBar from '#lib/TopBar.svelte';
+	import GoalStrip from '#lib/GoalStrip.svelte';
 	import Allocation from '#lib/portfolio/Allocation.svelte';
 	import Dividends from '#lib/portfolio/Dividends.svelte';
 	import TvLink from '#lib/TvLink.svelte';
@@ -596,6 +597,7 @@
 <svelte:head><title>{tx('Портфель', 'Portfolio')} · {tx('Журнал гипотез', 'Hypothesis journal')}</title></svelte:head>
 
 <TopBar title={tx('Портфель', 'Portfolio')} help="portfolio.kinds" />
+<GoalStrip />
 {#if current !== null}{#key current}<TradeSignals portfolioId={current} />{/key}{/if}
 <NewsMoves />
 

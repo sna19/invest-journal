@@ -211,21 +211,39 @@
 	}
 
 	// ── a strategy itself ─────────────────────────────────────────────────────────────────────────────────
-	let editing = $state<{ id: number | null; name: string; targetPct: string; targetKind: 'target' | 'max'; color: string; note: string; spec: boolean; dip: boolean; holds: boolean; glyph: string | null; glyph0: string | null } | null>(null);
+	let editing = $state<{ id: number | null; name: string; targetPct: string; targetKind: 'target' | 'max'; color: string; note: string; spec: boolean; dip: boolean; take: '' | 'ladder' | 'swing' | 'rebalance'; holds: boolean; glyph: string | null; glyph0: string | null } | null>(null);
 	let error = $state<string | null>(null);
+	// «забирать прибыль»: the way a strategy turns a paper gain into money
+	const TAKE: Record<'ladder' | 'swing' | 'rebalance', { name: [string, string]; chip: [string, string]; what: [string, string] }> = {
+		ladder: {
+			name: ['Лестница — долгосрочные акции', 'A ladder — shares held for long'],
+			chip: ['прибыль: лестница', 'gains: a ladder'],
+			what: ['На +50, +100 и +200% от твоей цены — сигнал продать пятую часть позиции. После трёх ступеней вложенное возвращено, две пятых растут дальше.', 'At +50, +100 and +200% from your price — a signal to sell a fifth of the position. After the three steps the money put in is back, two fifths grow on.']
+		},
+		swing: {
+			name: ['Половина на цели — свинг', 'A half at the target — swing'],
+			chip: ['прибыль: половина на цели', 'gains: a half at the target'],
+			what: ['Цена дошла до цели плана (без цели — до заданной прибыли) — сигнал продать половину и перенести стоп остатка в цену покупки.', 'The price reached the plan\'s target (without one — a set gain) — a signal to sell a half and move the stop of the rest to the purchase price.']
+		},
+		rebalance: {
+			name: ['Ребаланс к бюджету — фонды', 'A rebalance to the budget — funds'],
+			chip: ['прибыль: ребаланс', 'gains: a rebalance'],
+			what: ['Фонд не продаётся за то, что вырос. Сигнал приходит, когда стратегия ушла выше бюджета на 5 пунктов или на четверть бюджета: сколько продать, чтобы вернуться. Нужен бюджет «Доля».', 'A fund is not sold for having grown. The signal comes when the strategy is over its budget by 5 points or a quarter of it: how much to sell to return. It needs a budget of the kind «A share».']
+		}
+	};
 	function edit(r: StrategyRow | null) {
 		error = null;
 		editing = r
-			? { id: r.id, name: r.name, targetPct: r.targetPct === null ? '' : String(r.targetPct), targetKind: r.targetKind, color: r.color ?? 'slate', note: r.note ?? '', spec: r.planKind === 'spec', dip: !!r.dipOn, holds: r.holdings.length > 0, glyph: marks.defs[`strategy:${r.id}`]?.glyph ?? null, glyph0: marks.defs[`strategy:${r.id}`]?.glyph ?? null }
-			: { id: null, name: '', targetPct: '', targetKind: 'target', color: Object.keys(COLORS).find((c) => c !== 'slate' && !v?.strategies.some((s) => s.color === c)) ?? 'slate', note: '', spec: false, dip: false, holds: false, glyph: null, glyph0: null };
+			? { id: r.id, name: r.name, targetPct: r.targetPct === null ? '' : String(r.targetPct), targetKind: r.targetKind, color: r.color ?? 'slate', note: r.note ?? '', spec: r.planKind === 'spec', dip: !!r.dipOn, take: r.takeKind ?? '', holds: r.holdings.length > 0, glyph: marks.defs[`strategy:${r.id}`]?.glyph ?? null, glyph0: marks.defs[`strategy:${r.id}`]?.glyph ?? null }
+			: { id: null, name: '', targetPct: '', targetKind: 'target', color: Object.keys(COLORS).find((c) => c !== 'slate' && !v?.strategies.some((s) => s.color === c)) ?? 'slate', note: '', spec: false, dip: false, take: '', holds: false, glyph: null, glyph0: null };
 	}
 	async function save(archived?: boolean) {
 		if (!editing) return;
-		const { id, name, targetPct, targetKind, color, note, dip } = editing;
+		const { id, name, targetPct, targetKind, color, note, dip, take } = editing;
 		const r = await fetch('/api/strategies', {
 			method: id === null ? 'POST' : 'PUT',
 			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ ...(id === null ? {} : { id }), name, targetPct: targetPct.trim() === '' ? null : targetPct, targetKind, color, note, dipOn: dip, ...(archived ? { archived: true } : {}) })
+			body: JSON.stringify({ ...(id === null ? {} : { id }), name, targetPct: targetPct.trim() === '' ? null : targetPct, targetKind, color, note, dipOn: dip, takeKind: take || null, ...(archived ? { archived: true } : {}) })
 		});
 		if (!r.ok) return void (error = tl((await r.json().catch(() => ({}))).message) || tx('Не сохранилось', 'Not saved'));
 		// the sign lives in the bank of marks, next to the portfolios' and the groups'
@@ -345,7 +363,7 @@
 			<header>
 				<div class="name">
 					<h2>{#if r.id !== 0}<Mark def={markOf(r.id, r.name, r.color)} size={22} />{:else}<i></i>{/if}{r.name}</h2>
-					<p class="worth"><b>{money(r.value, v.currency)}</b> <span class="muted">· {pct(r.sharePct)}</span>{#if r.dipOn}<a class="dipchip" href="/signals" title={tx('Докупать на падениях: включено', 'Add on dips: on')}>{tx('докупка на падениях', 'adds on dips')}</a>{/if}</p>
+					<p class="worth"><b>{money(r.value, v.currency)}</b> <span class="muted">· {pct(r.sharePct)}</span>{#if r.dipOn}<a class="dipchip" href="/signals" title={tx('Докупать на падениях: включено', 'Add on dips: on')}>{tx('докупка на падениях', 'adds on dips')}</a>{/if}{#if r.takeKind}<a class="dipchip" href="/signals" title={tx(...TAKE[r.takeKind].name)}>{tx(...TAKE[r.takeKind].chip)}</a>{/if}</p>
 				</div>
 				{#if r.id !== 0}
 					<button class="budget" class:warn={state === 'over'} onclick={() => edit(r)} aria-label="{tx('Бюджет', 'Budget')}: {budgetText(r)}">
@@ -499,6 +517,13 @@
 		<label class="dipon"><input type="checkbox" bind:checked={e.dip} /> {tx('Докупать на падениях', 'Add on dips')} <HelpIcon topicKey="signals.dip" label={tx('докупка на падении', 'adding on dips')} /></label>
 		<p class="muted small">{tx('Купленное под эту стратегию проверяется каждый день: упало от максимума года на ступень — придёт сигнал «докупить» с количеством. Для долгосрочных акций и фондов; для спекуляций не включай.', 'What is held for this strategy is checked every day: a step down from the year\'s high brings a «buy more» signal with a quantity. For long-term shares and funds; leave it off for speculation.')}</p>
 
+		<label class="muted small cap" for="stake">{tx('Забирать прибыль', 'Taking gains')} <HelpIcon topicKey="signals.take" label={tx('забрать прибыль', 'taking a gain')} /></label>
+		<select id="stake" class="in" bind:value={e.take}>
+			<option value="">{tx('Не следить', 'Do not watch')}</option>
+			{#each Object.entries(TAKE) as [k, t] (k)}<option value={k}>{tx(...t.name)}</option>{/each}
+		</select>
+		<p class="muted small">{e.take ? tx(...TAKE[e.take].what) : tx('Без тактики выхода прибыль остаётся на бумаге, пока не вспомнишь о ней сам. Выбери способ — и «Сигналы» скажут, когда и сколько продать.', 'Without an exit tactic a gain stays on paper until you remember it yourself. Choose a way — and «Signals» say when and how much to sell.')}{#if e.take === 'rebalance' && (e.targetKind !== 'target' || !e.targetPct.trim())}{' '}<b class="warnt">{tx('Сейчас бюджет не задан как доля — сигнала не будет.', 'The budget is not set as a share now — there will be no signal.')}</b>{/if}</p>
+
 		<p class="muted small cap">{tx('Цвет', 'Colour')}</p>
 		<div class="colors">
 			{#each Object.entries(COLORS) as [k, c] (k)}
@@ -526,6 +551,10 @@
 		font-size: var(--fs-xs);
 		text-decoration: none;
 		white-space: nowrap;
+	}
+	.warnt {
+		color: var(--down);
+		font-weight: 600;
 	}
 	.dipon {
 		display: flex;

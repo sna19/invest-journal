@@ -6,6 +6,9 @@ import { InputError } from './journal.js';
 import { benchmarkId, listPortfolios, marketView } from './portfolio.js';
 import { limits, setLimits } from './portfolioRisk.js';
 
+export const TAKE_KINDS = ['ladder', 'swing', 'rebalance'] as const;
+export type TakeKind = (typeof TAKE_KINDS)[number];
+
 /** Investment strategies (1.12.2026) on the server: the list, which purchase belongs where, and each one's result. */
 
 export interface Strategy {
@@ -18,10 +21,12 @@ export interface Strategy {
 	note: string | null;
 	/** the tactic «докупать на падениях» is on */
 	dipOn: boolean;
+	/** the tactic «забирать прибыль»: a ladder of gains, a half at the target, or a rebalance to the budget */
+	takeKind: TakeKind | null;
 	archived: boolean;
 }
 
-const COLS = `id, name, plan_kind as planKind, target_pct as targetPct, target_kind as targetKind, color, note, dip_on as dipOn, archived_at as archivedAt`;
+const COLS = `id, name, plan_kind as planKind, target_pct as targetPct, target_kind as targetKind, color, note, dip_on as dipOn, take_kind as takeKind, archived_at as archivedAt`;
 
 /** The speculation strategy's ceiling is the speculation budget the app already keeps (rule 3): one number, one place */
 export function listStrategies(app: Database.Database, withArchived = false): Strategy[] {
@@ -40,6 +45,10 @@ export function saveStrategy(app: Database.Database, b: Record<string, unknown>)
 		set.name = name;
 	}
 	if (b.dipOn !== undefined) set.dip_on = b.dipOn ? 1 : 0;
+	if (b.takeKind !== undefined) {
+		if (b.takeKind !== null && b.takeKind !== '' && !(TAKE_KINDS as readonly unknown[]).includes(b.takeKind)) throw new InputError({ form: 'Нет такой тактики выхода' });
+		set.take_kind = b.takeKind || null;
+	}
 	if (b.targetKind !== undefined) {
 		if (b.targetKind !== 'target' && b.targetKind !== 'max') throw new InputError({ form: 'Бюджет — доля или потолок' });
 		set.target_kind = b.targetKind;
@@ -109,6 +118,7 @@ export interface StrategyRow {
 	name: string;
 	/** the tactic «докупать на падениях» is on (absent on the row of purchases without a strategy) */
 	dipOn?: boolean;
+	takeKind?: TakeKind | null;
 	color: string | null;
 	planKind: string | null;
 	targetPct: number | null;

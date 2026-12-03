@@ -10,6 +10,7 @@
 	import ProtectionItem from '#lib/portfolio/ProtectionItem.svelte';
 	import type { PItem } from '#lib/portfolio/protection.js';
 	import type { DipSignal } from '#lib/server/dips.js';
+	import type { TakeSignal } from '#lib/server/takes.js';
 	import TvLink from '#lib/TvLink.svelte';
 	import { showToast } from '#lib/toast.svelte.js';
 	import { loc, tx } from '#lib/i18n.js';
@@ -20,7 +21,7 @@
 	 * the week's ideas to buy with their plans. Each idea is a hypothesis of the source «Сигналы» — «Источники» measure it.
 	 */
 	type Trade = { key: string; kind: string; positionId: number; securityId: number; symbol: string; portfolio: string; price: number | null; stop: number | null; target: number | null; priceUnit: string; reviewDate: string | null; flag?: string; order?: boolean };
-	type Soft = { kind: 'score_red' | 'below_sma' | 'overweight' | 'deep_loss'; key: string; positionId: number; securityId: number; symbol: string; portfolio: string; detail: string };
+	type Soft = { kind: 'score_red' | 'below_sma' | 'overweight' | 'deep_loss' | 'big_gain'; key: string; positionId: number; securityId: number; symbol: string; portfolio: string; detail: string };
 	type Idea = {
 		id: number;
 		securityId: number;
@@ -40,8 +41,8 @@
 		no_plan: ['Нет стопа в плане: открой бумагу → «Новый план», стоп и цель заполнятся из защитного плана.', 'No stop in the plan: open it → «New plan», the stop and the target fill in from the protective plan.'],
 		wait: ['Жди желаемой цены. Сигнал придёт сам (и пуш, если включён «Хочу купить» в уведомлениях).', 'Wait for the wanted price. The signal comes by itself (and a push, if «Want to buy» is on in the notifications).']
 	};
-	type Settings = { weekday: number; hour: number; maxIdeas: number; markets: ('US' | 'IL')[]; minTurnoverUsd: number; minPriceUsd: number; reportDays: number; maxWeightPct: number; dipEtf: number[]; dipStock: number[]; horizonMonths: number; minR: number };
-	let v = $state<{ run: string | null; ideas: Idea[]; day: { sell: Trade[]; review: Trade[]; soft: Soft[]; protect: PItem[]; dips: DipSignal[]; want: Want[] }; settings: Settings } | null>(null);
+	type Settings = { weekday: number; hour: number; maxIdeas: number; markets: ('US' | 'IL')[]; minTurnoverUsd: number; minPriceUsd: number; reportDays: number; maxWeightPct: number; dipEtf: number[]; dipStock: number[]; takeSteps: number[]; takeSwingPct: number; horizonMonths: number; minR: number };
+	let v = $state<{ run: string | null; ideas: Idea[]; day: { sell: Trade[]; review: Trade[]; soft: Soft[]; protect: PItem[]; takes: TakeSignal[]; dips: DipSignal[]; want: Want[] }; settings: Settings } | null>(null);
 	let keepFor = $state<string | null>(null);
 	let keepWhy = $state('');
 	let skipFor = $state<number | null>(null);
@@ -74,7 +75,7 @@
 		if (s.kind === 'no_stop') return tx('куплено без стопа', 'bought without a stop');
 		return `${tx('пора пересмотреть', 'time to review')}${s.reviewDate ? ` (${d(s.reviewDate)})` : ''}`;
 	}
-	const SOFT: Record<Soft['kind'], [string, string]> = { score_red: ['квант-оценка красная', 'the quant score is red'], below_sma: ['цена ниже SMA200', 'the price is under its SMA200'], overweight: ['позиция слишком большая', 'the position is too big'], deep_loss: ['глубокая просадка', 'a deep loss'] };
+	const SOFT: Record<Soft['kind'], [string, string]> = { score_red: ['квант-оценка красная', 'the quant score is red'], below_sma: ['цена ниже SMA200', 'the price is under its SMA200'], overweight: ['позиция слишком большая', 'the position is too big'], big_gain: ['большая прибыль', 'a large gain'], deep_loss: ['глубокая просадка', 'a deep loss'] };
 	// «докупить на падении»: pass a step with a reason; the steps themselves are set below, in the settings
 	let passFor = $state<string | null>(null);
 	let passWhy = $state('');
@@ -86,13 +87,27 @@
 			await load();
 		}
 	}
+	// «забрать прибыль»: hold through a step with a reason
+	let holdFor = $state<string | null>(null);
+	let holdWhy = $state('');
+	async function hold(key: string) {
+		if (await post({ action: 'skipTake', key, reason: holdWhy })) {
+			holdFor = null;
+			holdWhy = '';
+			showToast(tx('Записано в дневник', 'Written to the diary'));
+			await load();
+		}
+	}
+	const PART: Record<number, [string, string]> = { 20: ['пятая часть позиции', 'a fifth of the position'], 25: ['четверть позиции', 'a quarter of the position'], 33: ['треть позиции', 'a third of the position'], 50: ['половина позиции', 'a half of the position'] };
+	const partText = (x: number) => (PART[x] ? tx(...PART[x]) : `${x}% ${tx('позиции', 'of the position')}`);
+	const ils = (x: number) => money(Math.round(x), 'ILS');
 	const WHY: Record<string, [string, string]> = {
 		sell: ['по позиции горит сигнал «продать» — сначала реши с ним', 'the position has a «sell» signal — settle that first'],
 		score: ['квант-оценка бумаги красная: падение может быть по делу, а не по рынку', 'the quant score is red: the fall may have a reason of its own'],
 		weight: ['бумага уже занимает свою предельную долю портфеля', 'the security is already at its ceiling in the portfolio']
 	};
 	const steps = (x: number[]) => x.join(', ');
-	async function saveSteps(k: 'dipEtf' | 'dipStock', text: string) {
+	async function saveSteps(k: 'dipEtf' | 'dipStock' | 'takeSteps', text: string) {
 		if (!v) return;
 		const j = await post({ action: 'settings', ...v.settings, [k]: text });
 		if (j) ((v.settings = j.settings), showToast(tx('Сохранено', 'Saved')), await load());
@@ -101,7 +116,7 @@
 		if (await post({ action: 'keep', key, reason: keepWhy })) {
 			keepFor = null;
 			keepWhy = '';
-			showToast(tx('Записано в дневник; напомню через 30 дней', 'In the diary; a reminder in 30 days'));
+			showToast(key.startsWith('big_gain') ? tx('Записано в дневник; спрошу снова через квартал', 'In the diary; I ask again in a quarter') : tx('Записано в дневник; напомню через 30 дней', 'In the diary; a reminder in 30 days'));
 			await load();
 		}
 	}
@@ -148,6 +163,63 @@
 		{#if !v.day.sell.length}<p class="muted small">{tx('Жёстких сигналов нет: стопы не пробиты, периоды моделей не кончились.', 'No hard signals: no stop broken, no model period over.')}</p>{/if}
 		{#each v.day.sell as s (s.key)}
 			<div class="srow"><StarToggle id={s.securityId} symbol={s.symbol} origin="сигнал" /><a class="row hot" href="/position/{s.positionId}"><b>{s.symbol}</b> {tradeText(s)} <span class="muted">· {s.portfolio} · {tx('Продал? Внеси продажу', 'Sold? Enter the sale')} →</span></a></div>
+		{/each}
+	</Fold>
+
+	<Fold key="sig-take" remind="signals.take" title={`${tx('Забрать прибыль', 'Take a gain')} · ${v.day.takes.length}`} open={v.day.takes.length > 0}>
+		{#snippet aside()}<HelpIcon topicKey="signals.take" label={tx('забрать прибыль', 'taking a gain')} />{/snippet}
+		{#if !v.day.takes.length}<p class="muted small">{tx('Сейчас забирать нечего. Следятся бумаги стратегий, где выбрано «Забирать прибыль» («Стратегии» → правка стратегии): лестница, половина на цели или ребаланс.', 'Nothing to take now. The securities of the strategies with «Take gains» chosen are watched («Strategies» → edit a strategy): a ladder, a half at the target, or a rebalance.')}</p>{/if}
+		{#each v.day.takes as x (x.key)}
+			<div class="row take">
+				<span class="srow">
+					<StarToggle id={x.securityId} symbol={x.symbol} origin="сигнал" />
+					<a href="/security/{x.securityId}?position={x.positionId}"
+						><b>{x.symbol}</b>
+						{#if x.kind === 'rebalance'}<b class="gain">{x.sharePct?.toLocaleString(loc())}%</b> {tx('при бюджете', 'at a budget of')} {x.targetPct?.toLocaleString(loc())}%{:else}<b class="gain">+{x.gainPct?.toLocaleString(loc(), { maximumFractionDigits: 1 })}%</b> {tx('от твоей цены', 'from your price')}{/if}
+						<span class="muted">· {x.portfolio} · {x.strategy} →</span></a
+					>
+					<TvLink exchange={x.exchange} symbol={x.symbol} />
+				</span>
+				{#if x.kind === 'ladder'}
+					<p class="ladder up" aria-label={tx('Ступени прибыли', 'Steps of the gain')}>
+						{#each x.steps as st (st)}<i class:hit={(x.gainPct ?? 0) >= st} class:now={st === x.step}>+{st}%</i>{/each}
+					</p>
+				{/if}
+				<p class="facts">
+					{#if x.kind === 'rebalance'}
+						{tx('стратегия', 'the strategy')} «{x.strategy}» {tx('выше бюджета на', 'is over its budget by')} {ils(x.overIls ?? 0)} · {x.symbol} — {tx('её самая большая позиция', 'its largest holding')}{#if x.gainPct !== null}, {x.gainPct > 0 ? '+' : ''}{x.gainPct.toLocaleString(loc())}%{/if}
+					{:else}
+						{tx('твоя средняя', 'your average')} {priceText(x.avgPrice, x.priceUnit)} · {tx('сейчас', 'now')} {priceText(x.price, x.priceUnit)}{#if x.target !== null}{' · '}{tx('цель плана', 'the plan\'s target')} {priceText(x.target, x.priceUnit)}{/if}{#if x.since}{' · '}{x.kind === 'ladder' ? tx('ступень с', 'the step since') : tx('с', 'since')} {d(x.since)}{/if}
+					{/if}
+				</p>
+				{#if x.whole}
+					<p class="do"><b>{tx('Позиция мала, чтобы продать часть', 'The position is too small to sell a part')}</b> — {x.qtyHeld.toLocaleString(loc())} {tx('шт.: реши о всей.', 'sh.: decide about all of it.')}</p>
+				{:else}
+					<p class="do"><b>{tx('Продать', 'Sell')} {x.qty.toLocaleString(loc())} {tx('шт.', 'sh.')} ≈ {money(x.amount, x.currency)}</b> — {partText(x.sellPct)}; {tx('останется', 'left')} {x.left.toLocaleString(loc())} {tx('шт.', 'sh.')}</p>
+				{/if}
+				<p class="facts">
+					{#if x.gainIls <= 0}
+						{tx('Продажа без прибыли — налога нет.', 'A sale without a gain — no tax.')}
+					{:else if x.taxIls < 1}
+						{tx('Прибыль продажи', 'The sale\'s gain')} ≈ {ils(x.gainIls)}; {tx('налога нет — её закрывают убытки этого года на счёте.', 'no tax — this year\'s losses of the account cover it.')}
+					{:else}
+						{tx('Прибыль продажи', 'The sale\'s gain')} ≈ {ils(x.gainIls)} · {tx('налог', 'tax')} ≈ {ils(x.taxIls)}{#if x.shieldIls >= 1}{' '}({tx('убытки года закрывают', 'the year\'s losses cover')} {ils(x.shieldIls)}){/if} · {tx('на руки', 'in hand')} ≈ {ils(x.gainIls - x.taxIls)}
+					{/if}
+				</p>
+				{#if x.kind === 'swing'}
+					<p class="do">{tx('После продажи: стоп остатка — в цену покупки', 'After the sale: the stop of the rest — to the purchase price')} ({priceText(x.avgPrice, x.priceUnit)}) {tx('или трейлинг-стоп. Сделка больше не может стать убыточной.', 'or a trailing stop. The trade can no longer turn into a loss.')}</p>
+				{:else if x.kind === 'rebalance'}
+					<p class="do">{tx('Сначала — без продажи: новые деньги направь в стратегии ниже бюджета. Продавай, только если новых денег в этом квартале не будет.', 'First — without a sale: send new money to the strategies under their budget. Sell only if no new money comes this quarter.')}</p>
+				{:else}
+					<p class="do ask">{tx('Будь это деньги, а не бумага — купил бы ты её сегодня на всю сумму? Если не на всю — продай разницу.', 'Were it money and not the share — would you buy it today for the whole sum? If not for the whole — sell the difference.')}</p>
+				{/if}
+				{#if holdFor === x.key}
+					<input bind:value={holdWhy} placeholder={x.kind === 'rebalance' ? tx('Не привожу к бюджету, потому что…', 'I do not rebalance because…') : tx('Держу всё, потому что…', 'I hold all of it because…')} />
+					<div class="btns"><button class="primary" onclick={() => hold(x.key)}>{tx('Записать', 'Save')}</button><button class="ghost" onclick={() => (holdFor = null)}>{tx('Отмена', 'Cancel')}</button></div>
+				{:else}
+					<div class="btns"><a class="primary" href="/security/{x.securityId}?position={x.positionId}">{tx('К продаже', 'To the sale')}</a><button class="ghost" onclick={() => ((holdFor = x.key), (holdWhy = ''))}>{x.kind === 'rebalance' ? tx('Не сейчас — потому что…', 'Not now — because…') : tx('Держу всё — потому что…', 'I hold all — because…')}</button></div>
+				{/if}
+			</div>
 		{/each}
 	</Fold>
 
@@ -287,6 +359,8 @@
 			<label>{tx('Позиция больше, % портфеля — пересмотреть', 'A position over, % of the portfolio — review')}<input inputmode="numeric" bind:value={v.settings.maxWeightPct} onchange={saveSettings} /></label>
 			<label>{tx('Докупка на падении, фонды: ступени, %', 'Adding on a dip, funds: steps, %')}<input inputmode="numeric" value={steps(v.settings.dipEtf)} onchange={(e) => saveSteps('dipEtf', e.currentTarget.value)} /></label>
 			<label>{tx('Докупка на падении, акции: ступени, %', 'Adding on a dip, shares: steps, %')}<input inputmode="numeric" value={steps(v.settings.dipStock)} onchange={(e) => saveSteps('dipStock', e.currentTarget.value)} /></label>
+			<label>{tx('Забрать прибыль, лестница: ступени, %', 'Taking a gain, the ladder: steps, %')}<input inputmode="numeric" value={steps(v.settings.takeSteps)} onchange={(e) => saveSteps('takeSteps', e.currentTarget.value)} /></label>
+			<label>{tx('Забрать прибыль, свинг без цели в плане: прибыль, %', 'Taking a gain, a swing with no target in its plan: the gain, %')}<input inputmode="numeric" bind:value={v.settings.takeSwingPct} onchange={saveSettings} /></label>
 			<label>{tx('Цель не ближе, рисков', 'The target at least, risks')}<input inputmode="decimal" bind:value={v.settings.minR} onchange={saveSettings} /></label>
 			<label>{tx('Срок идеи, месяцев', 'An idea\'s term, months')}<input inputmode="numeric" bind:value={v.settings.horizonMonths} onchange={saveSettings} /></label>
 		</div>
@@ -329,6 +403,24 @@
 		border-color: var(--down);
 		color: #fff;
 		font-weight: 700;
+	}
+	/* a gain to take: the same ladder, upwards */
+	.gain {
+		color: var(--up);
+	}
+	.ladder.up i.hit {
+		border-color: var(--up);
+		color: var(--up);
+	}
+	.ladder.up i.now {
+		background: var(--up);
+		border-color: var(--up);
+		color: #fff;
+	}
+	.do.ask {
+		padding: 6px 10px;
+		border-radius: var(--r2);
+		background: var(--surface-2);
 	}
 	.facts {
 		margin: 4px 0 0;

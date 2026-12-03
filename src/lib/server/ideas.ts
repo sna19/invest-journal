@@ -16,6 +16,7 @@ import { setSetting as setMarketSetting } from './market/rings.js';
 import { planOf } from './discipline.js';
 import { marketView, portfolioView, setAuto } from './portfolio.js';
 import { dipSignals } from './dips.js';
+import { takeSignals, takeWatcher } from './takes.js';
 
 /**
  * T-035 «Сигналы» (owner, 27.11.2026: «превратить это в систему… сигналы покупки или продажи… начнём с единиц»). The
@@ -44,9 +45,13 @@ export interface SignalSettings {
 	/** «докупка на падении»: the steps of a fall from the year's high, %, for funds and for single shares */
 	dipEtf: number[];
 	dipStock: number[];
+	/** «забрать прибыль»: the steps of a gain from the owner's average price, %, for the ladder; and the gain that
+	 *  stands in for a swing trade's target when its plan has none, % */
+	takeSteps: number[];
+	takeSwingPct: number;
 }
-export const SDEFAULTS: SignalSettings = { weekday: 0, hour: 20, maxIdeas: 5, markets: ['US', 'IL'], minTurnoverUsd: 1_000_000, minPriceUsd: 5, reportDays: 7, maxWeightPct: 15, horizonMonths: 3, minR: 1.5, dipEtf: [10, 15, 20, 30], dipStock: [15, 25, 35] };
-const LIM: Record<Exclude<keyof SignalSettings, 'markets' | 'dipEtf' | 'dipStock'>, [number, number]> = {
+export const SDEFAULTS: SignalSettings = { weekday: 0, hour: 20, maxIdeas: 5, markets: ['US', 'IL'], minTurnoverUsd: 1_000_000, minPriceUsd: 5, reportDays: 7, maxWeightPct: 15, horizonMonths: 3, minR: 1.5, dipEtf: [10, 15, 20, 30], dipStock: [15, 25, 35], takeSteps: [50, 100, 200], takeSwingPct: 20 };
+const LIM: Record<Exclude<keyof SignalSettings, 'markets' | 'dipEtf' | 'dipStock' | 'takeSteps'>, [number, number]> = {
 	weekday: [0, 6],
 	hour: [0, 23],
 	maxIdeas: [1, 20],
@@ -55,7 +60,8 @@ const LIM: Record<Exclude<keyof SignalSettings, 'markets' | 'dipEtf' | 'dipStock
 	reportDays: [0, 30],
 	maxWeightPct: [3, 100],
 	horizonMonths: [1, 12],
-	minR: [0, 5]
+	minR: [0, 5],
+	takeSwingPct: [5, 200]
 };
 export function readSignalSettings(app: Database.Database): SignalSettings {
 	const raw = getSetting(app, 'signals');
@@ -75,6 +81,13 @@ export function cleanSignalSettings(input: Record<string, unknown>, base: Signal
 		const list = (Array.isArray(raw) ? raw : String(raw).split(/[\s,;]+/)).map((x) => Math.round(Number(x))).filter((x) => Number.isFinite(x) && x >= 3 && x <= 80);
 		const steps = [...new Set(list)].sort((a, b) => a - b).slice(0, 6);
 		if (steps.length) out[k] = steps;
+	}
+	// the steps of a gain: «50, 100, 200» — whole percents between 10 and 1000, higher each time, six at most
+	if (input.takeSteps !== undefined && input.takeSteps !== '') {
+		const raw = input.takeSteps;
+		const list = (Array.isArray(raw) ? raw : String(raw).split(/[\s,;]+/)).map((x) => Math.round(Number(x))).filter((x) => Number.isFinite(x) && x >= 10 && x <= 1000);
+		const steps = [...new Set(list)].sort((a, b) => a - b).slice(0, 6);
+		if (steps.length) out.takeSteps = steps;
 	}
 	if (Array.isArray(input.markets)) {
 		const m = (input.markets as unknown[]).filter((x): x is 'US' | 'IL' => x === 'US' || x === 'IL');
@@ -351,7 +364,7 @@ export function markIdea(app: Database.Database, market: Database.Database, id: 
 
 // ── every day: sell, review, place at the broker ─────────────────────────────────────────────────────
 
-export type SoftKind = 'score_red' | 'below_sma' | 'overweight' | 'deep_loss';
+export type SoftKind = 'score_red' | 'below_sma' | 'overweight' | 'deep_loss' | 'big_gain';
 
 /**
  * The day's list: «Продать» — the hard rules (a stop or trailing level broken, a model's period over); «Пересмотреть»
@@ -363,7 +376,12 @@ export function dayList(app: Database.Database, market: Database.Database, today
 	const st = readSignalSettings(app);
 	const live = liveSignals(app, market, today);
 	const sell = live.filter((s) => s.kind === 'stop' || s.kind === 'model_end');
-	const review = live.filter((s) => s.kind === 'target' || s.kind === 'review' || s.kind === 'path' || s.kind === 'no_stop');
+	// 3.12.2026: «забрать прибыль» — what a strategy's exit tactic says to sell now, and how much
+	const takes = takeSignals(app, market, today);
+	const taken = new Set(takes.map((t) => t.positionId));
+	const watched = takeWatcher(app, market);
+	// a target reached is said once: where the tactic names the quantity, the bare «цель достигнута» is silent
+	const review = live.filter((s) => (s.kind === 'target' && !taken.has(s.positionId)) || s.kind === 'review' || s.kind === 'path' || s.kind === 'no_stop');
 	const snoozed = new Map((app.prepare('select key, until from signal_snoozes').all() as { key: string; until: string }[]).map((x) => [x.key, x.until]));
 	const soft: { kind: SoftKind; key: string; positionId: number; securityId: number; symbol: string; portfolio: string; detail: string }[] = [];
 	const protect: Protection[] = [];
@@ -406,9 +424,18 @@ export function dayList(app: Database.Database, market: Database.Database, today
 				if (until && today < until) continue;
 				soft.push({ kind: 'deep_loss', key, positionId: w.positionId, securityId: w.securityId, symbol: w.symbol, portfolio: port.name, detail: `${Math.round(w.loss * 100)}% от цены покупки — пройди разбор: купил бы сегодня?` });
 			}
+		// 3.12.2026: a large gain no exit tactic watches — the same question from the other side («цель — зарабатывать
+		// деньги, а не держать акции»): were it money and not the share, would it be bought today?
+		for (const w of v)
+			if (w.loss !== null && w.loss * 100 >= st.takeSteps[0] && !taken.has(w.positionId) && !watched(w.positionId)) {
+				const key = `big_gain|${w.positionId}|0`;
+				const until = snoozed.get(key);
+				if (until && today < until) continue;
+				soft.push({ kind: 'big_gain', key, positionId: w.positionId, securityId: w.securityId, symbol: w.symbol, portfolio: port.name, detail: `+${Math.round(w.loss * 100)}% от цены покупки — будь это деньги, а не бумага: купил бы её сегодня на всю сумму?` });
+			}
 	}
 	// 3.12.2026: «докупить на падении» — what is held for a strategy with that tactic and has fallen a step
-	return { sell, review, soft, protect, dips: dipSignals(app, market, today), want: wantList(app, market, live, today), settings: st };
+	return { sell, review, soft, protect, takes, dips: dipSignals(app, market, today), want: wantList(app, market, live, today), settings: st };
 }
 
 /**
@@ -476,17 +503,17 @@ function portfolioWeights(app: Database.Database, market: Database.Database, id:
 	return (v?.positions ?? []).filter((p) => p.qty > 0 && p.stage !== 'closed').map((p) => ({ positionId: p.id, securityId: p.securityId, symbol: p.symbol, weight: p.weight, loss: p.avgPrice && p.lastPrice ? p.lastPrice / p.avgPrice - 1 : null }));
 }
 
-/** «Держу — потому что…»: the reason into the diary, the soft signal quiet for 30 days */
+/** «Держу — потому что…»: the reason into the diary, the soft signal quiet for 30 days (a large gain — for a quarter) */
 export function keepPosition(app: Database.Database, market: Database.Database, key: unknown, reason: unknown, today = israelDate()) {
 	const k = String(key ?? '');
-	const m = /^(score_red|below_sma|overweight|deep_loss)\|(\d+)\|0$/.exec(k);
+	const m = /^(score_red|below_sma|overweight|deep_loss|big_gain)\|(\d+)\|0$/.exec(k);
 	if (!m) throw new InputError({ key: 'Нет такого сигнала' } as Errors);
 	const why = typeof reason === 'string' ? reason.trim().slice(0, 300) : '';
 	if (!why) throw new InputError({ reason: 'Почему держишь — одной строкой' } as Errors);
-	const until = new Date(Date.parse(today + 'T12:00:00Z') + 30 * 86_400_000).toISOString().slice(0, 10);
+	const until = new Date(Date.parse(today + 'T12:00:00Z') + (m[1] === 'big_gain' ? 90 : 30) * 86_400_000).toISOString().slice(0, 10);
 	app.prepare(`insert into signal_snoozes (key, until, count) values (?, ?, 1) on conflict(key) do update set until = excluded.until, count = count + 1`).run(k, until);
 	const pos = app.prepare('select security_id as sid, symbol from positions where id = ?').get(Number(m[2])) as { sid: number; symbol: string } | undefined;
-	const what = { score_red: 'квант-оценка красная', below_sma: 'цена ниже SMA200', overweight: 'позиция слишком большая', deep_loss: 'глубокая просадка' }[m[1] as SoftKind];
+	const what = { score_red: 'квант-оценка красная', below_sma: 'цена ниже SMA200', overweight: 'позиция слишком большая', deep_loss: 'глубокая просадка', big_gain: 'большая прибыль' }[m[1] as SoftKind];
 	if (pos) addEntry(app, market, { kind: 'observation', body: `<p>Держу ${pos.symbol} (${what}): ${why.replace(/</g, '&lt;')}</p>`, format: 'html', links: [{ type: 'position', id: m[2], primary: true }, { type: 'security', id: String(pos.sid) }] }, { origin: `keep:${k}:${today}` });
 	return until;
 }
