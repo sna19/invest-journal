@@ -1,4 +1,7 @@
 <script lang="ts">
+	import Stethoscope from '@lucide/svelte/icons/stethoscope';
+	import StrategyReview from '#lib/StrategyReview.svelte';
+	import { reviewStrategy } from '#lib/strategyReview.js';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import Pencil from '@lucide/svelte/icons/pencil';
@@ -213,6 +216,10 @@
 	// ── a strategy itself ─────────────────────────────────────────────────────────────────────────────────
 	let editing = $state<{ id: number | null; name: string; targetPct: string; targetKind: 'target' | 'max'; color: string; note: string; spec: boolean; dip: boolean; take: '' | 'ladder' | 'swing' | 'rebalance'; holds: boolean; glyph: string | null; glyph0: string | null } | null>(null);
 	let error = $state<string | null>(null);
+	// «Разбор»: the strategy whose review is open
+	let reviewing = $state<StrategyRow | null>(null);
+	const todayIso = new Date().toLocaleDateString('sv-SE');
+	const VERDICT: Record<string, [string, string]> = { bad: ['нужно действие', 'needs action'], warn: ['есть на что посмотреть', 'worth a look'], good: ['работает', 'it works'], info: ['вердикт рано', 'too early'] };
 	// «забирать прибыль»: the way a strategy turns a paper gain into money
 	const TAKE: Record<'ladder' | 'swing' | 'rebalance', { name: [string, string]; chip: [string, string]; what: [string, string] }> = {
 		ladder: {
@@ -285,6 +292,7 @@
 		<p class="narrow muted small">{tx('Только портфель', 'Only the portfolio')} «{v.portfolios.find((p) => p.id === portfolio)?.name}»: {tx('доли и бюджет считаются от его бумаг.', 'shares and budgets are counted from its securities.')} <button onclick={() => ((portfolio = 0), load())}>{tx('Показать все портфели', 'Show all portfolios')}</button></p>
 	{/if}
 
+	<a class="guidelink" href="/strategies/guide">{tx('Азбука стратегий: как судить стратегию и что делать в каждом случае', 'The guide to strategies: how to judge one and what to do in each case')} →</a>
 	<section class="card">
 		<h2>{tx('Доли', 'Shares')} <HelpIcon topicKey="portfolio.strategy_shares" label={tx('доли стратегий', 'the strategies\' shares')} /></h2>
 		{#if v.total > 0}
@@ -405,6 +413,8 @@
 						<span class="muted small">{tx('с', 'since')} {day(r.from)}</span>
 					</div>
 				</div>
+				<!-- owner 3.12.2026: «для каждой стратегии — кнопка с изложением»: what its numbers say and what is done about it -->
+				<button class="review {reviewStrategy(r, rows, todayIso).verdict}" onclick={() => (reviewing = r)}><Stethoscope size={16} /> {tx('Разбор', 'Review')}<span class="muted small">{tx(...VERDICT[reviewStrategy(r, rows, todayIso).verdict])}</span></button>
 
 				<details>
 					<summary>{tx('Периоды и бумаги', 'Periods and holdings')} <span class="muted">({r.holdings.length})</span></summary>
@@ -478,6 +488,11 @@
 	</Sheet>
 {/if}
 
+{#if reviewing && v}
+	{@const row = reviewing}
+	<StrategyReview {row} all={rows} currency={v.currency} onclose={() => (reviewing = null)} onedit={() => ((reviewing = null), row.id !== 0 && edit(row))} />
+{/if}
+
 {#if editing}
 	{@const e = editing}
 	<Sheet title={e.id === null ? tx('Новая стратегия', 'New strategy') : tx('Стратегия', 'Strategy')} onclose={() => (editing = null)}>
@@ -542,6 +557,41 @@
 {/if}
 
 <style>
+	.review {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		min-height: 36px;
+		margin-top: var(--s2);
+		padding: 0 12px;
+		border: 1px solid var(--line);
+		border-radius: var(--r2);
+		background: var(--surface);
+		color: var(--text);
+		font: inherit;
+		font-size: var(--fs-s);
+		font-weight: 600;
+		cursor: pointer;
+	}
+	.review span {
+		font-weight: 400;
+	}
+	.review.bad {
+		border-color: var(--down);
+	}
+	.review.bad span {
+		color: var(--down);
+	}
+	.review.warn {
+		border-color: var(--warn-text, #b8860b);
+	}
+	.guidelink {
+		display: inline-block;
+		margin: 0 0 var(--s3);
+		color: var(--link);
+		font-size: var(--fs-s);
+		text-decoration: none;
+	}
 	.dipchip {
 		margin-inline-start: var(--s2);
 		padding: 1px 8px;

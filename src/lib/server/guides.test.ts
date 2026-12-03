@@ -26,3 +26,18 @@ describe('the tax guide', () => {
 		expect(readGuide('../help', dir)).toEqual([]);
 	});
 });
+
+describe('the guide to strategies', () => {
+	const chapters = readGuide('strategy', dir);
+	it('is a row of numbered chapters; every case the review of a strategy names has its chapter, and so has the dividends link of the taxes screen', () => {
+		expect(chapters.map((c) => c.n)).toEqual(chapters.map((_, i) => i + 1));
+		for (const c of chapters) {
+			expect(c.title.length, c.key).toBeGreaterThan(3);
+			expect(c.html.length, c.key).toBeGreaterThan(400);
+		}
+		// the keys StrategyReview.svelte and its sheet lead to (?c=<key>)
+		const keys = chapters.map((c) => c.key);
+		for (const k of ['judge', 'early', 'losing', 'drag', 'star', 'lagging', 'concentrated', 'budget', 'paper', 'total', 'quarter']) expect(keys, k).toContain(k);
+		expect(readGuide('tax', dir).map((c) => c.key)).toContain('dividends');
+	});
+});

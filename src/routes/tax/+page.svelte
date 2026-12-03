@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { replaceState } from '$app/navigation';
-	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import GuideChapters from '#lib/GuideChapters.svelte';
 	import TopBar from '#lib/TopBar.svelte';
 	import HelpIcon from '#lib/HelpIcon.svelte';
 	import { dividendNet, realGain, saleEffect, TAX_DEFAULTS, type TaxRates } from '#lib/tax.js';
@@ -14,17 +14,10 @@
 	 * calculator that follows the same rules: one more sale in the year, a gain in a foreign currency, a dividend's
 	 * way. Every rate is a setting kept on the device. An estimate — the broker's form 867 is the authority.
 	 */
-	interface Chapter {
-		key: string;
-		n: number;
-		title: string;
-		html: string;
-	}
-	let chapters = $state<Chapter[] | null>(null);
-	type View = 'guide' | 'calc' | 'year';
+	type View = 'guide' | 'calc' | 'year' | 'div';
 	const asked = page.url.searchParams.get('v');
 	// in December the year's steps come first: that is when they are due
-	let view = $state<View>(asked === 'calc' || asked === 'year' ? asked : asked === 'guide' ? 'guide' : new Date().getMonth() === 11 ? 'year' : 'guide');
+	let view = $state<View>(asked === 'calc' || asked === 'year' || asked === 'div' ? asked : asked === 'guide' ? 'guide' : new Date().getMonth() === 11 ? 'year' : 'guide');
 	type Year = ReturnType<typeof import('#lib/server/taxYear.js').taxYear>;
 	let year = $state<Year | null>(null);
 	let yearFailed = $state(false);
@@ -36,6 +29,35 @@
 	$effect(() => {
 		if (view === 'year' && !year && !yearFailed) void loadYear();
 	});
+	// «Дивиденды»: what is held and pays, security by security
+	type Divs = ReturnType<typeof import('#lib/server/dividendTax.js').dividendTax>;
+	let divs = $state<Divs | null>(null);
+	let divsFailed = $state(false);
+	$effect(() => {
+		if (view === 'div' && !divs && !divsFailed)
+			fetch('/api/tax?dividends=1')
+				.then((r) => (r.ok ? r.json() : null))
+				.then((j) => (j ? (divs = j) : (divsFailed = true)))
+				.catch(() => (divsFailed = true));
+	});
+	const ADVICE: Record<Divs['rows'][number]['advice'], { tag: [string, string]; what: [string, string] }> = {
+		il: {
+			tag: ['израильский плательщик', 'an Israeli payer'],
+			what: ['Налог удерживает брокер в Израиле. Убыток, реализованный в этом году на том же счёте, может вернуть его. Для дохода израильский плательщик налогово не хуже американского.', 'The broker keeps the tax in Israel. A loss realized this year in the same account can bring it back. For income an Israeli payer is no worse by tax than an American one.']
+		},
+		us_income: {
+			tag: ['США · держится ради дохода', 'US · held for income'],
+			what: ['Четверть каждой выплаты остаётся в США и убытками не возвращается. Если бумага нужна ради дивиденда — сравни то, что доходит до счёта, с израильским плательщиком или с накапливающим фондом. Если ради роста — дивиденд здесь побочный, и менять нечего.', 'A quarter of every payment stays in the US and no loss brings it back. If the share is held for its dividend — compare what reaches the account with an Israeli payer or an accumulating fund. If for growth — the dividend is a by-product and nothing needs changing.']
+		},
+		us_fund: {
+			tag: ['США · фонд с выплатами', 'US · a distributing fund'],
+			what: ['Фонд выплачивает дивиденды, и с каждой выплаты уходит четверть. У многих таких фондов есть накапливающий аналог (обычно ирландский UCITS): дивиденды копятся внутри, твой налог откладывается до продажи. Проверь у брокера, доступен ли аналог, и у бухгалтера — налог по нему. Менять уже купленный фонд ради этого — значит заплатить налог с прибыли сейчас; чаще разумнее направлять в аналог новые деньги.', 'The fund pays its dividends out, and a quarter of each payment goes. Many such funds have an accumulating twin (usually an Irish UCITS): the dividends stay inside and your tax waits until the sale. Check with the broker whether the twin is on offer, and with an accountant — its tax. Switching a fund already held means paying the tax of its gain now; more often it is wiser to send new money to the twin.']
+		},
+		us_growth: {
+			tag: ['США · дивиденд побочный', 'US · the dividend is a by-product'],
+			what: ['Дивиденд мал: бумага держится ради роста. Налог с выплат остаётся в США, но сумма невелика — менять из-за него нечего.', 'The dividend is small: the share is held for growth. The tax of its payments stays in the US, but the sum is small — nothing to change for its sake.']
+		}
+	};
 	let open = $state<string | null>(page.url.searchParams.get('c'));
 	let calc = $state<'sale' | 'fx' | 'div'>('sale');
 
@@ -47,10 +69,6 @@
 	let div = $state({ gross: '', market: 'US' as 'US' | 'IL', w8: true });
 	const KEY = 'tax-calc';
 	onMount(() => {
-		fetch('/api/guides?set=tax')
-			.then((r) => (r.ok ? r.json() : null))
-			.then((j) => (chapters = j?.chapters ?? []))
-			.catch(() => (chapters = []));
 		try {
 			const v = JSON.parse(localStorage.getItem(KEY) ?? 'null');
 			if (v) {
@@ -107,7 +125,6 @@
 		if (eff.taxChange < -0.005) return tx(`Этот убыток вернёт ${il(-eff.taxChange)} налога за год.`, `This loss gives back ${il(-eff.taxChange)} of the year's tax.`);
 		return tx('В этом году этому убытку нечего закрывать. Он перейдёт на следующие годы — только если подать годовой отчёт.', 'This year the loss has nothing to cover. It goes to later years — only with a yearly return.');
 	});
-	const toggle = (k: string) => ((open = open === k ? null : k), keep());
 </script>
 
 <svelte:head><title>{tx('Налоги', 'Taxes')}</title></svelte:head>
@@ -117,25 +134,45 @@
 <div class="seg" role="radiogroup" aria-label={tx('Раздел', 'Section')}>
 	<button role="radio" aria-checked={view === 'guide'} class:on={view === 'guide'} onclick={() => ((view = 'guide'), keep())}>{tx('Азбука', 'The alphabet')}</button>
 	<button role="radio" aria-checked={view === 'year'} class:on={view === 'year'} onclick={() => ((view = 'year'), keep())}>{tx('Мой год', 'My year')}</button>
+	<button role="radio" aria-checked={view === 'div'} class:on={view === 'div'} onclick={() => ((view = 'div'), keep())}>{tx('Дивиденды', 'Dividends')}</button>
 	<button role="radio" aria-checked={view === 'calc'} class:on={view === 'calc'} onclick={() => ((view = 'calc'), keep())}>{tx('Калькулятор', 'Calculator')}</button>
 </div>
 
 {#if view === 'guide'}
 	<p class="note">{tx('Израильский житель, биржи Израиля и США. Читай по порядку: каждая глава опирается на предыдущие. Это объяснение общих правил, не консультация — последняя глава говорит, что проверено и что нет.', 'An Israeli resident, the exchanges of Israel and the US. Read in order: each chapter stands on the ones before. An explanation of the general rules, not advice — the last chapter says what was checked and what was not.')}</p>
 	{#if loc() !== 'ru-RU'}<p class="note">The chapters are written in Russian for now.</p>{/if}
-	{#if chapters === null}
+	<GuideChapters set="tax" bind:open onchange={keep} />
+{:else if view === 'div'}
+	{#if divsFailed}
+		<p class="muted">{tx('Не загрузилось. Открой экран ещё раз.', 'It did not load. Open the screen again.')}</p>
+	{:else if !divs}
 		<p class="muted">…</p>
+	{:else if !divs.rows.length}
+		<p class="muted">{tx('В настоящих портфелях нет бумаг, плативших дивиденды за последние 12 месяцев.', 'The real portfolios hold nothing that paid a dividend in the last 12 months.')}</p>
 	{:else}
-		<ol class="chapters">
-			{#each chapters as c (c.key)}
-				<li class:open={open === c.key}>
-					<button aria-expanded={open === c.key} onclick={() => toggle(c.key)}>
-						<i>{c.n}</i><span>{c.title}</span><ChevronDown size={18} />
-					</button>
-					{#if open === c.key}<div class="text">{@html c.html}</div>{/if}
-				</li>
-			{/each}
-		</ol>
+		<p class="note">{tx(`С дивиденда берут ${divs.ratePct}% сразу при выплате. Разница — где: налог, удержанный в Израиле, убыток года может вернуть; удержанный в США — нет. Ниже — каждая твоя бумага: сколько она приносит за год и что с этим делать. Оценка по выплатам последних 12 месяцев, в шекелях по сегодняшнему курсу.`, `${divs.ratePct}% of a dividend is taken at the payment. The difference is where: a tax kept in Israel can come back by a loss of the year; one kept in the US cannot. Below — each of your securities: what a year of it brings and what to do about it. An estimate from the last 12 months' payments, in shekels at today's rate.`)}</p>
+		<section class="card">
+			<h2>{tx('За год — всего', 'A year — in all')}</h2>
+			<table class="out one">
+				<tbody>
+					<tr><th>{tx('Дивиденды до налога', 'Dividends before tax')}</th><td>{il(divs.total.gross)}</td></tr>
+					<tr><th>{tx('Налог при выплате', 'The tax at the payment')}</th><td>{il(divs.total.tax)}</td></tr>
+					<tr class="sum"><th>{tx('Дойдёт до счёта', 'Reaches the account')}</th><td>{il(divs.total.net)}</td></tr>
+					{#if divs.us.n}<tr><th>{tx('из налога — в США, не возвращается убытками', 'of the tax — in the US, no loss brings it back')}</th><td>{il(divs.us.tax)}</td></tr>{/if}
+					{#if divs.il.n}<tr><th>{tx('из налога — в Израиле, убыток года может вернуть', 'of the tax — in Israel, a loss of the year can bring it back')}</th><td>{il(divs.il.tax)}</td></tr>{/if}
+				</tbody>
+			</table>
+			{#if divs.us.n}<p class="note">{tx('Проверь у брокера форму W-8BEN: с ней США удерживают 25%, без неё — 30%. Израильский брокер обычно оформляет её сам.', 'Check the W-8BEN form at the broker: with it the US keeps 25%, without it — 30%. An Israeli broker usually files it by itself.')}</p>{/if}
+		</section>
+		{#each divs.rows as d (d.positionId)}
+			<section class="card divrow">
+				<h2><a href="/security/{d.securityId}?position={d.positionId}">{d.symbol}</a> <span class="tag" class:il={d.payer === 'IL'}>{tx(...ADVICE[d.advice].tag)}</span></h2>
+				<p class="who">{d.name} · {d.portfolio}{#if d.yieldPct !== null}{' · '}{tx('доходность', 'yield')} {d.yieldPct.toLocaleString(loc(), { maximumFractionDigits: 1 })}%{/if}{#if d.cut}{' · '}<b class="cut">{tx('дивиденд снижали', 'the dividend was cut')}</b>{/if}</p>
+				<p class="nums"><span>{tx('за год', 'a year')} <b>{il(d.gross)}</b></span><span>{tx('налог', 'tax')} <b>{il(d.tax)}</b></span><span>{tx('на счёт', 'to the account')} <b>{il(d.net)}</b></span></p>
+				<p class="what">{tx(...ADVICE[d.advice].what)}</p>
+			</section>
+		{/each}
+		<p class="note">{tx('Это объяснение общих правил, а не консультация. Подробно — «Азбука», глава «Дивиденды: Израиль и США».', 'This is an explanation of the general rules, not advice. In detail — «The alphabet», the chapter «Dividends: Israel and the US».')} <button class="lnk" onclick={() => ((view = 'guide'), (open = 'dividends'), keep())}>{tx('Открыть главу', 'Open the chapter')} →</button></p>
 	{/if}
 {:else if view === 'year'}
 	{#if yearFailed}
@@ -322,6 +359,18 @@
 		font-weight: 700;
 		box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
 	}
+	/* four sections on a phone: each as wide as its word, together the width of the screen */
+	@media (max-width: 480px) {
+		.seg {
+			display: flex;
+		}
+		.seg button {
+			flex: 1 1 auto;
+			padding: 0 8px;
+			font-size: 13px;
+			white-space: nowrap;
+		}
+	}
 	.note {
 		max-width: 680px;
 		margin: 0 0 var(--s3);
@@ -330,90 +379,6 @@
 	}
 	.muted {
 		color: var(--muted);
-	}
-	/* the chapters: a numbered list, one open at a time, read as a page of a book */
-	.chapters {
-		display: grid;
-		gap: var(--s2);
-		max-width: 680px;
-		margin: 0;
-		padding: 0;
-		list-style: none;
-	}
-	.chapters li {
-		border-radius: var(--r2);
-		background: var(--surface);
-	}
-	.chapters button {
-		display: grid;
-		grid-template-columns: 28px minmax(0, 1fr) auto;
-		align-items: center;
-		gap: var(--s2);
-		width: 100%;
-		min-height: 52px;
-		padding: var(--s2) var(--s4);
-		border: none;
-		background: none;
-		color: var(--text);
-		font-size: var(--fs-m);
-		font-weight: 600;
-		text-align: start;
-		cursor: pointer;
-	}
-	.chapters i {
-		display: grid;
-		place-items: center;
-		width: 28px;
-		height: 28px;
-		border-radius: 50%;
-		background: var(--surface-2);
-		font-size: var(--fs-xs);
-		font-style: normal;
-		font-weight: 700;
-	}
-	.chapters li.open i {
-		background: var(--text);
-		color: var(--bg);
-	}
-	.chapters button :global(svg) {
-		color: var(--muted);
-		transition: transform 0.15s;
-	}
-	.chapters li:not(.open) button :global(svg) {
-		transform: rotate(-90deg);
-	}
-	.text {
-		padding: 0 var(--s4) var(--s4);
-		font-size: var(--fs-m);
-		line-height: 1.55;
-		overflow-wrap: anywhere;
-	}
-	.text :global(p) {
-		margin: 0 0 var(--s3);
-	}
-	.text :global(ol),
-	.text :global(ul) {
-		margin: 0 0 var(--s3);
-		padding-inline-start: 22px;
-	}
-	.text :global(li) {
-		margin-bottom: 4px;
-		background: none;
-	}
-	.text :global(table) {
-		width: 100%;
-		border-collapse: collapse;
-		font-size: var(--fs-s);
-	}
-	.text :global(th),
-	.text :global(td) {
-		padding: 6px 8px 6px 0;
-		border-bottom: 1px solid var(--line);
-		text-align: start;
-		vertical-align: top;
-	}
-	.text :global(a) {
-		color: var(--link);
 	}
 	.chips {
 		display: flex;
@@ -513,6 +478,61 @@
 	}
 	.verdict.calm {
 		font-weight: 400;
+	}
+	.divrow h2 {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px 10px;
+	}
+	.divrow h2 a {
+		color: var(--text);
+		text-decoration: none;
+	}
+	.tag {
+		padding: 2px 10px;
+		border: 1px solid var(--line);
+		border-radius: var(--r-pill);
+		font-size: var(--fs-xs);
+		font-weight: 400;
+		color: var(--muted);
+		white-space: nowrap;
+	}
+	.tag.il {
+		border-color: var(--up);
+		color: var(--up);
+	}
+	.who {
+		margin: 2px 0 0;
+		font-size: var(--fs-xs);
+		color: var(--muted);
+	}
+	.cut {
+		color: var(--down);
+	}
+	.nums {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px 18px;
+		margin: var(--s2) 0;
+		font-size: var(--fs-s);
+		color: var(--muted);
+	}
+	.nums b {
+		color: var(--text);
+	}
+	.what {
+		margin: 0;
+		font-size: var(--fs-s);
+		line-height: 1.5;
+	}
+	.lnk {
+		padding: 0;
+		border: none;
+		background: none;
+		color: var(--link);
+		font: inherit;
+		cursor: pointer;
 	}
 	.acct.todo {
 		box-shadow: inset 3px 0 0 var(--accent);
