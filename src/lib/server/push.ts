@@ -5,6 +5,7 @@ import webpush from 'web-push';
 import { dataDir } from './db.js';
 import { signals, type Signal, type SignalKind } from './discipline.js';
 import { InputError } from './journal.js';
+import { dipMessage, dipSignals } from './dips.js';
 import type { Errors } from '../hypothesis.js';
 
 /**
@@ -15,11 +16,12 @@ import type { Errors } from '../hypothesis.js';
  */
 
 const SUBJECT = process.env.PUSH_SUBJECT ?? 'https://github.com/sna19/invest-journal';
-export type PushKind = SignalKind | 'reminder' | 'ideas';
+export type PushKind = SignalKind | 'reminder' | 'ideas' | 'dip';
 /** «reminder» — the diary's reminders (T-032 Д-32: off by default) */
-export const PUSH_KINDS: PushKind[] = ['stop', 'no_stop', 'target', 'review', 'model_end', 'path', 'entry', 'reminder', 'ideas'];
+export const PUSH_KINDS: PushKind[] = ['stop', 'no_stop', 'target', 'review', 'model_end', 'path', 'entry', 'reminder', 'ideas', 'dip'];
 /** owner 26.11.2026: only «стоп пробит» is on until the others are turned on in the settings */
-export const PUSH_DEFAULT: PushKind[] = ['stop', 'no_stop', 'ideas'];
+/** 3.12.2026: «докупка на падении» is on from the start — it exists because the owner does not watch */
+export const PUSH_DEFAULT: PushKind[] = ['stop', 'no_stop', 'ideas', 'dip'];
 
 let keys: { publicKey: string; privateKey: string } | null = null;
 export function vapid(dir = dataDir) {
@@ -169,6 +171,8 @@ export async function sendSignals(app: Database.Database, market: Database.Datab
 	const kinds = new Set(pushKinds(app));
 	let n = 0;
 	for (const s of signals(app, market, today)) if (kinds.has(s.kind === 'entry_broken' || s.kind === 'decide' ? 'entry' : s.kind) && (await notifyOnce(app, keyOf(s), messageOf(s), send))) n++;
+	// a dip to buy: each step of a fall once (its key names the step and the peak)
+	if (kinds.has('dip')) for (const d of dipSignals(app, market, today)) if (d.status !== 'blocked' && (await notifyOnce(app, d.key, dipMessage(d), send))) n++;
 	// T-032 Д-32: the diary's reminders that fired
 	if (kinds.has('reminder'))
 		for (const r of app.prepare(`select id, title, entry_id as e, fired_at as f from reminders where state = 'fired'`).all() as { id: number; title: string; e: number; f: string }[])

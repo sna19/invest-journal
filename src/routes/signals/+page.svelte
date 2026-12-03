@@ -9,6 +9,8 @@
 	import StarToggle from '#lib/StarToggle.svelte';
 	import ProtectionItem from '#lib/portfolio/ProtectionItem.svelte';
 	import type { PItem } from '#lib/portfolio/protection.js';
+	import type { DipSignal } from '#lib/server/dips.js';
+	import TvLink from '#lib/TvLink.svelte';
 	import { showToast } from '#lib/toast.svelte.js';
 	import { loc, tx } from '#lib/i18n.js';
 	import { money, priceText } from '#lib/portfolio.js';
@@ -38,8 +40,8 @@
 		no_plan: ['Нет стопа в плане: открой бумагу → «Новый план», стоп и цель заполнятся из защитного плана.', 'No stop in the plan: open it → «New plan», the stop and the target fill in from the protective plan.'],
 		wait: ['Жди желаемой цены. Сигнал придёт сам (и пуш, если включён «Хочу купить» в уведомлениях).', 'Wait for the wanted price. The signal comes by itself (and a push, if «Want to buy» is on in the notifications).']
 	};
-	type Settings = { weekday: number; hour: number; maxIdeas: number; markets: ('US' | 'IL')[]; minTurnoverUsd: number; minPriceUsd: number; reportDays: number; maxWeightPct: number; horizonMonths: number; minR: number };
-	let v = $state<{ run: string | null; ideas: Idea[]; day: { sell: Trade[]; review: Trade[]; soft: Soft[]; protect: PItem[]; want: Want[] }; settings: Settings } | null>(null);
+	type Settings = { weekday: number; hour: number; maxIdeas: number; markets: ('US' | 'IL')[]; minTurnoverUsd: number; minPriceUsd: number; reportDays: number; maxWeightPct: number; dipEtf: number[]; dipStock: number[]; horizonMonths: number; minR: number };
+	let v = $state<{ run: string | null; ideas: Idea[]; day: { sell: Trade[]; review: Trade[]; soft: Soft[]; protect: PItem[]; dips: DipSignal[]; want: Want[] }; settings: Settings } | null>(null);
 	let keepFor = $state<string | null>(null);
 	let keepWhy = $state('');
 	let skipFor = $state<number | null>(null);
@@ -73,6 +75,28 @@
 		return `${tx('пора пересмотреть', 'time to review')}${s.reviewDate ? ` (${d(s.reviewDate)})` : ''}`;
 	}
 	const SOFT: Record<Soft['kind'], [string, string]> = { score_red: ['квант-оценка красная', 'the quant score is red'], below_sma: ['цена ниже SMA200', 'the price is under its SMA200'], overweight: ['позиция слишком большая', 'the position is too big'], deep_loss: ['глубокая просадка', 'a deep loss'] };
+	// «докупить на падении»: pass a step with a reason; the steps themselves are set below, in the settings
+	let passFor = $state<string | null>(null);
+	let passWhy = $state('');
+	async function pass(key: string) {
+		if (await post({ action: 'skipDip', key, reason: passWhy })) {
+			passFor = null;
+			passWhy = '';
+			showToast(tx('Записано в дневник', 'Written to the diary'));
+			await load();
+		}
+	}
+	const WHY: Record<string, [string, string]> = {
+		sell: ['по позиции горит сигнал «продать» — сначала реши с ним', 'the position has a «sell» signal — settle that first'],
+		score: ['квант-оценка бумаги красная: падение может быть по делу, а не по рынку', 'the quant score is red: the fall may have a reason of its own'],
+		weight: ['бумага уже занимает свою предельную долю портфеля', 'the security is already at its ceiling in the portfolio']
+	};
+	const steps = (x: number[]) => x.join(', ');
+	async function saveSteps(k: 'dipEtf' | 'dipStock', text: string) {
+		if (!v) return;
+		const j = await post({ action: 'settings', ...v.settings, [k]: text });
+		if (j) ((v.settings = j.settings), showToast(tx('Сохранено', 'Saved')), await load());
+	}
 	async function keep(key: string) {
 		if (await post({ action: 'keep', key, reason: keepWhy })) {
 			keepFor = null;
@@ -140,6 +164,38 @@
 					<div class="btns"><button class="primary" onclick={() => keep(s.key)}>{tx('Записать', 'Save')}</button><button class="ghost" onclick={() => (keepFor = null)}>{tx('Отмена', 'Cancel')}</button></div>
 				{:else}
 					<div class="btns"><a class="ghost" href="/security/{s.securityId}?position={s.positionId}">{tx('Продал', 'Sold')}</a><button class="ghost" onclick={() => ((keepFor = s.key), (keepWhy = ''))}>{tx('Держу — потому что…', 'Keep — because…')}</button></div>
+				{/if}
+			</div>
+		{/each}
+	</Fold>
+
+	<Fold key="sig-dip" remind="signals.dip" title={`${tx('Докупить на падении', 'Add on a dip')} · ${v.day.dips.filter((x) => x.status !== 'blocked').length}`} open={v.day.dips.length > 0}>
+		{#snippet aside()}<HelpIcon topicKey="signals.dip" label={tx('докупка на падении', 'adding on a dip')} />{/snippet}
+		{#if !v.day.dips.length}<p class="muted small">{tx('Ни одна бумага не упала на ступень. Следятся только бумаги стратегий, где включено «Докупать на падениях» («Стратегии» → правка стратегии).', 'No security is a step down. Only the securities of the strategies with «Add on dips» on are watched («Strategies» → edit a strategy).')}</p>{/if}
+		{#each v.day.dips as x (x.key)}
+			<div class="row dip" class:off={x.status === 'blocked'}>
+				<span class="srow">
+					<StarToggle id={x.securityId} symbol={x.symbol} origin="сигнал" />
+					<a href="/security/{x.securityId}?position={x.positionId}"><b>{x.symbol}</b> <b class="depth">−{x.depthPct.toLocaleString(loc(), { maximumFractionDigits: 1 })}%</b> {tx('от максимума года', 'from the year\'s high')} <span class="muted">· {x.portfolio} · {x.strategy} →</span></a>
+					<TvLink exchange={x.exchange} symbol={x.symbol} />
+				</span>
+				<p class="ladder" aria-label={tx('Ступени падения', 'Steps of the fall')}>
+					{#each x.steps as st (st)}<i class:hit={x.depthPct >= st} class:now={st === x.step}>−{st}%</i>{/each}
+				</p>
+				<p class="facts">{tx('максимум', 'the high')} {priceText(x.peak, x.priceUnit)} ({d(x.peakDate)}) · {tx('сейчас', 'now')} {priceText(x.price, x.priceUnit)}{#if x.avgPrice !== null}{' · '}{tx('твоя средняя', 'your average')} {priceText(x.avgPrice, x.priceUnit)}{/if} · {tx('ступень с', 'the step since')} {d(x.since)}</p>
+				{#if x.status === 'buy'}
+					<p class="do"><b>{tx('Докупить', 'Add')} {x.qty.toLocaleString(loc())} {tx('шт.', 'sh.')} ≈ {money(x.amount, x.currency)}</b> — {x.addPct.toLocaleString(loc())}% {tx('позиции', 'of the position')}{#if x.newAvg !== null}; {tx('средняя станет', 'the average becomes')} {priceText(x.newAvg, x.priceUnit)}{/if}.{#if x.cut.includes('cash')}{' '}{tx('Меньше полного шага: в портфеле', 'Less than the full step: the portfolio holds')} {money(x.cash, x.currency)}, {tx('шаг —', 'the step is')} {money(x.wanted, x.currency)}.{/if}{#if x.cut.includes('weight')}{' '}{tx('Меньше полного шага: больше не даёт предельная доля бумаги в портфеле.', 'Less than the full step: the security\'s ceiling in the portfolio allows no more.')}{/if}</p>
+					{#if x.caution === 'loss' && x.avgPrice}<p class="do warn">{tx('Позиция', 'The position is')} {Math.round((x.price / x.avgPrice - 1) * 100)}% {tx('от твоей цены. Сначала ответь себе: купил бы ты её сегодня? Если нет — это не докупка, а усреднение ошибки.', 'from your price. Answer first: would you buy it today? If not, this is not adding — it is averaging down a mistake.')}</p>{/if}
+				{:else if x.status === 'nocash'}
+					<p class="do warn">{tx('Время докупить, но в портфеле', 'Time to add, but the portfolio holds')} {money(x.cash, x.currency)} — {tx('на шаг нужно', 'the step takes')} {money(x.wanted, x.currency)}.</p>
+				{:else}
+					<p class="do muted">{tx('Не докупать', 'Do not add')}: {tx(...WHY[x.why ?? 'sell'])}.</p>
+				{/if}
+				{#if passFor === x.key}
+					<input bind:value={passWhy} placeholder={tx('Пропускаю, потому что…', 'I pass because…')} />
+					<div class="btns"><button class="primary" onclick={() => pass(x.key)}>{tx('Записать', 'Save')}</button><button class="ghost" onclick={() => (passFor = null)}>{tx('Отмена', 'Cancel')}</button></div>
+				{:else}
+					<div class="btns">{#if x.status !== 'blocked'}<a class="primary" href="/security/{x.securityId}?position={x.positionId}">{tx('К покупке', 'To the purchase')}</a>{/if}<button class="ghost" onclick={() => ((passFor = x.key), (passWhy = ''))}>{tx('Пропускаю — потому что…', 'I pass — because…')}</button></div>
 				{/if}
 			</div>
 		{/each}
@@ -229,6 +285,8 @@
 			<label>{tx('Цена не ниже, $', 'Price at least, $')}<input inputmode="decimal" bind:value={v.settings.minPriceUsd} onchange={saveSettings} /></label>
 			<label>{tx('Без отчёта в ближайшие, дней', 'No report within, days')}<input inputmode="numeric" bind:value={v.settings.reportDays} onchange={saveSettings} /></label>
 			<label>{tx('Позиция больше, % портфеля — пересмотреть', 'A position over, % of the portfolio — review')}<input inputmode="numeric" bind:value={v.settings.maxWeightPct} onchange={saveSettings} /></label>
+			<label>{tx('Докупка на падении, фонды: ступени, %', 'Adding on a dip, funds: steps, %')}<input inputmode="numeric" value={steps(v.settings.dipEtf)} onchange={(e) => saveSteps('dipEtf', e.currentTarget.value)} /></label>
+			<label>{tx('Докупка на падении, акции: ступени, %', 'Adding on a dip, shares: steps, %')}<input inputmode="numeric" value={steps(v.settings.dipStock)} onchange={(e) => saveSteps('dipStock', e.currentTarget.value)} /></label>
 			<label>{tx('Цель не ближе, рисков', 'The target at least, risks')}<input inputmode="decimal" bind:value={v.settings.minR} onchange={saveSettings} /></label>
 			<label>{tx('Срок идеи, месяцев', 'An idea\'s term, months')}<input inputmode="numeric" bind:value={v.settings.horizonMonths} onchange={saveSettings} /></label>
 		</div>
@@ -241,6 +299,50 @@
 {/if}
 
 <style>
+	/* a dip to buy: how deep, the ladder of steps, the facts, what to do */
+	.dip.off {
+		opacity: 0.75;
+	}
+	.depth {
+		color: var(--down);
+	}
+	.ladder {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px;
+		margin: 4px 0 0;
+	}
+	.ladder i {
+		padding: 2px 8px;
+		border: 1px solid var(--line);
+		border-radius: var(--r-pill);
+		font-size: var(--fs-xs);
+		font-style: normal;
+		color: var(--muted);
+	}
+	.ladder i.hit {
+		border-color: var(--down);
+		color: var(--down);
+	}
+	.ladder i.now {
+		background: var(--down);
+		border-color: var(--down);
+		color: #fff;
+		font-weight: 700;
+	}
+	.facts {
+		margin: 4px 0 0;
+		font-size: var(--fs-xs);
+		color: var(--muted);
+	}
+	.do {
+		margin: 6px 0 0;
+		font-size: var(--fs-s);
+	}
+	.do.warn {
+		color: var(--down);
+	}
+
 	.sim {
 		margin: 0 0 var(--s3);
 		padding: var(--s2) var(--s3);

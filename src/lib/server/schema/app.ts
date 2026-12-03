@@ -301,6 +301,8 @@ export const strategies = sqliteTable('strategies', {
 	/** a palette key of the app's marks (lib/marks.ts) */
 	color: text(),
 	note: text(),
+	/** 3.12.2026: the tactic «докупать на падениях» — what is held for this strategy is watched for dips (lib/server/dips.ts) */
+	dipOn: integer().notNull().default(0),
 	sortOrder: integer().notNull().default(0),
 	archivedAt: text(),
 	createdAt: now()
@@ -690,6 +692,17 @@ export const reminderEvents = sqliteTable(
 	},
 	(t) => [index('reminder_events_reminder').on(t.reminderId)]
 );
+
+/**
+ * A dip not bought (3.12.2026): the step of a fall the owner chose to pass, with his reason. The key names the
+ * position, the step and the day of the peak the fall is measured from — a new peak makes the steps new.
+ */
+export const dipSkips = sqliteTable('dip_skips', {
+	/** «dip|12|15|2026-08-12» */
+	key: text().primaryKey(),
+	reason: text(),
+	createdAt: now()
+});
 
 /** the trade discipline's signals (T-015) are snoozed the same way: until a day, counted */
 export const signalSnoozes = sqliteTable('signal_snoozes', {

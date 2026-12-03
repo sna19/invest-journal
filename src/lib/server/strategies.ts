@@ -16,16 +16,18 @@ export interface Strategy {
 	targetKind: 'target' | 'max';
 	color: string | null;
 	note: string | null;
+	/** the tactic «докупать на падениях» is on */
+	dipOn: boolean;
 	archived: boolean;
 }
 
-const COLS = `id, name, plan_kind as planKind, target_pct as targetPct, target_kind as targetKind, color, note, archived_at as archivedAt`;
+const COLS = `id, name, plan_kind as planKind, target_pct as targetPct, target_kind as targetKind, color, note, dip_on as dipOn, archived_at as archivedAt`;
 
 /** The speculation strategy's ceiling is the speculation budget the app already keeps (rule 3): one number, one place */
 export function listStrategies(app: Database.Database, withArchived = false): Strategy[] {
 	const rows = app.prepare(`select ${COLS} from strategies ${withArchived ? '' : 'where archived_at is null'} order by sort_order, id`).all() as (Omit<Strategy, 'archived'> & { archivedAt: string | null })[];
 	const spec = limits(app).specPct;
-	return rows.map(({ archivedAt, ...r }) => ({ ...r, targetPct: r.planKind === 'spec' ? spec : r.targetPct, archived: archivedAt !== null }));
+	return rows.map(({ archivedAt, ...r }) => ({ ...r, dipOn: !!r.dipOn, targetPct: r.planKind === 'spec' ? spec : r.targetPct, archived: archivedAt !== null }));
 }
 
 export function saveStrategy(app: Database.Database, b: Record<string, unknown>): number {
@@ -37,6 +39,7 @@ export function saveStrategy(app: Database.Database, b: Record<string, unknown>)
 		if (!name || name.length > 60) throw new InputError({ form: 'Название стратегии — до 60 знаков' });
 		set.name = name;
 	}
+	if (b.dipOn !== undefined) set.dip_on = b.dipOn ? 1 : 0;
 	if (b.targetKind !== undefined) {
 		if (b.targetKind !== 'target' && b.targetKind !== 'max') throw new InputError({ form: 'Бюджет — доля или потолок' });
 		set.target_kind = b.targetKind;
@@ -104,6 +107,8 @@ const EVS = `select id, kind, date, qty, price, fee, fx_rate as fxRate, cost_tot
 export interface StrategyRow {
 	id: number;
 	name: string;
+	/** the tactic «докупать на падениях» is on (absent on the row of purchases without a strategy) */
+	dipOn?: boolean;
 	color: string | null;
 	planKind: string | null;
 	targetPct: number | null;

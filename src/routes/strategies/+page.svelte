@@ -211,21 +211,21 @@
 	}
 
 	// ── a strategy itself ─────────────────────────────────────────────────────────────────────────────────
-	let editing = $state<{ id: number | null; name: string; targetPct: string; targetKind: 'target' | 'max'; color: string; note: string; spec: boolean; holds: boolean; glyph: string | null; glyph0: string | null } | null>(null);
+	let editing = $state<{ id: number | null; name: string; targetPct: string; targetKind: 'target' | 'max'; color: string; note: string; spec: boolean; dip: boolean; holds: boolean; glyph: string | null; glyph0: string | null } | null>(null);
 	let error = $state<string | null>(null);
 	function edit(r: StrategyRow | null) {
 		error = null;
 		editing = r
-			? { id: r.id, name: r.name, targetPct: r.targetPct === null ? '' : String(r.targetPct), targetKind: r.targetKind, color: r.color ?? 'slate', note: r.note ?? '', spec: r.planKind === 'spec', holds: r.holdings.length > 0, glyph: marks.defs[`strategy:${r.id}`]?.glyph ?? null, glyph0: marks.defs[`strategy:${r.id}`]?.glyph ?? null }
-			: { id: null, name: '', targetPct: '', targetKind: 'target', color: Object.keys(COLORS).find((c) => c !== 'slate' && !v?.strategies.some((s) => s.color === c)) ?? 'slate', note: '', spec: false, holds: false, glyph: null, glyph0: null };
+			? { id: r.id, name: r.name, targetPct: r.targetPct === null ? '' : String(r.targetPct), targetKind: r.targetKind, color: r.color ?? 'slate', note: r.note ?? '', spec: r.planKind === 'spec', dip: !!r.dipOn, holds: r.holdings.length > 0, glyph: marks.defs[`strategy:${r.id}`]?.glyph ?? null, glyph0: marks.defs[`strategy:${r.id}`]?.glyph ?? null }
+			: { id: null, name: '', targetPct: '', targetKind: 'target', color: Object.keys(COLORS).find((c) => c !== 'slate' && !v?.strategies.some((s) => s.color === c)) ?? 'slate', note: '', spec: false, dip: false, holds: false, glyph: null, glyph0: null };
 	}
 	async function save(archived?: boolean) {
 		if (!editing) return;
-		const { id, name, targetPct, targetKind, color, note } = editing;
+		const { id, name, targetPct, targetKind, color, note, dip } = editing;
 		const r = await fetch('/api/strategies', {
 			method: id === null ? 'POST' : 'PUT',
 			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ ...(id === null ? {} : { id }), name, targetPct: targetPct.trim() === '' ? null : targetPct, targetKind, color, note, ...(archived ? { archived: true } : {}) })
+			body: JSON.stringify({ ...(id === null ? {} : { id }), name, targetPct: targetPct.trim() === '' ? null : targetPct, targetKind, color, note, dipOn: dip, ...(archived ? { archived: true } : {}) })
 		});
 		if (!r.ok) return void (error = tl((await r.json().catch(() => ({}))).message) || tx('Не сохранилось', 'Not saved'));
 		// the sign lives in the bank of marks, next to the portfolios' and the groups'
@@ -345,7 +345,7 @@
 			<header>
 				<div class="name">
 					<h2>{#if r.id !== 0}<Mark def={markOf(r.id, r.name, r.color)} size={22} />{:else}<i></i>{/if}{r.name}</h2>
-					<p class="worth"><b>{money(r.value, v.currency)}</b> <span class="muted">· {pct(r.sharePct)}</span></p>
+					<p class="worth"><b>{money(r.value, v.currency)}</b> <span class="muted">· {pct(r.sharePct)}</span>{#if r.dipOn}<a class="dipchip" href="/signals" title={tx('Докупать на падениях: включено', 'Add on dips: on')}>{tx('докупка на падениях', 'adds on dips')}</a>{/if}</p>
 				</div>
 				{#if r.id !== 0}
 					<button class="budget" class:warn={state === 'over'} onclick={() => edit(r)} aria-label="{tx('Бюджет', 'Budget')}: {budgetText(r)}">
@@ -496,6 +496,9 @@
 		</div>
 		<p class="muted small">{e.targetKind === 'max' ? tx('Потолок: стратегии нельзя занимать больше этой доли вложенных денег. Выше — градусник зашкаливает.', 'A ceiling: the strategy must not take more than this share of the invested money. Over it the thermometer goes off the scale.') : tx('Доля: столько вложенных денег стратегия должна занимать. Кувшин показывает, насколько она наполнена.', 'A share: this much of the invested money the strategy is meant to hold. The jug shows how full it is.')}{e.spec ? ' ' + tx('Это то же число, что бюджет спекуляций правила 3: изменишь здесь — изменится и там.', 'It is the same number as rule 3\'s speculation budget: a change here changes it there.') : ''}</p>
 
+		<label class="dipon"><input type="checkbox" bind:checked={e.dip} /> {tx('Докупать на падениях', 'Add on dips')} <HelpIcon topicKey="signals.dip" label={tx('докупка на падении', 'adding on dips')} /></label>
+		<p class="muted small">{tx('Купленное под эту стратегию проверяется каждый день: упало от максимума года на ступень — придёт сигнал «докупить» с количеством. Для долгосрочных акций и фондов; для спекуляций не включай.', 'What is held for this strategy is checked every day: a step down from the year\'s high brings a «buy more» signal with a quantity. For long-term shares and funds; leave it off for speculation.')}</p>
+
 		<p class="muted small cap">{tx('Цвет', 'Colour')}</p>
 		<div class="colors">
 			{#each Object.entries(COLORS) as [k, c] (k)}
@@ -514,6 +517,24 @@
 {/if}
 
 <style>
+	.dipchip {
+		margin-inline-start: var(--s2);
+		padding: 1px 8px;
+		border: 1px solid var(--line);
+		border-radius: var(--r-pill);
+		color: var(--muted);
+		font-size: var(--fs-xs);
+		text-decoration: none;
+		white-space: nowrap;
+	}
+	.dipon {
+		display: flex;
+		align-items: center;
+		gap: var(--s2);
+		min-height: 40px;
+		margin-top: var(--s2);
+		font-weight: 600;
+	}
 	.card {
 		margin-bottom: var(--s4);
 		padding: var(--s3) var(--s4);

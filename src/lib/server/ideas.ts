@@ -15,6 +15,7 @@ import { addEntry } from './diary.js';
 import { setSetting as setMarketSetting } from './market/rings.js';
 import { planOf } from './discipline.js';
 import { marketView, portfolioView, setAuto } from './portfolio.js';
+import { dipSignals } from './dips.js';
 
 /**
  * T-035 «Сигналы» (owner, 27.11.2026: «превратить это в систему… сигналы покупки или продажи… начнём с единиц»). The
@@ -40,9 +41,12 @@ export interface SignalSettings {
 	horizonMonths: number;
 	/** an idea's target at least this many risks above the price (a resistance near — a weak trade) */
 	minR: number;
+	/** «докупка на падении»: the steps of a fall from the year's high, %, for funds and for single shares */
+	dipEtf: number[];
+	dipStock: number[];
 }
-export const SDEFAULTS: SignalSettings = { weekday: 0, hour: 20, maxIdeas: 5, markets: ['US', 'IL'], minTurnoverUsd: 1_000_000, minPriceUsd: 5, reportDays: 7, maxWeightPct: 15, horizonMonths: 3, minR: 1.5 };
-const LIM: Record<Exclude<keyof SignalSettings, 'markets'>, [number, number]> = {
+export const SDEFAULTS: SignalSettings = { weekday: 0, hour: 20, maxIdeas: 5, markets: ['US', 'IL'], minTurnoverUsd: 1_000_000, minPriceUsd: 5, reportDays: 7, maxWeightPct: 15, horizonMonths: 3, minR: 1.5, dipEtf: [10, 15, 20, 30], dipStock: [15, 25, 35] };
+const LIM: Record<Exclude<keyof SignalSettings, 'markets' | 'dipEtf' | 'dipStock'>, [number, number]> = {
 	weekday: [0, 6],
 	hour: [0, 23],
 	maxIdeas: [1, 20],
@@ -63,6 +67,14 @@ export function cleanSignalSettings(input: Record<string, unknown>, base: Signal
 		if (input[k] === undefined || input[k] === '') continue;
 		const x = Number(input[k]);
 		if (Number.isFinite(x) && x >= lo && x <= hi) out[k] = k === 'minTurnoverUsd' || k === 'minPriceUsd' || k === 'minR' ? x : Math.round(x);
+	}
+	// the steps of a fall: «10, 15, 20» — whole percents between 3 and 80, deeper each time, six at most
+	for (const k of ['dipEtf', 'dipStock'] as const) {
+		const raw = input[k];
+		if (raw === undefined || raw === '') continue;
+		const list = (Array.isArray(raw) ? raw : String(raw).split(/[\s,;]+/)).map((x) => Math.round(Number(x))).filter((x) => Number.isFinite(x) && x >= 3 && x <= 80);
+		const steps = [...new Set(list)].sort((a, b) => a - b).slice(0, 6);
+		if (steps.length) out[k] = steps;
 	}
 	if (Array.isArray(input.markets)) {
 		const m = (input.markets as unknown[]).filter((x): x is 'US' | 'IL' => x === 'US' || x === 'IL');
@@ -395,7 +407,8 @@ export function dayList(app: Database.Database, market: Database.Database, today
 				soft.push({ kind: 'deep_loss', key, positionId: w.positionId, securityId: w.securityId, symbol: w.symbol, portfolio: port.name, detail: `${Math.round(w.loss * 100)}% от цены покупки — пройди разбор: купил бы сегодня?` });
 			}
 	}
-	return { sell, review, soft, protect, want: wantList(app, market, live, today), settings: st };
+	// 3.12.2026: «докупить на падении» — what is held for a strategy with that tactic and has fallen a step
+	return { sell, review, soft, protect, dips: dipSignals(app, market, today), want: wantList(app, market, live, today), settings: st };
 }
 
 /**
