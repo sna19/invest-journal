@@ -23,7 +23,7 @@
 		html: string;
 		status: string;
 		via: string | null;
-		links: { type: string; id: string; label: string }[];
+		links: { type: string; id: string; label: string; exchange?: string | null }[];
 		tags: { id: number; name: string; color: string; system: number }[];
 		context: { type: string; id: string; restored: boolean; then: Moment; now: Moment | null }[];
 		revisions: number;
@@ -36,6 +36,7 @@
 </script>
 
 <script lang="ts">
+	import TvLink from '../TvLink.svelte';
 	import Self from './Entry.svelte';
 	import RichEditor from './RichEditor.svelte';
 	import ReminderForm from './ReminderForm.svelte';
@@ -145,6 +146,7 @@
 			{#each e.links.filter((l) => l.type !== 'event') as l (l.type + l.id)}
 				{@const h = hrefOf(l.type, l.id)}
 				{#if h}<a class="link" href={h}>{l.label}</a>{:else}<span class="link">{l.label}</span>{/if}
+				{#if l.type === 'security' && !l.label.startsWith('#')}<TvLink exchange={l.exchange} symbol={l.label} />{/if}
 			{/each}
 			{#each e.tags.filter((t) => !t.system) as t (t.id)}<span class="tag" style="--c: {t.color}">#{t.name}</span>{/each}
 		</div>

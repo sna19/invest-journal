@@ -32,12 +32,13 @@ interface Hyp {
 	entryDate: string;
 	horizonDate: string | null;
 	excessPct: number | null;
+	exchangeCode: string | null;
 	tags: string | null;
 	source: string | null;
 	title: string | null;
 }
 const HYP = `select h.id, h.symbol, h.security_id as securityId, h.direction, h.status, h.entry_date as entryDate, h.horizon_date as horizonDate,
-	h.excess_pct as excessPct, h.tags, s.name as source, a.title
+	h.excess_pct as excessPct, h.exchange_code as exchangeCode, h.tags, s.name as source, a.title
 	from hypotheses h left join articles a on a.id = h.article_id left join sources s on s.id = a.source_id`;
 const norm = (s: string) => s.trim().toLowerCase();
 
@@ -80,6 +81,8 @@ export interface TagObject {
 	label: string;
 	sub: string | null;
 	href: string;
+	/** a security: its exchange, for the way to its chart on TradingView */
+	exchange?: string | null;
 }
 export type FeedItem = { type: 'entry'; date: string; entry: EntryView } | { type: 'hypothesis'; date: string; h: Omit<Hyp, 'tags'> & { tags: string[] } };
 
@@ -101,9 +104,9 @@ export function tagFeed(app: Database.Database, market: Database.Database, key: 
 		const all = app.prepare(`${HYP} where h.tags is not null and h.tags <> ''`).all() as Hyp[];
 		hyps = all.filter((h) => parseTags(h.tags).some((x) => norm(x) === norm(tag.name)));
 	} else if (tag.grp === 'stocks' || tag.grp === 'etf' || tag.grp === 'indices') {
-		const s = market.prepare('select id, symbol, name_en as name from ref_securities where symbol = ? order by is_benchmark desc, id limit 1').get(tag.name) as { id: number; symbol: string; name: string | null } | undefined;
+		const s = market.prepare('select id, symbol, name_en as name, exchange_code as exchange from ref_securities where symbol = ? order by is_benchmark desc, id limit 1').get(tag.name) as { id: number; symbol: string; name: string | null; exchange: string | null } | undefined;
 		if (s) {
-			objects.push({ type: 'security', label: s.symbol, sub: s.name, href: `/security/${s.id}` });
+			objects.push({ type: 'security', label: s.symbol, sub: s.name, href: `/security/${s.id}`, exchange: s.exchange });
 			hyps = app.prepare(`${HYP} where h.security_id = ?`).all(s.id) as Hyp[];
 		}
 	} else if (tag.grp === 'sectors') {

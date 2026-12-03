@@ -5,6 +5,7 @@
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import X from '@lucide/svelte/icons/x';
 	import TopBar from '#lib/TopBar.svelte';
+	import TvLink from '#lib/TvLink.svelte';
 	import WordCloud from '#lib/journal/WordCloud.svelte';
 	import Entry, { type EntryData } from '#lib/journal/Entry.svelte';
 	import { GROUP_LABEL, journalVersion } from '#lib/journal/screen.svelte.js';
@@ -158,12 +159,15 @@
 			</header>
 
 			{#each feed.objects as o (o.href)}
-				<a class="obj" href={o.href}>
-					<span class="type">{tx(...OBJECT[o.type])}</span>
-					<b>{o.label}</b>
-					{#if o.sub}<span class="sub">{o.sub}</span>{/if}
-					<ChevronRight size={18} />
-				</a>
+				<div class="obj">
+					<a class="go" href={o.href}>
+						<span class="type">{tx(...OBJECT[o.type])}</span>
+						<b>{o.label}</b>
+						{#if o.sub}<span class="sub">{o.sub}</span>{/if}
+					</a>
+					{#if o.type === 'security'}<TvLink exchange={o.exchange} symbol={o.label} />{/if}
+					<a class="arrow" href={o.href} tabindex="-1" aria-hidden="true"><ChevronRight size={18} /></a>
+				</div>
 			{/each}
 
 			{#if count('entry') && count('hypothesis')}
@@ -186,17 +190,20 @@
 							<Entry e={x.entry as unknown as EntryData} onchange={() => (load(), loadFeed())} />
 						</div>
 					{:else}
-						<a class="item hyp" href="/?open={x.h.id}">
+						<div class="item hyp">
 							<span class="type">{tx('Гипотеза', 'Hypothesis')} · {tx(...(STATUS[x.h.status] ?? [x.h.status, x.h.status]))}</span>
 							<span class="line">
-								<b>{x.h.symbol}</b>
-								<span class={x.h.direction === 'long' ? 'up' : 'down'}>{x.h.direction === 'long' ? tx('▲ рост', '▲ up') : tx('▼ падение', '▼ down')}</span>
-								{#if x.h.excessPct !== null}<span class="ex {x.h.excessPct >= 0 ? 'up' : 'down'}">{x.h.excessPct >= 0 ? '+' : '−'}{Math.abs(x.h.excessPct).toFixed(1)}% {tx('к индексу', 'vs the index')}</span>{/if}
-								<ChevronRight size={18} />
+								<a class="go" href="/?open={x.h.id}">
+									<b>{x.h.symbol}</b>
+									<span class={x.h.direction === 'long' ? 'up' : 'down'}>{x.h.direction === 'long' ? tx('▲ рост', '▲ up') : tx('▼ падение', '▼ down')}</span>
+									{#if x.h.excessPct !== null}<span class="ex {x.h.excessPct >= 0 ? 'up' : 'down'}">{x.h.excessPct >= 0 ? '+' : '−'}{Math.abs(x.h.excessPct).toFixed(1)}% {tx('к индексу', 'vs the index')}</span>{/if}
+								</a>
+								<TvLink exchange={x.h.exchangeCode} symbol={x.h.symbol} />
+								<a class="arrow" href="/?open={x.h.id}" tabindex="-1" aria-hidden="true"><ChevronRight size={18} /></a>
 							</span>
 							{#if x.h.title || x.h.source}<span class="sub">{[x.h.source, x.h.title].filter(Boolean).join(' · ')}</span>{/if}
 							{#if x.h.horizonDate}<span class="sub">{tx('срок до', 'until')} {dayLabel(x.h.horizonDate)}</span>{/if}
-						</a>
+						</div>
 					{/if}
 				{/each}
 			{/each}
@@ -395,29 +402,29 @@
 	.hyp {
 		border-radius: var(--r2);
 		background: var(--surface);
+	}
+	.go {
 		color: inherit;
 		text-decoration: none;
 	}
+	.arrow {
+		display: inline-flex;
+		color: var(--muted);
+	}
 	.obj {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
+		display: flex;
 		align-items: center;
-		gap: 0 var(--s2);
+		gap: var(--s3);
 		padding: var(--s3) var(--s4);
 		box-shadow: inset 3px 0 0 var(--accent);
 	}
-	.obj .type,
-	.obj .sub {
-		grid-column: 1;
+	.obj .go {
+		flex: 1;
+		display: grid;
+		min-width: 0;
 	}
 	.obj b {
-		grid-column: 1;
 		font-size: var(--fs-m);
-	}
-	.obj :global(svg) {
-		grid-column: 2;
-		grid-row: 1 / 4;
-		color: var(--muted);
 	}
 	.sub {
 		font-size: 13px;
@@ -445,17 +452,19 @@
 	}
 	.hyp .line {
 		display: flex;
+		align-items: center;
+		gap: var(--s3);
+	}
+	.hyp .go {
+		flex: 1;
+		display: flex;
 		flex-wrap: wrap;
 		align-items: baseline;
 		gap: 4px 10px;
+		min-width: 0;
 	}
-	.hyp .line b {
+	.hyp .go b {
 		font-size: var(--fs-m);
-	}
-	.hyp .line :global(svg) {
-		align-self: center;
-		margin-inline-start: auto;
-		color: var(--muted);
 	}
 	.ex {
 		font-size: 13px;

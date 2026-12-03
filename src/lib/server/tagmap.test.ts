@@ -44,7 +44,9 @@ describe('the map of tags', () => {
 		expect(feed.objects).toEqual([]);
 		// a share's tag: the share itself, its entries, and the hypotheses about it
 		const share = tagFeed(a, m, of('AMAT')!.key)!;
-		expect(share.objects).toEqual([{ type: 'security', label: 'AMAT', sub: 'Applied Materials, Inc.', href: `/security/${s.amat}` }]);
+		expect(share.objects).toEqual([{ type: 'security', label: 'AMAT', sub: 'Applied Materials, Inc.', href: `/security/${s.amat}`, exchange: 'NASDAQ' }]);
+		// an entry's linked share and a hypothesis carry the exchange: the feed gives a way to the chart on TradingView
+		expect(share.items.map((x) => (x.type === 'entry' ? x.entry.links.find((l) => l.type === 'security')?.exchange : x.h.exchangeCode))).toEqual(['NASDAQ', 'NASDAQ', 'NASDAQ']);
 		expect(share.items.map((x) => x.type)).toEqual(['hypothesis', 'entry', 'entry']);
 		expect(share.tag).toMatchObject({ entries: 2, hypotheses: 1, n: 3 });
 		// a tag only hypotheses carry

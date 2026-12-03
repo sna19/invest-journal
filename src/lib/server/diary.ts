@@ -469,7 +469,7 @@ interface Row {
 export interface EntryView extends Row {
 	html: string;
 	via: string | null;
-	links: { type: LinkType; id: string; isPrimary: number; label: string }[];
+	links: { type: LinkType; id: string; isPrimary: number; label: string; exchange?: string | null }[];
 	tags: unknown[];
 	context: { type: string; id: string; restored: boolean; then: unknown; now: unknown }[];
 	revisions: number;
@@ -505,7 +505,8 @@ function describe(app: Database.Database, market: Database.Database, rows: Row[]
 	const rems = remindersOf(app, [...rows.map((r) => r.id), ...(rows.length ? (app.prepare(`select id from journal_entries where parent_entry_id in (${rows.map(() => '?').join(',')})`).all(...rows.map((r) => r.id)) as { id: number }[]).map((x) => x.id) : [])]);
 	const snaps = snapshotsOf(app, [...rows.map((r) => r.id), ...(rows.length ? (app.prepare(`select id from journal_entries where parent_entry_id in (${rows.map(() => '?').join(',')})`).all(...rows.map((r) => r.id)) as { id: number }[]).map((x) => x.id) : [])]);
 	const one = (r: Row, deep: boolean): EntryView => {
-		const links = (linksQ.all(r.id) as { type: LinkType; id: string; isPrimary: number }[]).map((l) => ({ ...l, label: labelOf(app, market, l.type, l.id) }));
+		// a linked security carries its exchange too: the entry shows a way to its chart on TradingView
+		const links = (linksQ.all(r.id) as { type: LinkType; id: string; isPrimary: number }[]).map((l) => ({ ...l, label: labelOf(app, market, l.type, l.id), ...(l.type === 'security' ? { exchange: exchangeOf(market, l.id) } : {}) }));
 		const ctx = (ctxQ.all(r.id) as { type: string; id: string; data: string; restored: number }[]).map((c) => {
 			const then = JSON.parse(c.data);
 			const key = `${c.type}:${c.id}`;
@@ -531,6 +532,8 @@ function describe(app: Database.Database, market: Database.Database, rows: Row[]
 	};
 	return rows.map((r) => one(r, true));
 }
+
+const exchangeOf = (market: Database.Database, id: string) => (market.prepare('select exchange_code as x from ref_securities where id = ?').get(Number(id)) as { x: string } | undefined)?.x ?? null;
 
 /** a link's name for the screen: AAPL, «Технологии», «Blink», «Гипотеза №12», «Модель A Q1 2027» */
 export function labelOf(app: Database.Database, market: Database.Database, type: string, id: string): string {
