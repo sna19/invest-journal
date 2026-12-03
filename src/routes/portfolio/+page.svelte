@@ -35,6 +35,7 @@
 	import Marks from '#lib/Marks.svelte';
 	import StrategySpread from '#lib/portfolio/Strategies.svelte';
 	import Mark from '#lib/Mark.svelte';
+	import SecurityMenu from '#lib/SecurityMenu.svelte';
 	import { loadMarks, marks } from '#lib/marks.svelte.js';
 	import PortfolioPath from '#lib/path/PortfolioPath.svelte';
 	import type { Flag } from '#lib/path.js';
@@ -747,7 +748,7 @@
 											{#if part !== null && p.valuePc > 0 && part < p.valuePc * 0.99}<span class="note part">{tx('под эту стратегию', 'for this strategy')}: {money(part, v!.summary.currency)} · {Math.round((part / p.valuePc) * 100)}%</span>{/if}
 											<ChevronRight size={18} />
 										</button>
-										<span class="tvpos"><TvLink exchange={p.exchange} symbol={p.symbol} /></span>
+										<span class="tvpos"><SecurityMenu id={p.securityId} symbol={p.symbol} exchange={p.exchange} positionId={p.id} /><TvLink exchange={p.exchange} symbol={p.symbol} /></span>
 									</li>
 					{/snippet}
 					{#if groupBy === 'strategy' && strat && (st === 'holding' || st === 'plan_sell')}
@@ -1491,6 +1492,9 @@ cash ILS 5290.91 · cash USD 663.15 · tax 2881.45`)}</pre>
 		position: absolute;
 		right: var(--s2);
 		bottom: var(--s2);
+		display: flex;
+		align-items: center;
+		gap: 4px;
 	}
 	.list button > :global(svg) {
 		position: absolute;

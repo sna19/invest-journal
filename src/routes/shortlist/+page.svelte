@@ -10,6 +10,7 @@
 	import ScreenSwitch from '#lib/ScreenSwitch.svelte';
 	import RecentCards from '#lib/RecentCards.svelte';
 	import TvLink from '#lib/TvLink.svelte';
+	import SecurityMenu from '#lib/SecurityMenu.svelte';
 	import { sectorName } from '#lib/allocation.js';
 	import SetCompare from '#lib/sets/SetCompare.svelte';
 	import SetMap from '#lib/sets/SetMap.svelte';
@@ -113,7 +114,7 @@
 						<span class="who"><b>{it.symbol}</b><ScoreDot id={it.id} /><Marks id={it.id} /> <span class="muted small">{it.name}</span><span class="muted small block">{it.sector ? sectorName(it.sector, tx) : ''}{it.origin ? ` · ${it.origin}` : ''}</span></span>
 						<span class="vals"><b>{price(it)}</b><span class="small" class:up={(it.dayPct ?? 0) > 0} class:down={(it.dayPct ?? 0) < 0}>{pct(it.dayPct)}</span></span>
 					</a>
-					<span class="side"><TvLink exchange={it.exchange} symbol={it.symbol} /><button class="unpick" aria-label={tx('Снять отметку', 'Unpick')} onclick={() => unpick(it.id)}>★</button></span>
+					<span class="side"><SecurityMenu id={it.id} symbol={it.symbol} exchange={it.exchange} /><TvLink exchange={it.exchange} symbol={it.symbol} /><button class="unpick" aria-label={tx('Снять отметку', 'Unpick')} onclick={() => unpick(it.id)}>★</button></span>
 				</li>
 		{/snippet}
 	<Fold key="short-list" remind="shortlist.screen" title={found.length === items.length ? tx(`Отмеченные · ${items.length}`, `Picked · ${items.length}`) : tx(`Отмеченные · ${found.length} из ${items.length}`, `Picked · ${found.length} of ${items.length}`)} summary={found.map((x) => x.symbol).join(' · ')}>

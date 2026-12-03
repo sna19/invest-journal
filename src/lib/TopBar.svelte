@@ -40,8 +40,9 @@
 	.remind {
 		margin-top: 2px;
 	}
+	/* the right end is kept free: the menu's button is fixed in that corner on every screen */
 	header {
-		padding: calc(env(safe-area-inset-top) + var(--s3)) 0 var(--s3);
+		padding: calc(env(safe-area-inset-top) + var(--s3)) 46px var(--s3) 0;
 	}
 	.back {
 		display: inline-flex;

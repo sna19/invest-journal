@@ -16,6 +16,10 @@ import Shapes from '@lucide/svelte/icons/shapes';
 import Settings from '@lucide/svelte/icons/settings';
 import UserRound from '@lucide/svelte/icons/user-round';
 import Landmark from '@lucide/svelte/icons/landmark';
+import Briefcase from '@lucide/svelte/icons/briefcase';
+import NotebookPen from '@lucide/svelte/icons/notebook-pen';
+import Newspaper from '@lucide/svelte/icons/newspaper';
+import ChartColumn from '@lucide/svelte/icons/chart-column';
 import { t, tx } from './i18n.js';
 
 /**
@@ -47,6 +51,23 @@ export const MORE_ITEMS: MoreItem[] = [
 	{ href: '/settings', icon: Settings, label: () => t('more.settings') },
 	{ href: '/account', icon: UserRound, label: () => t('more.account') }
 ];
+
+/** The four screens the bar at the bottom shows until the owner chooses his own */
+export const MAIN_ITEMS: MoreItem[] = [
+	{ href: '/portfolio', icon: Briefcase, label: () => t('tab.portfolio') },
+	{ href: '/', icon: NotebookPen, label: () => t('tab.hypotheses') },
+	{ href: '/sources', icon: Newspaper, label: () => t('tab.sources') },
+	{ href: '/stats', icon: ChartColumn, label: () => t('tab.stats') }
+];
+/** Every screen one can go to: the menu on top shows them all, the bar at the bottom — the chosen few */
+export const NAV_ITEMS: MoreItem[] = [...MAIN_ITEMS, ...MORE_ITEMS];
+export const BAR_DEFAULT = MAIN_ITEMS.map((x) => x.href);
+export const BAR_MAX = 4;
+/** the screen a path belongs to among all of them: «/» is the hypotheses, the longest address wins */
+export function navItemOf(path: string): MoreItem | undefined {
+	if (path === '/' || path.startsWith('/hypotheses')) return MAIN_ITEMS[1];
+	return NAV_ITEMS.filter((x) => x.href !== '/' && (path === x.href || path.startsWith(x.href + '/'))).sort((a, b) => b.href.length - a.href.length)[0];
+}
 
 /** the item a path belongs to: the longest address that begins it («/model/momentum» before «/model») */
 export function moreItemOf(path: string): MoreItem | undefined {

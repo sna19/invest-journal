@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { BAR_DEFAULT, BAR_MAX, NAV_ITEMS } from '#lib/more.js';
+	import { loadNav, nav, setBar } from '#lib/navprefs.svelte.js';
 	import Fold from '#lib/Fold.svelte';
 	import PushSettings from '#lib/PushSettings.svelte';
 	import ProtectionSettings from '#lib/portfolio/ProtectionSettings.svelte';
@@ -165,11 +167,46 @@
 		'price.not_positive': tx('цена не больше нуля', 'the price is not above zero'),
 		'price.volume': tx('отрицательный объём', 'negative volume')
 	});
+
+	// the bar at the bottom: the owner's own screens in his order
+	loadNav();
+	const barItems = $derived(nav.bar.map((h) => NAV_ITEMS.find((x) => x.href === h)!).filter(Boolean));
+	function move(i: number, d: number) {
+		const list = [...nav.bar];
+		[list[i], list[i + d]] = [list[i + d], list[i]];
+		setBar(list);
+	}
 </script>
 
 <svelte:head><title>{tx('Настройки', 'Settings')} · {tx('Журнал гипотез', 'Hypothesis journal')}</title></svelte:head>
 
 <TopBar title={tx('Настройки', 'Settings')} back={{ href: '/more', label: tx('Ещё', 'More') }} />
+
+<Fold key="settings-nav" title={tx('Нижняя панель', 'The bar at the bottom')} summary={barItems.map((x) => x.label()).join(' · ')} open={false}>
+	{#snippet aside()}<HelpIcon topicKey="app.navigation" label={tx('навигация', 'navigation')} />{/snippet}
+	<p class="muted small">{tx(`До ${BAR_MAX} экранов в твоём порядке; «Ещё» всегда последняя. Всё остальное — в «Ещё» и в меню сверху. Выбор хранится на этом устройстве.`, `Up to ${BAR_MAX} screens in your order; «More» is always the last. Everything else is in «More» and in the menu on top. The choice is kept on this device.`)}</p>
+	<ol class="bar">
+		{#each barItems as m, i (m.href)}
+			<li>
+				<span class="ic"><m.icon size={20} /></span><span class="nm">{m.label()}</span>
+				<button aria-label="{tx('Выше', 'Up')}: {m.label()}" disabled={i === 0} onclick={() => move(i, -1)}>↑</button>
+				<button aria-label="{tx('Ниже', 'Down')}: {m.label()}" disabled={i === barItems.length - 1} onclick={() => move(i, 1)}>↓</button>
+				<button aria-label="{tx('Убрать', 'Remove')}: {m.label()}" disabled={barItems.length === 1} onclick={() => setBar(nav.bar.filter((h) => h !== m.href))}>✕</button>
+			</li>
+		{/each}
+	</ol>
+	{#if nav.bar.length < BAR_MAX}
+		<p class="muted small">{tx('Добавить:', 'Add:')}</p>
+		<div class="addbar">
+			{#each NAV_ITEMS.filter((x) => !nav.bar.includes(x.href)) as m (m.href)}
+				<button onclick={() => setBar([...nav.bar, m.href])}><m.icon size={16} /> {m.label()}</button>
+			{/each}
+		</div>
+	{:else}
+		<p class="muted small">{tx('Панель полна: убери экран, чтобы добавить другой.', 'The bar is full: remove a screen to add another.')}</p>
+	{/if}
+	<button class="plainlink" onclick={() => setBar([...BAR_DEFAULT])}>{tx('Вернуть обычную панель', 'Back to the usual bar')}</button>
+</Fold>
 
 <Fold key="settings-push" title={tx('Уведомления', 'Notifications')} summary={tx('сигналы стопа, цели и пересмотра', 'stop, target and review signals')} remind="trade.notify">
 	{#snippet aside()}<HelpIcon topicKey="trade.notify" label={tx('уведомления', 'notifications')} />{/snippet}
@@ -336,6 +373,71 @@
 </Fold>
 
 <style>
+	.bar {
+		display: grid;
+		gap: 4px;
+		margin: var(--s2) 0;
+		padding: 0;
+		list-style: none;
+	}
+	.bar li {
+		display: grid;
+		grid-template-columns: 28px minmax(0, 1fr) repeat(3, 40px);
+		align-items: center;
+		gap: 4px;
+		min-height: 44px;
+		padding: 0 var(--s2);
+		border-radius: var(--r2);
+		background: var(--surface-2);
+	}
+	.bar .ic {
+		display: grid;
+		place-items: center;
+	}
+	.bar .nm {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-weight: 600;
+	}
+	.bar button {
+		min-height: 36px;
+		border: 1px solid var(--line);
+		border-radius: var(--r1);
+		background: var(--surface);
+		cursor: pointer;
+	}
+	.bar button:disabled {
+		opacity: 0.35;
+		cursor: default;
+	}
+	.addbar {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		margin-bottom: var(--s2);
+	}
+	.addbar button {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		min-height: 34px;
+		padding: 0 12px;
+		border: 1px solid var(--line);
+		border-radius: var(--r-pill);
+		background: none;
+		font-size: 13px;
+		cursor: pointer;
+	}
+	.plainlink {
+		padding: 0;
+		border: none;
+		background: none;
+		color: var(--muted);
+		font-size: var(--fs-s);
+		text-decoration: underline;
+		cursor: pointer;
+	}
 	.remrow {
 		display: flex;
 		align-items: center;

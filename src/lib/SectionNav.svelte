@@ -91,7 +91,8 @@
 		gap: 6px;
 		overflow-x: auto;
 		margin: 0 calc(-1 * var(--s4)) var(--s3);
-		padding: 6px var(--s4);
+		/* the last chips stop before the menu's button in the corner */
+		padding: 6px calc(var(--s4) + 50px) 6px var(--s4);
 		background: var(--bg);
 		border-bottom: 1px solid var(--line);
 		scrollbar-width: none;

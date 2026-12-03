@@ -1,11 +1,13 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
-	import { MORE_ITEMS, moreItemOf } from './more.js';
-	import Briefcase from '@lucide/svelte/icons/briefcase';
-	import NotebookPen from '@lucide/svelte/icons/notebook-pen';
-	import Newspaper from '@lucide/svelte/icons/newspaper';
-	import ChartColumn from '@lucide/svelte/icons/chart-column';
+	import { NAV_ITEMS, navItemOf } from './more.js';
+	import { loadNav, nav } from './navprefs.svelte.js';
+	import HelpIcon from './HelpIcon.svelte';
+	import { onMount } from 'svelte';
+	import Menu from '@lucide/svelte/icons/menu';
+	import PenLine from '@lucide/svelte/icons/pen-line';
+	import BookOpen from '@lucide/svelte/icons/book-open';
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import Plus from '@lucide/svelte/icons/plus';
 	import { t, tx } from './i18n.js';
@@ -16,13 +18,10 @@
 	 * Spec sections 13 and 18 — five tabs at the bottom («Портфель» first) and «+» above them. T-032 Д-11: «+» writes a
 	 * diary entry linked to the open screen (a new hypothesis is one tap further, in the same sheet).
 	 */
-	const tabs = [
-		{ href: '/portfolio', label: 'tab.portfolio' as const, icon: Briefcase, match: (p: string) => p.startsWith('/portfolio') },
-		{ href: '/', label: 'tab.hypotheses' as const, icon: NotebookPen, match: (p: string) => p === '/' || p.startsWith('/hypotheses') },
-		{ href: '/sources', label: 'tab.sources' as const, icon: Newspaper, match: (p: string) => p.startsWith('/sources') },
-		{ href: '/stats', label: 'tab.stats' as const, icon: ChartColumn, match: (p: string) => p.startsWith('/stats') },
-		{ href: '/more', label: 'tab.more' as const, icon: Ellipsis, match: (p: string) => inMore(p) }
-	];
+	// the bar's screens are the owner's choice (settings → «Нижняя панель»); «Ещё» is always the last
+	onMount(loadNav);
+	const bar = $derived(nav.bar.map((h) => NAV_ITEMS.find((x) => x.href === h)!).filter(Boolean));
+	const rest = $derived(NAV_ITEMS.filter((x) => !nav.bar.includes(x.href)));
 	const path = $derived(page.url.pathname);
 
 	/** what the open screen is about: set by the screen, or read from its address */
@@ -52,37 +51,53 @@
 	 * tiles that fit the screen's height are shown; the last line leads to the full page «Ещё». The screen last open
 	 * behind «Ещё» is marked, so coming back to it stays one tap (the wish of 20.11.2026).
 	 */
-	const MORE = ['/more', ...MORE_ITEMS.map((x) => x.href)];
-	const inMore = (p: string) => MORE.some((x) => p === x || p.startsWith(x + '/'));
 	let menu = $state(false);
 	let last = $state<string | null>(null);
-	let fit = $state(MORE_ITEMS.length);
+	let fit = $state(NAV_ITEMS.length);
 	let pop = $state<HTMLElement | null>(null);
 	const COLS = 4;
+	const here = $derived(navItemOf(path)?.href ?? null);
+	const inMore = $derived(path === '/more' || (here !== null && !nav.bar.includes(here)));
 	$effect(() => {
 		try {
-			if (inMore(path) && path !== '/more') localStorage.setItem('more-last', path);
+			if (inMore && path !== '/more') localStorage.setItem('more-last', path);
 			last = localStorage.getItem('more-last');
 		} catch {
 			/* private mode */
 		}
 	});
-	const here = $derived(moreItemOf(path)?.href ?? null);
-	const recent = $derived(last ? (moreItemOf(last)?.href ?? null) : null);
-	const tiles = $derived(MORE_ITEMS.slice(0, fit));
+	const recent = $derived(last ? (navItemOf(last)?.href ?? null) : null);
+	const tiles = $derived(rest.slice(0, fit));
 	function toggleMenu(e: MouseEvent) {
 		menu = !menu;
+		top = false;
 		if (!menu) return;
 		// as many rows of tiles as the screen's height leaves above the tab bar
 		const rows = Math.max(1, Math.floor((window.innerHeight - 200) / 80));
-		fit = Math.min(MORE_ITEMS.length, rows * COLS);
+		fit = Math.min(rest.length, rows * COLS);
 		// opened from the keyboard: the first tile takes the focus
 		if (e.detail === 0) queueMicrotask(() => pop?.querySelector<HTMLElement>('a')?.focus());
 	}
+	/**
+	 * The menu on top (owner 3.12.2026: «для каждого листа наверху закреплены три полоски с открытием меню для всех
+	 * возможностей перехода… быстрое меню операций и переходов… чтобы не блуждать — от стратегии, акции, гипотезы
+	 * к дневнику: сделать запись или посмотреть записи»): a button fixed in the corner of every screen. It opens
+	 * what can be done with the open screen — write about it to the diary, read its diary — and every screen of
+	 * the app, one tap away.
+	 */
+	let top = $state(false);
+	let about = $state<ScreenLink[]>([]);
+	const SCOPES = ['security', 'sector', 'industry', 'portfolio', 'position', 'hypothesis', 'source', 'model_run'];
+	function toggleTop() {
+		top = !top;
+		menu = false;
+		if (top) about = screenLinks();
+	}
+	const subject = $derived(about.find((l) => SCOPES.includes(l.type)) ?? null);
 	// the menu goes when another screen opens — not when a screen only rewrites its own address
 	let shownPath = '';
 	$effect(() => {
-		if (path !== shownPath) ((shownPath = path), (menu = false));
+		if (path !== shownPath) ((shownPath = path), (menu = false), (top = false));
 	});
 
 	// «+» hides while the page scrolls down and comes back on the way up or at the end: it never covers data for long
@@ -97,9 +112,9 @@
 </script>
 
 {#if !path.startsWith('/new')}
-	<button class="plus" class:hidden={hidden || menu} onclick={() => openComposer({ links: screenLinks() })} aria-label={tx('Запись в дневник', 'Diary entry')} title={tx('Запись в дневник', 'Diary entry')}><Plus size={26} strokeWidth={2.4} /></button>
+	<button class="plus" class:hidden={hidden || menu || top} onclick={() => openComposer({ links: screenLinks() })} aria-label={tx('Запись в дневник', 'Diary entry')} title={tx('Запись в дневник', 'Diary entry')}><Plus size={26} strokeWidth={2.4} /></button>
 {/if}
-<svelte:window onscroll={onScroll} onkeydown={(e) => menu && e.key === 'Escape' && (menu = false)} />
+<svelte:window onscroll={onScroll} onkeydown={(e) => (menu || top) && e.key === 'Escape' && ((menu = false), (top = false))} />
 
 {#if menu}
 	<div class="veil" role="presentation" onclick={() => (menu = false)}></div>
@@ -113,26 +128,46 @@
 			{/each}
 		</div>
 		<a class="all" role="menuitem" href="/more" onclick={() => (menu = false)}>
-			{#if fit < MORE_ITEMS.length}{t('tab.more')} · {MORE_ITEMS.length - fit}{:else}{tx('Все разделы списком', 'All sections as a list')}{/if}
+			{#if fit < rest.length}{t('tab.more')} · {rest.length - fit}{:else}{tx('Все разделы списком', 'All sections as a list')}{/if}
 			<ChevronRight size={16} />
 		</a>
 	</div>
 {/if}
-<nav class="tabbar" aria-label={t('tab.sections')}>
-	{#each tabs as tab (tab.href)}
-		{@const on = tab.match(path)}
-		{#if tab.href === '/more'}
-			<button class="tab" class:on={on || menu} aria-haspopup="menu" aria-expanded={menu} aria-controls="more-menu" onclick={toggleMenu}>
-				<tab.icon size={24} strokeWidth={on || menu ? 2.3 : 1.8} />
-				<span>{t(tab.label)}</span>
-			</button>
-		{:else}
-			<a class="tab" href={tab.href} class:on aria-current={on ? 'page' : undefined}>
-				<tab.icon size={24} strokeWidth={on ? 2.3 : 1.8} />
-				<span>{t(tab.label)}</span>
-			</a>
-		{/if}
+<button class="topbtn" class:on={top} aria-haspopup="menu" aria-expanded={top} aria-controls="top-menu" aria-label={tx('Меню: переходы и действия', 'Menu: screens and actions')} title={tx('Меню', 'Menu')} onclick={toggleTop}><Menu size={22} /></button>
+{#if top}
+	<div class="veil" role="presentation" onclick={() => (top = false)}></div>
+	<div class="pop top" id="top-menu" role="menu" aria-label={tx('Меню', 'Menu')}>
+		<p class="cap">{tx('Этот экран', 'This screen')} <HelpIcon topicKey="app.navigation" label={tx('навигация', 'navigation')} /></p>
+		<div class="acts">
+			{#if !path.startsWith('/new')}
+				<button role="menuitem" onclick={() => ((top = false), openComposer({ links: about }))}><PenLine size={18} /><span>{about.length ? `${tx('Записать в дневник', 'Write to the diary')}: ${about[0].label}` : tx('Записать в дневник', 'Write to the diary')}</span></button>
+			{/if}
+			{#if subject}<a role="menuitem" href="/journal?scope={subject.type}:{encodeURIComponent(subject.id)}" onclick={() => (top = false)}><BookOpen size={18} /><span>{tx('Дневник', 'The diary of')}: {subject.label}</span></a>{/if}
+			<a role="menuitem" href="/journal" onclick={() => (top = false)}><BookOpen size={18} /><span>{tx('Весь дневник', 'The whole diary')}</span></a>
+		</div>
+		<p class="cap">{tx('Перейти', 'Go to')}</p>
+		<div class="tiles">
+			{#each NAV_ITEMS as m (m.href)}
+				<a role="menuitem" href={m.href} class:on={here === m.href} aria-current={here === m.href ? 'page' : undefined} onclick={() => (top = false)}>
+					<span class="ic"><m.icon size={22} strokeWidth={1.9} /></span>
+					<span class="lb">{m.label()}</span>
+				</a>
+			{/each}
+		</div>
+	</div>
+{/if}
+<nav class="tabbar" aria-label={t('tab.sections')} style:grid-template-columns="repeat({bar.length + 1}, minmax(0, 1fr))">
+	{#each bar as tab (tab.href)}
+		{@const on = here === tab.href && !menu}
+		<a class="tab" href={tab.href} class:on aria-current={on ? 'page' : undefined}>
+			<tab.icon size={24} strokeWidth={on ? 2.3 : 1.8} />
+			<span>{tab.label()}</span>
+		</a>
 	{/each}
+	<button class="tab" class:on={inMore || menu} aria-haspopup="menu" aria-expanded={menu} aria-controls="more-menu" onclick={toggleMenu}>
+		<Ellipsis size={24} strokeWidth={inMore || menu ? 2.3 : 1.8} />
+		<span>{t('tab.more')}</span>
+	</button>
 </nav>
 
 <style>
@@ -143,12 +178,88 @@
 		bottom: 0;
 		z-index: 10;
 		display: grid;
-		grid-template-columns: repeat(5, 1fr);
 		padding: var(--s1) var(--s2) env(safe-area-inset-bottom);
 		background: color-mix(in oklab, var(--surface) 88%, transparent);
 		-webkit-backdrop-filter: blur(14px);
 		backdrop-filter: blur(14px);
 		border-top: 1px solid var(--line);
+	}
+	/* the menu on top: a button fixed in the corner of every screen */
+	.topbtn {
+		position: fixed;
+		top: calc(env(safe-area-inset-top) + var(--s2));
+		right: max(var(--s2), env(safe-area-inset-right));
+		z-index: 14;
+		display: grid;
+		place-items: center;
+		width: 42px;
+		height: 42px;
+		padding: 0;
+		border: 1px solid var(--line);
+		border-radius: 13px;
+		background: color-mix(in oklab, var(--surface) 88%, transparent);
+		-webkit-backdrop-filter: blur(14px);
+		backdrop-filter: blur(14px);
+		color: var(--text);
+		cursor: pointer;
+	}
+	.topbtn.on {
+		background: var(--text);
+		border-color: var(--text);
+		color: var(--bg);
+	}
+	.pop.top {
+		top: calc(env(safe-area-inset-top) + var(--s2) + 50px);
+		bottom: auto;
+		max-height: calc(100dvh - env(safe-area-inset-top) - var(--tabbar-h) - 90px);
+		overflow-y: auto;
+		transform-origin: 92% 0;
+		animation-name: drop;
+	}
+	.cap {
+		display: flex;
+		align-items: center;
+		gap: var(--s2);
+		margin: var(--s1) var(--s2);
+		font-size: 11px;
+		font-weight: 700;
+		letter-spacing: 0.05em;
+		text-transform: uppercase;
+		color: var(--muted);
+	}
+	.acts {
+		display: grid;
+		gap: 2px;
+		margin-bottom: var(--s2);
+	}
+	.acts a,
+	.acts button {
+		display: flex;
+		align-items: center;
+		gap: var(--s3);
+		min-height: 44px;
+		padding: 0 var(--s3);
+		border: none;
+		border-radius: 12px;
+		background: var(--surface-2);
+		color: var(--text);
+		font: inherit;
+		font-size: var(--fs-s);
+		text-align: start;
+		text-decoration: none;
+		cursor: pointer;
+	}
+	.acts span {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	@keyframes drop {
+		from {
+			opacity: 0;
+			transform: translateY(-10px) scale(0.96);
+		}
 	}
 	.tab {
 		min-height: 50px;
