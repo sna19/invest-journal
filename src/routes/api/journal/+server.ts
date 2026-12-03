@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { getApp, getMarket } from '#lib/server/db.js';
-import { addEntry, listEntries, scopeOf } from '#lib/server/diary.js';
+import { addEntry, listEntries, openSteps, scopeOf } from '#lib/server/diary.js';
 import { addSnapshot } from '#lib/server/snapshots.js';
 import { body, fail } from '#lib/server/respond.js';
 
@@ -10,6 +10,8 @@ import { body, fail } from '#lib/server/respond.js';
  */
 export function GET({ url }) {
 	const p = url.searchParams;
+	// ?steps=1 — the open next steps: where the owner stopped
+	if (p.get('steps') === '1') return json({ items: openSteps(getApp().sqlite, getMarket().sqlite) });
 	return json(
 		listEntries(getApp().sqlite, getMarket().sqlite, {
 			scope: scopeOf(p.get('scope')),

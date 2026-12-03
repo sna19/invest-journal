@@ -9,6 +9,7 @@ describe('the bar at the bottom', () => {
 		expect(cleanBar([])).toEqual(BAR_DEFAULT);
 		expect(cleanBar('x')).toEqual(BAR_DEFAULT);
 		expect(BAR_DEFAULT.length).toBe(BAR_MAX);
+		expect(BAR_DEFAULT[0]).toBe('/journal');
 	});
 	it('every screen is in the registry once; a path finds its screen, the longest address first', () => {
 		expect(new Set(NAV_ITEMS.map((x) => x.href)).size).toBe(NAV_ITEMS.length);

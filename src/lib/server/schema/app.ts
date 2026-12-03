@@ -526,6 +526,12 @@ export const journalEntries = sqliteTable(
 		parentEntryId: integer(),
 		/** active | archived */
 		status: text().notNull().default('active'),
+		/**
+		 * 3.12.2026: a next step — what the owner means to do next, written so that tomorrow starts where today
+		 * stopped. Open until `stepDoneAt` is set; the diary shows the open ones first.
+		 */
+		step: integer().notNull().default(0),
+		stepDoneAt: text(),
 		/** moved in from elsewhere: «event:12», «plan:3», «hyp-note:7» — the move runs once per origin */
 		origin: text().unique(),
 		updatedAt: now()

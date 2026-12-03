@@ -21,7 +21,21 @@
 		html: string;
 	}
 	let chapters = $state<Chapter[] | null>(null);
-	let view = $state<'guide' | 'calc'>(page.url.searchParams.get('v') === 'calc' ? 'calc' : 'guide');
+	type View = 'guide' | 'calc' | 'year';
+	const asked = page.url.searchParams.get('v');
+	// in December the year's steps come first: that is when they are due
+	let view = $state<View>(asked === 'calc' || asked === 'year' ? asked : asked === 'guide' ? 'guide' : new Date().getMonth() === 11 ? 'year' : 'guide');
+	type Year = ReturnType<typeof import('#lib/server/taxYear.js').taxYear>;
+	let year = $state<Year | null>(null);
+	let yearFailed = $state(false);
+	async function loadYear() {
+		const r = await fetch('/api/tax').catch(() => null);
+		if (r?.ok) year = await r.json();
+		else yearFailed = true;
+	}
+	$effect(() => {
+		if (view === 'year' && !year && !yearFailed) void loadYear();
+	});
 	let open = $state<string | null>(page.url.searchParams.get('c'));
 	let calc = $state<'sale' | 'fx' | 'div'>('sale');
 
@@ -62,7 +76,7 @@
 	function keep() {
 		const u = new URL(page.url.href);
 		const set = (k: string, v: string | null) => (v ? u.searchParams.set(k, v) : u.searchParams.delete(k));
-		set('v', view === 'calc' ? 'calc' : null);
+		set('v', view);
 		set('c', view === 'guide' ? open : null);
 		replaceState(u, {});
 	}
@@ -74,8 +88,8 @@
 	const il = (x: number) => `${Math.round(x).toLocaleString(loc())} ₪`;
 	const il2 = (x: number) => `${x.toLocaleString(loc(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₪`;
 
-	const year = $derived({ gains: num(sale.gains), losses: num(sale.losses), dividends: num(sale.dividends), carried: num(sale.carried) });
-	const eff = $derived(saleEffect(year, num(sale.result), r));
+	const yearIn = $derived({ gains: num(sale.gains), losses: num(sale.losses), dividends: num(sale.dividends), carried: num(sale.carried) });
+	const eff = $derived(saleEffect(yearIn, num(sale.result), r));
 	const g = $derived(realGain(num(fx.qty), num(fx.buy), num(fx.sell), num(fx.fxBuy), num(fx.fxSell)));
 	const fxReady = $derived(num(fx.qty) > 0 && num(fx.buy) > 0 && num(fx.sell) > 0 && num(fx.fxBuy) > 0 && num(fx.fxSell) > 0);
 	const d = $derived(dividendNet(num(div.gross), div.market, div.w8, r));
@@ -102,6 +116,7 @@
 
 <div class="seg" role="radiogroup" aria-label={tx('Раздел', 'Section')}>
 	<button role="radio" aria-checked={view === 'guide'} class:on={view === 'guide'} onclick={() => ((view = 'guide'), keep())}>{tx('Азбука', 'The alphabet')}</button>
+	<button role="radio" aria-checked={view === 'year'} class:on={view === 'year'} onclick={() => ((view = 'year'), keep())}>{tx('Мой год', 'My year')}</button>
 	<button role="radio" aria-checked={view === 'calc'} class:on={view === 'calc'} onclick={() => ((view = 'calc'), keep())}>{tx('Калькулятор', 'Calculator')}</button>
 </div>
 
@@ -121,6 +136,76 @@
 				</li>
 			{/each}
 		</ol>
+	{/if}
+{:else if view === 'year'}
+	{#if yearFailed}
+		<p class="muted">{tx('Не загрузилось. Открой экран ещё раз.', 'It did not load. Open the screen again.')}</p>
+	{:else if !year}
+		<p class="muted">…</p>
+	{:else}
+		<p class="note">
+			<b>{tx(`До конца ${year.year} года — ${year.daysLeft} дн.`, `${year.daysLeft} days to the end of ${year.year}.`)}</b>
+			{year.december ? tx('Шаги ниже — на этот месяц: сделай их до 24 декабря, чтобы сделки рассчитались в этом году.', 'The steps below are for this month: take them by 24 December so that the trades settle this year.') : tx('Шаги станут срочными в декабре — тогда придёт напоминание. Смотреть можно всегда: чем раньше видишь картину года, тем спокойнее декабрь.', 'The steps become urgent in December — a reminder comes then. You can look any time: the earlier the year is seen, the calmer December is.')}
+		</p>
+		<p class="note">{tx('Каждый портфель — счёт у своего брокера. Израильский брокер сам зачитывает убытки года против прибыли на своём счёте и 31 декабря забывает остаток. Числа — оценка по сделкам из журнала, в шекелях по сегодняшнему курсу; точные — у брокера.', 'Each portfolio is an account at its broker. An Israeli broker sets the year\'s losses off against the gains of its own account and forgets what is left on 31 December. The numbers are an estimate from the journal\'s trades, in shekels at today\'s rate; the exact ones are the broker\'s.')}</p>
+		{#if !year.accounts.length}<p class="muted">{tx('Реальных портфелей нет.', 'No real portfolios.')}</p>{/if}
+		{#each year.accounts as a (a.portfolioId)}
+			<section class="card acct" class:todo={a.advice !== 'none'}>
+				<h2>{a.portfolio}</h2>
+				{#if a.advice === 'none' && a.gain < 1 && a.loss < 1}
+					<p class="quiet">{tx('В этом году продаж не было — делать ничего не нужно.', 'No sales this year — nothing to do.')}</p>
+				{:else}
+				<table class="out one">
+					<tbody>
+						<tr><th>{tx('Реализованная прибыль за год', 'Gains realized this year')}</th><td>{il(a.gain)}</td></tr>
+						<tr><th>{tx('Реализованные убытки за год', 'Losses realized this year')}</th><td>{il(a.loss)}</td></tr>
+						<tr class="sum"><th>{tx('Налог с продаж за год, оценка', 'The tax of the year\'s sales, an estimate')}</th><td>{il(a.tax)}</td></tr>
+						{#if a.result.carryNew >= 1}<tr class="sum"><th>{tx('Убыток, который сгорит 31 декабря', 'The loss that burns on 31 December')}</th><td>{il(a.result.carryNew)}</td></tr>{/if}
+						{#if a.dividends >= 1}<tr><th>{tx('Дивиденды за год, как записаны', 'Dividends this year, as recorded')}</th><td>{il(a.dividends)}</td></tr>{/if}
+					</tbody>
+				</table>
+				{#if a.dividends >= 1}<p class="note">{tx('Дивиденды в расчёт не входят: налог с них удержан при выплате. Убыток года возвращает налог с израильских дивидендов, с американских — нет (глава «Дивиденды»).', 'Dividends stay out of the count: their tax was kept at the payment. A loss of the year brings back the tax of Israeli dividends, not of American ones (the chapter «Dividends»).')}</p>{/if}
+				{#if a.advice === 'harvest'}
+					<p class="verdict good">{tx(`Можно вернуть до ${il(a.amount)} налога.`, `Up to ${il(a.amount)} of tax can come back.`)}</p>
+					<ol class="mentor">
+						<li>{tx('С прибыли года брокер уже удержал налог. У тебя есть бумаги, которые сейчас дешевле цены покупки. Продажа любой из них до конца года создаст убыток — и брокер вернёт часть налога.', 'The broker has already kept the tax of the year\'s gains. Some of your securities are cheaper now than you paid. Selling any of them before the year ends makes a loss — and the broker gives a part of the tax back.')}</li>
+						<li>
+							{tx('Вот они, начиная с самой убыточной:', 'Here they are, the deepest first:')}
+							<ul class="pos">
+								{#each a.losers as x (x.positionId)}
+									<li><a href="/security/{x.securityId}?position={x.positionId}"><b>{x.symbol}</b></a> <span>{tx('убыток', 'a loss of')} {il(x.loss)}</span> <span class="up">→ {tx('вернёт', 'gives back')} {il(x.saves)}</span></li>
+								{/each}
+							</ul>
+						</li>
+						<li>{tx('По каждой ответь: держал бы я её дальше? Нет — продай и не возвращайся: двойная польза. Да — продай и вернись через несколько дней или купи похожий фонд. Продать и сразу купить ту же бумагу только ради налога — рискованно (глава «Декабрь»).', 'For each one answer: would I hold it further? No — sell and do not come back: a double gain. Yes — sell and return in a few days, or buy a similar fund. Selling and buying the same security at once for the tax alone is risky (the chapter «December»).')}</li>
+						<li>{tx('Сделай это до 24 декабря: сделка должна рассчитаться в этом году. Внеси продажу в журнал — этот экран пересчитается.', 'Do it by 24 December: the trade has to settle this year. Enter the sale in the journal — this screen counts again.')}</li>
+						<li>{tx('Проверь у брокера, что налог вернулся на счёт: сразу или при ближайшем перерасчёте. В январе сверь итог по форме 867.', 'Check at the broker that the tax came back to the account: at once or at the next recount. In January compare the result with form 867.')}</li>
+					</ol>
+				{:else if a.advice === 'shield'}
+					<p class="verdict bad">{tx(`Убыток ${il(a.amount)} сгорит 31 декабря.`, `A loss of ${il(a.amount)} burns on 31 December.`)}</p>
+					<ol class="mentor">
+						<li>{tx('В этом году на этом счёте убытков больше, чем прибыли. Остаток брокер помнит только до 31 декабря. Ты не подаёшь годовой отчёт — значит, он пропадёт.', 'This year the account has more losses than gains. The broker remembers the rest only until 31 December. You do not file a yearly return — so it is lost.')}</li>
+						<li>
+							{tx('Забери прибыль, которая с ним встретится, — налога с неё не будет:', 'Take a gain that meets it — it costs no tax:')}
+							<ul class="pos">
+								{#each a.winners as x (x.positionId)}
+									<li><a href="/security/{x.securityId}?position={x.positionId}"><b>{x.symbol}</b></a> <span>{tx('продать', 'sell')} {x.sellQty.toLocaleString(loc())} {tx('из', 'of')} {x.qty.toLocaleString(loc())} {tx('шт.', 'sh.')}</span> <span class="up">→ {tx('закроет', 'covers')} {il(x.covers)}</span></li>
+								{/each}
+							</ul>
+						</li>
+						<li>{tx('Выбирай бумагу, по которой и так хотел сократить позицию. Если она нужна дальше — можно купить обратно: цена покупки станет выше, будущий налог меньше.', 'Choose a security you meant to trim anyway. If you need it further you may buy it back: the buy price becomes higher, the tax to come — lower.')}</li>
+						<li>{tx('Сделай это до 24 декабря. Внеси продажу в журнал — экран пересчитается.', 'Do it by 24 December. Enter the sale in the journal — the screen counts again.')}</li>
+						<li>{tx('Другой путь — подать годовой отчёт: убыток перенесётся на следующие годы и не сгорит (глава «Годовой отчёт»). Тогда спешить с продажей не нужно.', 'The other way is a yearly return: the loss goes to later years and does not burn (the chapter «The yearly return»). Then there is no hurry to sell.')}</li>
+					</ol>
+				{:else}
+					<p class="verdict calm">{a.tax >= 1 ? tx('Налог года есть, но бумаг в минусе нет — вернуть его нечем. Делать ничего не нужно.', 'There is a tax for the year, but nothing stands under water — nothing brings it back. Nothing to do.') : tx('Ни налога к возврату, ни убытка, который сгорит. Делать ничего не нужно.', 'No tax to bring back and no loss to burn. Nothing to do.')}</p>
+				{/if}
+				{/if}
+			</section>
+		{/each}
+		{#if year.accounts.some((a) => a.advice === 'harvest') && year.accounts.some((a) => a.advice === 'shield')}
+			<p class="note">{tx('У одного брокера — налог, у другого — убыток, который сгорит. Сами они не встретятся: брокеры не видят счета друг друга. Свести их может только годовой отчёт — налоговая вернёт переплату.', 'One broker holds a tax, another a loss that burns. They do not meet by themselves: brokers do not see each other\'s accounts. Only a yearly return brings them together — the tax authority gives the overpayment back.')}</p>
+		{/if}
 	{/if}
 {:else}
 	<div class="chips" role="radiogroup" aria-label={tx('Что посчитать', 'What to count')}>
@@ -419,6 +504,49 @@
 		border-radius: var(--r2);
 		background: var(--surface-2);
 		font-size: var(--fs-m);
+		font-weight: 600;
+	}
+	.quiet {
+		margin: var(--s2) 0 0;
+		font-size: var(--fs-s);
+		color: var(--muted);
+	}
+	.verdict.calm {
+		font-weight: 400;
+	}
+	.acct.todo {
+		box-shadow: inset 3px 0 0 var(--accent);
+	}
+	.mentor {
+		display: grid;
+		gap: var(--s3);
+		margin: var(--s3) 0 0;
+		padding-inline-start: 22px;
+		font-size: var(--fs-m);
+		line-height: 1.5;
+	}
+	.pos {
+		display: grid;
+		gap: 4px;
+		margin: var(--s2) 0 0;
+		padding: 0;
+		list-style: none;
+		font-size: var(--fs-s);
+	}
+	.pos li {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px 10px;
+		padding: 6px 10px;
+		border-radius: var(--r1);
+		background: var(--surface-2);
+	}
+	.pos a {
+		color: var(--link);
+		text-decoration: none;
+	}
+	.up {
+		color: var(--up);
 		font-weight: 600;
 	}
 	.verdict.good {

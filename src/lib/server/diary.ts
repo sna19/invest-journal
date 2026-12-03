@@ -170,6 +170,8 @@ export interface EntryInput {
 	assessment?: unknown;
 	links?: unknown;
 	tags?: unknown;
+	/** a next step: stays first in the diary until it is done */
+	step?: unknown;
 	parentId?: unknown;
 }
 
@@ -230,8 +232,8 @@ export function addEntry(app: Database.Database, market: Database.Database, inpu
 		if (opts.origin && app.prepare('select 1 from journal_entries where origin = ?').get(opts.origin)) return null;
 		const at = opts.at ?? new Date().toISOString();
 		const e = app
-			.prepare(`insert into journal_entries (created_at, kind, body, format, body_text, assessment, parent_entry_id, origin, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?) returning id`)
-			.get(at, kind, body, format, text, ASSESS.includes(String(input.assessment)) ? input.assessment : null, parentId, opts.origin ?? null, at) as { id: number };
+			.prepare(`insert into journal_entries (created_at, kind, body, format, body_text, assessment, parent_entry_id, origin, updated_at, step) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id`)
+			.get(at, kind, body, format, text, ASSESS.includes(String(input.assessment)) ? input.assessment : null, parentId, opts.origin ?? null, at, input.step ? 1 : 0) as { id: number };
 		app.prepare('insert into entry_revisions (entry_id, body, format, created_at) values (?, ?, ?, ?)').run(e.id, body, format, at);
 		const link = app.prepare('insert or ignore into entry_links (entry_id, object_type, object_id, is_primary) values (?, ?, ?, ?)');
 		for (const l of links) link.run(e.id, l.type, l.id, l.primary ? 1 : 0);
@@ -289,6 +291,29 @@ export function editEntry(app: Database.Database, id: number, input: { body?: un
 		}
 		return id;
 	})();
+}
+
+/**
+ * Next steps (owner 3.12.2026: «одна из моих проблем — отсутствие связанных между собой шагов: закончив день одной
+ * мыслью, я к ней не вернулся на следующий… дневник вернёт меня в фокус, на чём я остановился… смогу работать шаг
+ * за шагом с тем, что записал»): the open ones, the newest first — what the diary shows before everything else.
+ */
+export function openSteps(app: Database.Database, market: Database.Database) {
+	const rows = app
+		.prepare(
+			`select e.id, e.created_at as createdAt, e.updated_at as updatedAt, e.kind, e.body, e.format, e.assessment, e.parent_entry_id as parentId, e.status, e.origin, e.step, e.step_done_at as stepDoneAt
+			   from journal_entries e where e.step = 1 and e.step_done_at is null and e.status = 'active' order by e.created_at desc, e.id desc limit 50`
+		)
+		.all() as Row[];
+	return describe(app, market, rows, new Map());
+}
+/** a step is done (or is open again); any entry can be made a step later, or stop being one */
+export function setStep(app: Database.Database, id: number, state: unknown) {
+	if (!app.prepare('select 1 from journal_entries where id = ?').get(id)) throw new InputError({ id: 'Нет такой записи' } as Errors);
+	if (state === 'done') app.prepare(`update journal_entries set step = 1, step_done_at = ? where id = ?`).run(new Date().toISOString(), id);
+	else if (state === 'open') app.prepare('update journal_entries set step = 1, step_done_at = null where id = ?').run(id);
+	else if (state === 'none') app.prepare('update journal_entries set step = 0, step_done_at = null where id = ?').run(id);
+	else throw new InputError({ step: 'done | open | none' } as Errors);
 }
 
 export function revisions(app: Database.Database, id: number) {
@@ -444,7 +469,7 @@ export function listEntries(app: Database.Database, market: Database.Database, f
 	const limit = Math.min(Math.max(f.limit ?? 30, 1), 100);
 	const rows = app
 		.prepare(
-			`select e.id, e.created_at as createdAt, e.updated_at as updatedAt, e.kind, e.body, e.format, e.assessment, e.parent_entry_id as parentId, e.status, e.origin
+			`select e.id, e.created_at as createdAt, e.updated_at as updatedAt, e.kind, e.body, e.format, e.assessment, e.parent_entry_id as parentId, e.status, e.origin, e.step, e.step_done_at as stepDoneAt
 			   from journal_entries e where ${where.join(' and ')} order by e.created_at desc, e.id desc limit ?`
 		)
 		.all(...args, limit + 1) as Row[];
@@ -464,6 +489,8 @@ interface Row {
 	parentId: number | null;
 	status: string;
 	origin: string | null;
+	step?: number;
+	stepDoneAt?: string | null;
 }
 
 export interface EntryView extends Row {

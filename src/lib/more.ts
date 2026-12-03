@@ -61,7 +61,11 @@ export const MAIN_ITEMS: MoreItem[] = [
 ];
 /** Every screen one can go to: the menu on top shows them all, the bar at the bottom — the chosen few */
 export const NAV_ITEMS: MoreItem[] = [...MAIN_ITEMS, ...MORE_ITEMS];
-export const BAR_DEFAULT = MAIN_ITEMS.map((x) => x.href);
+/**
+ * The diary is first (owner 3.12.2026: «для этого и будет первой кнопкой дневник… он вернёт меня в фокус, на чём я
+ * остановился»), then the portfolio, the hypotheses, the statistics; the sources are one tap further, in «Ещё».
+ */
+export const BAR_DEFAULT = ['/journal', '/portfolio', '/', '/stats'];
 export const BAR_MAX = 4;
 /** the screen a path belongs to among all of them: «/» is the hypotheses, the longest address wins */
 export function navItemOf(path: string): MoreItem | undefined {

@@ -25,6 +25,8 @@
 	let portfolios = $state<{ id: number; name: string }[]>([]);
 	let adding = $state(false);
 	let saving = $state(false);
+	/** a next step: the diary keeps it first until it is done */
+	let step = $state(false);
 	let error = $state<string | null>(null);
 	let snaps = $state<SnapshotDraft[]>([]);
 	// Д-37: an observation on a hypothesis says which way the thesis goes
@@ -100,7 +102,7 @@
 		const r = await fetch('/api/journal', {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ kind, body, format: 'html', tags, snapshots: snaps, assessment: onHypothesis ? assessment : null, parentId: composer.parentId, links: links.map((l, i) => ({ type: l.type, id: l.id, primary: i === 0 })) })
+			body: JSON.stringify({ kind, body, format: 'html', tags, step, snapshots: snaps, assessment: onHypothesis ? assessment : null, parentId: composer.parentId, links: links.map((l, i) => ({ type: l.type, id: l.id, primary: i === 0 })) })
 		}).catch(() => null);
 		saving = false;
 		const j = await r?.json().catch(() => ({}));
@@ -111,6 +113,7 @@
 			/* private mode */
 		}
 		journalVersion.n++;
+		step = false;
 		showToast(tx('Записано в дневник', 'Saved to the diary'));
 		composer.open = false;
 	}
@@ -168,6 +171,8 @@
 		</div>
 		<p class="muted small">{tx('Цены и цифры связанных бумаг и портфелей на этот момент сохранятся в записи и не изменятся.', 'The prices and numbers of the linked securities and portfolios at this moment are kept in the entry and never change.')}</p>
 
+		<label class="stepcb"><input type="checkbox" bind:checked={step} /> {tx('Это следующий шаг — держать первым в дневнике, пока не сделаю', 'This is a next step — keep it first in the diary until done')}</label>
+
 		{#if error}<p class="err">{error}</p>{/if}
 		<div class="btns">
 			<button class="primary" disabled={saving || !body.replace(/<[^>]*>|&nbsp;/g, '').trim()} onclick={save}>{saving ? tx('Сохраняю…', 'Saving…') : tx('Записать', 'Save')}</button>
@@ -177,6 +182,13 @@
 </Sheet>
 
 <style>
+	.stepcb {
+		display: flex;
+		align-items: center;
+		gap: var(--s2);
+		min-height: 40px;
+		font-size: var(--fs-s);
+	}
 	.form {
 		display: flex;
 		flex-direction: column;

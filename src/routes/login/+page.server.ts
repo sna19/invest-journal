@@ -3,12 +3,15 @@ import { AuthError, checkLogin, createUser, langFromRequest, sessionToken, userC
 import { setLangCookie, setSession } from '#lib/server/session.js';
 import type { Actions, PageServerLoad } from './$types';
 
-/** only a path inside the app: no way to send the browser elsewhere after a login */
-const safeTo = (to: string | null) => (to && to.startsWith('/') && !to.startsWith('//') && !to.startsWith('/login') ? to : '/portfolio');
+/**
+ * only a path inside the app: no way to send the browser elsewhere after a login. With nowhere asked — the root,
+ * which opens the first screen of the owner's bar (TabBar)
+ */
+const safeTo = (to: string | null) => (to && to.startsWith('/') && !to.startsWith('//') && !to.startsWith('/login') ? to : '/');
 
 export const load: PageServerLoad = ({ locals, url }) => {
 	if (locals.user) redirect(303, safeTo(url.searchParams.get('to')));
-	return { setup: userCount() === 0 };
+	return { setup: userCount() === 0, to: url.searchParams.get('to') ?? '' };
 };
 
 export const actions: Actions = {

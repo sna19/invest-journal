@@ -4,6 +4,8 @@
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
+	// the address asked for before the login goes with the form: a link from a notification opens what it promised
+	const back = $derived(data.to ? `&to=${encodeURIComponent(data.to)}` : '');
 	const err = $derived(form?.error ? t(form.error === 'bad' ? 'login.bad' : (`err.${form.error}` as 'err.login')) : '');
 </script>
 
@@ -17,7 +19,7 @@
 		<h2>{t('login.setup')}</h2>
 		<p class="note">{t('login.setupNote')}</p>
 	{/if}
-	<form method="POST" action={data.setup ? '?/setup' : '?/login'}>
+	<form method="POST" action={data.setup ? '?/setup' : `?/login${back}`}>
 		<label>
 			<span>{t('login.login')}</span>
 			<input name="login" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required value={form?.login ?? ''} />

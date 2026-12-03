@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { openApp, openMarket } from './db.js';
 import { addEvent, createPortfolio } from './portfolio.js';
-import { addEntry, deleteEntry, editEntry, listEntries, render, revisions, setArchived, syncJournal, tagCloud } from './diary.js';
+import { addEntry, deleteEntry, editEntry, listEntries, openSteps, render, revisions, setArchived, setStep, syncJournal, tagCloud } from './diary.js';
 
 const NOW = new Date('2026-05-04T09:00:00Z');
 
@@ -115,3 +115,27 @@ describe('T-032 11а: the diary core', () => {
 		expect(render('[y](https://a.b)')).toContain('href="https://a.b"');
 	});
 });
+
+describe('next steps', () => {
+	it('an entry ticked as a step stays first until it is done; any entry can become one', () => {
+		const s = setup();
+		const a = addEntry(s.app, s.market, { kind: 'note', body: 'завтра: проверить отчёт', links: [{ type: 'security', id: String(s.aapl) }], step: true }, { at: '2026-05-02T08:00:00Z' })!;
+		const b = addEntry(s.app, s.market, { kind: 'note', body: 'просто мысль' }, { at: '2026-05-03T08:00:00Z' })!;
+		expect(openSteps(s.app, s.market).map((e) => [e.id, e.links[0]?.label])).toEqual([[a, 'AAPL']]);
+		setStep(s.app, b, 'open');
+		expect(openSteps(s.app, s.market).map((e) => e.id)).toEqual([b, a]);
+		setStep(s.app, a, 'done');
+		expect(openSteps(s.app, s.market).map((e) => e.id)).toEqual([b]);
+		// done, it stays in the diary and says so
+		expect(listEntries(s.app, s.market, {}).items.find((e) => e.id === a)).toMatchObject({ step: 1 });
+		expect(listEntries(s.app, s.market, {}).items.find((e) => e.id === a)!.stepDoneAt).toBeTruthy();
+		setStep(s.app, b, 'none');
+		expect(openSteps(s.app, s.market)).toEqual([]);
+		// an archived step is not a step to do
+		setStep(s.app, a, 'open');
+		setArchived(s.app, a, true);
+		expect(openSteps(s.app, s.market)).toEqual([]);
+		expect(() => setStep(s.app, 999, 'done')).toThrow();
+	});
+});
+

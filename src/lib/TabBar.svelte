@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { goto } from '$app/navigation';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import { NAV_ITEMS, navItemOf } from './more.js';
 	import { loadNav, nav } from './navprefs.svelte.js';
@@ -19,7 +20,17 @@
 	 * diary entry linked to the open screen (a new hypothesis is one tap further, in the same sheet).
 	 */
 	// the bar's screens are the owner's choice (settings → «Нижняя панель»); «Ещё» is always the last
-	onMount(loadNav);
+	// the app opens on the first screen of the bar: once a visit, when it starts from its root address
+	onMount(() => {
+		loadNav();
+		try {
+			const fresh = !sessionStorage.getItem('started');
+			sessionStorage.setItem('started', '1');
+			if (fresh && page.url.pathname === '/' && !page.url.search && nav.bar[0] !== '/') void goto(nav.bar[0], { replaceState: true });
+		} catch {
+			/* private mode: it opens where it opens */
+		}
+	});
 	const bar = $derived(nav.bar.map((h) => NAV_ITEMS.find((x) => x.href === h)!).filter(Boolean));
 	const rest = $derived(NAV_ITEMS.filter((x) => !nav.bar.includes(x.href)));
 	const path = $derived(page.url.pathname);

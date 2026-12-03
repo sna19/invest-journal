@@ -2,7 +2,7 @@ import { json } from '@sveltejs/kit';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { backupDir, getApp } from '#lib/server/db.js';
-import { deleteEntry, editEntry, entryForHypothesis, linkEntry, setArchived } from '#lib/server/diary.js';
+import { deleteEntry, editEntry, entryForHypothesis, linkEntry, setArchived, setStep } from '#lib/server/diary.js';
 import { body, fail } from '#lib/server/respond.js';
 
 /** Д-39: the entry's words and security for a hypothesis made from it */
@@ -25,6 +25,11 @@ export async function POST({ params, request }) {
 		const b = await body(request);
 		if (b.action === 'link') {
 			linkEntry(getApp().sqlite, Number(params.id), b.type, b.id);
+			return json({ ok: true });
+		}
+		// { action: 'step', state: done | open | none } — a next step done, open again, or not a step
+		if (b.action === 'step') {
+			setStep(getApp().sqlite, Number(params.id), b.state);
 			return json({ ok: true });
 		}
 		setArchived(getApp().sqlite, Number(params.id), b.action === 'archive');

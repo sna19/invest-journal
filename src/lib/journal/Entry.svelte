@@ -16,6 +16,9 @@
 	}
 	export interface EntryData {
 		id: number;
+		/** a next step, and when it was done */
+		step?: number;
+		stepDoneAt?: string | null;
 		createdAt: string;
 		updatedAt: string;
 		kind: string;
@@ -107,11 +110,18 @@
 	async function remove() {
 		if (await call('DELETE', `/api/journal/${e.id}`, { word })) (showToast(tx('Удалено навсегда', 'Deleted for good')), journalVersion.n++, onchange());
 	}
+	/** a next step done, open again, or made of this entry */
+	async function setStep(state: 'done' | 'open') {
+		await fetch(`/api/journal/${e.id}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'step', state }) }).catch(() => null);
+		journalVersion.n++;
+		onchange();
+	}
 </script>
 
 <article class="entry" class:archived={e.status === 'archived'}>
 	<header>
 		<span class="kind k-{e.kind}">{kindText(e.kind)}</span>
+		{#if e.step}<button class="stepb" class:done={!!e.stepDoneAt} title={e.stepDoneAt ? tx('Вернуть в открытые шаги', 'Open the step again') : tx('Отметить сделанным', 'Mark as done')} onclick={() => setStep(e.stepDoneAt ? 'open' : 'done')}>{e.stepDoneAt ? tx('✓ шаг сделан', '✓ step done') : tx('☐ следующий шаг', '☐ next step')}</button>{/if}
 		<span class="muted small">{time(e.createdAt)}</span>
 		{#if e.assessment}<span class="assess a-{e.assessment}">{e.assessment === 'strengthening' ? tx('тезис усиливается', 'thesis strengthening') : e.assessment === 'weakening' ? tx('тезис ослабевает', 'thesis weakening') : tx('без изменений', 'unchanged')}</span>{/if}
 		{#if e.via}<span class="via">{tx('через', 'via')} {e.via}</span>{/if}
@@ -204,6 +214,7 @@
 			<button class="lnk small" onclick={() => archive(false)}>{tx('Вернуть из архива', 'Restore')}</button>
 			<button class="lnk small danger" onclick={() => (deleting = !deleting)}>{tx('Удалить навсегда', 'Delete for good')}</button>
 		{:else}
+			{#if !e.step}<button class="lnk small" onclick={() => setStep('open')}>{tx('Сделать шагом', 'Make it a step')}</button>{/if}
 			<button class="lnk small" onclick={() => openComposer({ parentId: e.id, links: e.links.filter((l) => l.type !== 'event'), kind: 'observation' })}>{tx('Ответить', 'Reply')}</button>
 			<button class="lnk small" onclick={() => ((text = e.html), (editing = true))}>{tx('Править', 'Edit')}</button>
 			<button class="lnk small" onclick={() => (reminding = true)}>{tx('Напомнить', 'Remind')}</button>
@@ -227,6 +238,21 @@
 </article>
 
 <style>
+	.stepb {
+		padding: 1px 8px;
+		border: 1px solid var(--accent);
+		border-radius: var(--r-pill);
+		background: none;
+		color: var(--accent);
+		font-size: var(--fs-xs);
+		font-weight: 600;
+		cursor: pointer;
+	}
+	.stepb.done {
+		border-color: var(--line);
+		color: var(--muted);
+		font-weight: 400;
+	}
 	.entry {
 		padding: var(--s3);
 		border-radius: var(--r2);
