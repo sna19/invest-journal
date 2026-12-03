@@ -3,13 +3,15 @@ import { getApp, getMarket } from '#lib/server/db.js';
 import { body } from '#lib/server/respond.js';
 import { queueSecurities } from '#lib/server/jobs.js';
 import { setItems } from '#lib/server/setItems.js';
+import { pickedFacets } from '#lib/server/pickedFacets.js';
 
-/** GET — the picked securities with what a glance needs: price, the day, 1M / 3M / 1Y, sector, market cap */
+/** GET — the picked securities with what a glance needs: price, the day, 1M / 3M / 1Y, sector, market cap — and what each can be found by */
 export function GET() {
 	const rows = getApp().sqlite.prepare('select security_id as id, origin, added_at as addedAt from shortlist order by added_at desc').all() as { id: number; origin: string | null; addedAt: string }[];
 	const r = setItems(getMarket().sqlite, rows);
 	queueSecurities(r.missing);
-	return json({ items: r.items });
+	const facets = pickedFacets(getApp().sqlite, getMarket().sqlite, r.items.map((x) => x.id));
+	return json({ items: r.items.map((x) => ({ ...x, facets: facets[x.id] })) });
 }
 
 /** PUT { securityId, on, origin } — pick or unpick */

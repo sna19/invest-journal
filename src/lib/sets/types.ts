@@ -14,4 +14,6 @@ export interface SetItem {
 	y1: number | null;
 	sector: string | null;
 	capUsd: number | null;
+	/** the picked list: what the security can be found by (lib/server/pickedFacets.ts) */
+	facets?: import('../server/pickedFacets.js').Facets;
 }
