@@ -48,20 +48,46 @@
 	let targetPrice = $state('');
 	let amount = $state('');
 	// 30.11.2026: a hypothesis can go straight into a group; the choice stays for «add another»
-	let groups = $state<{ id: number; name: string }[]>([]);
-	let groupId = $state<number | null>(null);
+	let groups = $state<{ id: number; name: string; startDate?: string | null; endDate?: string | null }[]>([]);
+	/**
+	 * 3.12.2026: the group is chosen before the term, because a group with a period gives the term («группа гипотез
+	 * на следующий год — определить её начало и конец; тогда группа повлияет на каждую гипотезу внутри неё»). A new
+	 * group is made right here, with its period; it is saved with the first hypothesis, not before.
+	 */
+	let groupChoice = $state<number | 'new' | null>(null);
+	let gName = $state('');
+	let gStart = $state('');
+	let gEnd = $state('');
+	const groupId = $derived(typeof groupChoice === 'number' ? groupChoice : null);
+	const period = $derived.by(() => {
+		if (groupChoice === 'new') return gStart && gEnd ? { start: gStart, end: gEnd } : null;
+		const g = groups.find((x) => x.id === groupChoice);
+		return g?.startDate && g.endDate ? { start: g.startDate, end: g.endDate } : null;
+	});
+	const groupError = $derived.by(() => {
+		if (groupChoice !== 'new') return '';
+		if (!gName.trim()) return tx('Назови группу', 'Name the group');
+		if (!gStart !== !gEnd) return tx('Срок группы — два дня: начало и конец', 'A group\'s period is two days: the start and the end');
+		if (gStart && gEnd && gEnd <= gStart) return tx('Конец группы — позже её начала', 'The group ends after it starts');
+		if (gEnd && gEnd <= today) return tx('Конец группы — позже сегодняшнего дня', 'The group ends after today');
+		return '';
+	});
 	let tags = $state('');
 	let more = $state(false);
 	/** spec section 14 question: a security the price provider does not know — warn when it is chosen */
 	let noPrices = $state(false);
 
 	/**
-	 * Owner 3.12.2026: hypotheses about several picked securities, or a whole list of them — one after another. A
-	 * hypothesis is about one security, so the others wait in `queue`: after each save the form keeps the article
-	 * and the source and takes the next one. `?gname=` puts them all into one group named after the list.
+	 * Owner 3.12.2026: «выбрать несколько акций и сразу все вставить в группу гипотез — не по одной вставлять данные,
+	 * а один раз и для всех». Opened with `?securities=1,2,3` the form is filled once: the source, the thesis, the
+	 * direction and the term are the same for all, and each security gets a hypothesis of its own. `?gname=` names
+	 * the group they go into (a list of the picked gives its name).
 	 */
-	let queue = $state<number[]>([]);
-	let newGroup = $state('');
+	let bulk = $state(false);
+	let many = $state<Security[]>([]);
+	function addMany(sec: Security) {
+		if (!many.some((x) => x.id === sec.id)) many = [...many, sec];
+	}
 	const byId = async (id: number) => ((await fetch(`/api/securities?id=${id}`).then((r) => r.json()).catch(() => null))?.items?.[0] as Security | undefined) ?? null;
 	async function choose(s: Security) {
 		security = s;
@@ -86,7 +112,7 @@
 		articleId,
 		articleTitle,
 		author,
-		securityId: security?.id ?? null,
+		securityId: bulk ? (many[0]?.id ?? null) : (security?.id ?? null),
 		signalType,
 		direction,
 		directionSource: signalType === 'news' || own ? 'mine' : directionSource,
@@ -94,9 +120,10 @@
 		confidencePct,
 		invalidation,
 		mode,
-		horizon,
-		horizonDate,
-		targetPrice,
+		// a group with a period gives the term
+		horizon: period ? 'date' : horizon,
+		horizonDate: period ? period.end : horizonDate,
+		targetPrice: bulk ? '' : targetPrice,
 		amount: mode === 'real' ? amount : '',
 		tags,
 		groupId
@@ -110,13 +137,17 @@
 		sources = r.items;
 		const gname = (page.url.searchParams.get('gname') ?? '').trim().slice(0, 80);
 		const loaded = fetch('/api/hypothesis-groups').then(async (g) => g.ok && (groups = (await g.json()).items)).catch(() => {});
-		queue = (page.url.searchParams.get('queue') ?? '').split(',').map(Number).filter((x) => Number.isInteger(x) && x > 0);
+		const ids = [...new Set((page.url.searchParams.get('securities') ?? '').split(',').map(Number).filter((x) => Number.isInteger(x) && x > 0))].slice(0, 50);
+		if (ids.length) {
+			bulk = true;
+			many = (await Promise.all(ids.map(byId))).filter((x): x is Security => !!x);
+		}
 		if (gname) {
 			await loaded;
 			const have = groups.find((g) => g.name.toLocaleLowerCase() === gname.toLocaleLowerCase());
 			// a group of that name is taken; a new one is made with the first hypothesis saved, not before
-			if (have) groupId = have.id;
-			else newGroup = gname;
+			if (have) groupChoice = have.id;
+			else ((groupChoice = 'new'), (gName = gname));
 		}
 		// T-022: «Записать гипотезу» from a news item — the security and the type «Новость» come chosen
 		const secId = Number(page.url.searchParams.get('security'));
@@ -218,17 +249,36 @@
 		submitted = true;
 		serverErrors = {};
 		formError = undefined;
-		if (Object.keys(validate(input, today)).length) {
+		if (Object.keys(validate(input, today)).length || groupError) {
 			formError = tx('Проверьте отмеченные поля', 'Check the marked fields');
 			document.querySelector('.err')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
 			return;
 		}
 		saving = true;
 		try {
-			if (newGroup && groupId === null) {
-				const made = await fetch('/api/hypothesis-groups', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: newGroup }) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-				if (made?.id) ((groups = [...groups, { id: made.id, name: newGroup }]), (groupId = made.id));
-				newGroup = '';
+			const fresh = groupChoice === 'new' ? { name: gName.trim(), startDate: gStart, endDate: gEnd } : null;
+			if (bulk) {
+				// once for all: the server makes the group and a hypothesis for each security, all or none
+				const r = await fetch('/api/hypotheses', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...input, securityIds: many.map((x) => x.id), ...(fresh ? { newGroup: fresh } : {}) }) });
+				const j = await r.json().catch(() => ({}));
+				if (!r.ok) {
+					serverErrors = j.errors ?? {};
+					formError = tl(j.message) || tx('Не сохранилось', 'Not saved');
+					return;
+				}
+				showToast(tx(`Записано гипотез: ${j.items.length}`, `Hypotheses recorded: ${j.items.length}`));
+				void goto('/');
+				return;
+			}
+			if (fresh) {
+				const g = await fetch('/api/hypothesis-groups', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(fresh) });
+				const made = await g.json().catch(() => ({}));
+				if (!g.ok) {
+					formError = tl(made.message) || tx('Группа не создалась', 'The group was not made');
+					return;
+				}
+				groups = [...groups, { id: made.id, name: fresh.name, startDate: fresh.startDate || null, endDate: fresh.endDate || null }];
+				groupChoice = made.id;
 			}
 			const r = await fetch('/api/hypotheses', {
 				method: 'POST',
@@ -243,7 +293,7 @@
 			}
 			if (entryId) await fetch(`/api/journal/${entryId}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'link', type: 'hypothesis', id: j.id }) }).catch(() => null);
 			showToast(`${tx('Записано', 'Recorded')}: ${j.symbol} ${j.direction === 'long' ? '▲' : '▼'} ${tx('до', 'until')} ${new Date(j.horizonDate).toLocaleDateString(loc())}`);
-			if (again || queue.length) {
+			if (again) {
 				// same article: keep the link, source, author and title; the next ticker
 				articleId = j.articleId;
 				security = null;
@@ -259,13 +309,6 @@
 				targetPrice = '';
 				amount = '';
 				submitted = false;
-				// the next of the securities chosen on «Отмеченные»
-				if (!again && queue.length) {
-					const [nextId, ...rest] = queue;
-					queue = rest;
-					const hit = await byId(nextId);
-					if (hit) void choose(hit);
-				}
 				window.scrollTo({ top: 0, behavior: 'smooth' });
 			} else {
 				goto(`/?open=${j.id}`);
@@ -278,17 +321,16 @@
 	}
 
 	const sourceName = $derived(sources.find((s) => s.id === sourceId)?.name);
+	// «1 янв. 2027» — without the «г.» the Russian locale adds: it stands inside sentences
+	const day = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString(loc(), { day: 'numeric', month: 'short', year: 'numeric' }).replace(/\s?г\.$/, '');
 </script>
 
 <svelte:head><title>{tx('Новая гипотеза', 'New hypothesis')} · {tx('Журнал гипотез', 'Hypothesis journal')}</title></svelte:head>
 
 <TopBar title={tx('Новая гипотеза', 'New hypothesis')} back={{ href: '/', label: tx('Гипотезы', 'Hypotheses') }} />
 
-{#if queue.length || newGroup}
-	<p class="queue">
-		<span>{#if queue.length}{tx(`По очереди: после этой бумаги — ещё ${queue.length}. «Сохранить» откроет следующую; статья и источник останутся.`, `One after another: ${queue.length} more after this security. «Save» opens the next one; the article and the source stay.`)}{/if}{#if newGroup}{' '}{tx(`Гипотезы попадут в новую группу «${newGroup}».`, `The hypotheses go into a new group «${newGroup}».`)}{/if}</span>
-		{#if queue.length}<button type="button" onclick={() => (queue = [])}>{tx('Прервать очередь', 'Stop the queue')}</button>{/if}
-	</p>
+{#if bulk}
+	<p class="queue">{tx('Одна форма для нескольких бумаг: источник, тезис, направление и срок вписываются один раз. У каждой бумаги будет своя гипотеза и свой результат.', 'One form for several securities: the source, the thesis, the direction and the term are typed once. Each security gets a hypothesis and a result of its own.')}</p>
 {/if}
 <form
 	novalidate
@@ -342,7 +384,16 @@
 
 	<!-- 2. the security -->
 	<section class="group">
-		{#if security}
+		{#if bulk}
+			<div class="lbl-row"><span class="lbl">{tx('Бумаги', 'Securities')} · {many.length}</span></div>
+			<ul class="many">
+				{#each many as m (m.id)}
+					<li><b>{m.symbol}</b><span class="hint">{m.nameEn}</span><button type="button" class="icon" aria-label="{tx('Убрать', 'Remove')} {m.symbol}" onclick={() => (many = many.filter((x) => x.id !== m.id))}><X size={16} /></button></li>
+				{/each}
+			</ul>
+			<TickerSearch label={tx('Добавить бумагу', 'Add a security')} noIndex multi onselect={addMany} />
+			<p class="hint">{tx('Бенчмарк у каждой свой: S&P 500 для бумаг США, ТА-125 для TASE.', 'Each has its own benchmark: S&P 500 for US securities, TA-125 for TASE.')}</p>
+		{:else if security}
 			<div class="lbl-row"><span class="lbl">{tx('Бумага', 'Security')}</span></div>
 			<div class="chosen">
 				<div>
@@ -398,9 +449,34 @@
 		{/if}
 
 		<div class="lbl-row">
-			<span class="lbl">{own ? tx('Срок', 'Horizon') : tx('Срок из статьи', 'Horizon from the article')}</span>
+			<label class="lbl" for="grp">{tx('Группа', 'Group')}</label>
+			<HelpIcon topicKey="groups.period" label={tx('группа и её срок', 'a group and its period')} />
+		</div>
+		<select id="grp" bind:value={groupChoice}>
+			<option value={null}>{tx('Без группы', 'Not in a group')}</option>
+			{#each groups as g (g.id)}<option value={g.id}>{g.name}{g.startDate && g.endDate ? ` · ${day(g.startDate)} – ${day(g.endDate)}` : ''}</option>{/each}
+			<option value="new">+ {tx('Новая группа…', 'A new group…')}</option>
+		</select>
+		{#if groupChoice === 'new'}
+			<div class="gnew">
+				<input aria-label={tx('Название группы', 'The group\'s name')} maxlength="80" placeholder={tx('Название: «На 2027 год»', 'Name: «For 2027»')} bind:value={gName} />
+				<div class="dates">
+					<label>{tx('Начало', 'Start')}<input type="date" bind:value={gStart} /></label>
+					<label>{tx('Конец', 'End')}<input type="date" min={today} bind:value={gEnd} /></label>
+				</div>
+				<p class="hint">{tx('Срок необязателен. Если он задан, каждая гипотеза группы входит по первой цене со дня начала и заканчивается в день конца. После первой гипотезы срок группы не меняется.', 'The period is optional. When set, every hypothesis of the group enters at the first price from the start day and ends on the end day. After the first hypothesis the group\'s period does not change.')}</p>
+				{#if submitted && groupError}<p class="err">{groupError}</p>{/if}
+			</div>
+		{/if}
+
+		<div class="lbl-row">
+			<span class="lbl">{own || period ? tx('Срок', 'Horizon') : tx('Срок из статьи', 'Horizon from the article')}</span>
 			<HelpIcon topicKey="hypothesis.horizon" label={tx('срок', 'horizon')} />
 		</div>
+		{#if period}
+			<p class="fromgroup">{tx('Срок задаёт группа', 'The group gives the term')}: <b>{period.start > today ? day(period.start) : tx('сегодня', 'today')} → {day(period.end)}</b>{#if period.start > today}. {tx('До дня начала гипотезы ждут; вход — по первому закрытию с этого дня.', 'Until the start day the hypotheses wait; the entry is the first close from that day.')}{/if}</p>
+			{#if errors.horizonDate}<p class="err">{tl(errors.horizonDate)}</p>{/if}
+		{:else}
 		<div class="chips" role="radiogroup" aria-label={tx('Срок', 'Horizon')}>
 			{#each HORIZONS as h (h.id)}
 				<button type="button" role="radio" aria-checked={horizon === h.id} class:on={horizon === h.id} onclick={() => (horizon = h.id)}
@@ -413,6 +489,7 @@
 		{:else if horizon === 'date'}
 			<input type="date" aria-label={tx('Дата горизонта', 'Horizon date')} min={today} bind:value={horizonDate} />
 			{#if errors.horizonDate}<p class="err">{tl(errors.horizonDate)}</p>{/if}
+		{/if}
 		{/if}
 
 		<label class="lbl" for="thesis">{tx('Тезис — что утверждает источник', 'Thesis — what the source claims')}</label>
@@ -445,20 +522,14 @@
 			<button type="button" role="radio" aria-checked={mode === 'real'} class:on={mode === 'real'} onclick={() => (mode = 'real')}>{tx('Реальные деньги', 'Real money')}</button>
 		</div>
 
-		{#if groups.length}
-			<label class="lbl" for="grp">{tx('Группа', 'Group')}</label>
-			<select id="grp" bind:value={groupId}>
-				<option value={null}>{tx('Без группы', 'Not in a group')}</option>
-				{#each groups as g (g.id)}<option value={g.id}>{g.name}</option>{/each}
-			</select>
-		{/if}
-
 		{#if !more}
-			<button type="button" class="link" onclick={() => (more = true)}>{tx('Ещё поля: целевая цена, ', 'More fields: target price, ')}{mode === 'real' ? tx('сумма, ', 'amount, ') : ''}{tx('теги', 'tags')}</button>
+			<button type="button" class="link" onclick={() => (more = true)}>{bulk ? tx('Ещё поля: ', 'More fields: ') : tx('Ещё поля: целевая цена, ', 'More fields: target price, ')}{mode === 'real' ? tx('сумма, ', 'amount, ') : ''}{tx('теги', 'tags')}</button>
 		{:else}
-			<label class="lbl" for="tp">{tx('Целевая цена из статьи', 'Target price from the article')}{#if unit}, {unit}{/if}</label>
-			<input id="tp" class="narrow" type="text" inputmode="decimal" placeholder="—" bind:value={targetPrice} />
-			{#if errors.targetPrice}<p class="err">{tl(errors.targetPrice)}</p>{/if}
+			{#if !bulk}
+				<label class="lbl" for="tp">{tx('Целевая цена из статьи', 'Target price from the article')}{#if unit}, {unit}{/if}</label>
+				<input id="tp" class="narrow" type="text" inputmode="decimal" placeholder="—" bind:value={targetPrice} />
+				{#if errors.targetPrice}<p class="err">{tl(errors.targetPrice)}</p>{/if}
+			{/if}
 			{#if mode === 'real'}
 				<label class="lbl" for="amt">{tx('Сумма', 'Amount')}{#if security}, {security.currency}{/if}</label>
 				<input id="amt" class="narrow" type="text" inputmode="decimal" placeholder="—" bind:value={amount} />
@@ -471,8 +542,8 @@
 
 	{#if formError}<p class="err form" role="alert">{formError}</p>{/if}
 	<div class="actions">
-		<button type="submit" class="primary" disabled={saving}>{saving ? tx('Сохраняю…', 'Saving…') : tx('Сохранить', 'Save')}</button>
-		<button type="button" class="secondary" disabled={saving} onclick={() => save(true)}>{tx('Сохранить и добавить ещё по этой статье', 'Save and add another from this article')}</button>
+		<button type="submit" class="primary" disabled={saving || (bulk && !many.length)}>{saving ? tx('Сохраняю…', 'Saving…') : bulk ? tx(`Записать гипотез: ${many.length}`, `Record ${many.length} hypotheses`) : tx('Сохранить', 'Save')}</button>
+		{#if !bulk}<button type="button" class="secondary" disabled={saving} onclick={() => save(true)}>{tx('Сохранить и добавить ещё по этой статье', 'Save and add another from this article')}</button>{/if}
 	</div>
 	<p class="hint center">{tx('После сохранения тикер, направление, срок, уверенность и условие «я неправ» не меняются.', 'After saving, the ticker, direction, horizon, confidence and the «I was wrong» condition do not change.')} <HelpIcon topicKey="result.locked" label={tx('почему нельзя менять', 'why it cannot change')} /></p>
 </form>
@@ -495,12 +566,60 @@
 		background: var(--surface-2);
 		font-size: var(--fs-s);
 	}
-	.queue button {
-		border: none;
-		background: none;
-		color: var(--link);
-		font: inherit;
-		cursor: pointer;
+	.many {
+		display: grid;
+		gap: 4px;
+		margin: 0 0 var(--s2);
+		padding: 0;
+		list-style: none;
+	}
+	.many li {
+		display: flex;
+		align-items: center;
+		gap: var(--s2);
+		min-height: 36px;
+		padding: 0 var(--s2) 0 var(--s3);
+		border-radius: var(--r2);
+		background: var(--surface-2);
+	}
+	.many .hint {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.gnew {
+		display: grid;
+		gap: var(--s2);
+		margin-top: var(--s2);
+		padding: var(--s3);
+		border-radius: var(--r2);
+		background: var(--surface-2);
+	}
+	.dates {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: var(--s2);
+	}
+	.dates label {
+		display: grid;
+		gap: 4px;
+		min-width: 0;
+		font-size: var(--fs-xs);
+		color: var(--muted);
+	}
+	.gnew input {
+		box-sizing: border-box;
+		width: 100%;
+		min-width: 0;
+	}
+	.fromgroup {
+		margin: 0;
+		padding: var(--s2) var(--s3);
+		border-radius: var(--r2);
+		background: var(--surface-2);
+		font-size: var(--fs-s);
 	}
 	.group {
 		display: flex;

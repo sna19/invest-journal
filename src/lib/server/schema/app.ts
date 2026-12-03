@@ -151,6 +151,13 @@ export const hypothesisGroups = sqliteTable(
 		id: integer().primaryKey({ autoIncrement: true }),
 		name: text().notNull(),
 		note: text(),
+		/**
+		 * 3.12.2026: the group's period, set while it is prepared («группа гипотез на следующий год — определить,
+		 * когда её начало и конец; тогда группа повлияет на каждую гипотезу внутри неё»): a hypothesis recorded into
+		 * the group enters at `startDate` (today, if the start has passed) and ends at `endDate`. Null — no period.
+		 */
+		startDate: text(),
+		endDate: text(),
 		autoKey: text(),
 		sortOrder: integer().notNull().default(0),
 		createdAt: now()

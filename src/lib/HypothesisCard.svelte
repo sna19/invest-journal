@@ -157,7 +157,7 @@
 		<div class="price">
 			<div>
 				<span class="k">{tx('Вход', 'Entry')}</span>
-				<span class="wait">{tx('ожидает цену', 'awaits a price')}</span>
+				<span class="wait">{h.entryDate > new Date().toLocaleDateString('sv-SE') ? `${tx('начнётся', 'starts')} ${new Date(h.entryDate + 'T12:00:00').toLocaleDateString(loc(), { day: 'numeric', month: 'short', year: 'numeric' }).replace(/\s?г\.$/, '')}` : tx('ожидает цену', 'awaits a price')}</span>
 				<span class="sub">{tx('закрытие', 'the close of')} {fmtDate(h.entryDate)} {tx('или ближайшего торгового дня', 'or the nearest trading day')}</span>
 			</div>
 			<div>

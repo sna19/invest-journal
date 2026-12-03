@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3';
 import { contributions, groupStats, PERIODS, valueAt, weights, type GroupStats, type Member, type PeriodKey } from '../groups.js';
-import { parseTags } from '../hypothesis.js';
+import { addMonths, israelDate, parseTags } from '../hypothesis.js';
 import { InputError } from './journal.js';
 
 /** Groups of hypotheses (30.11.2026): folders with a common result. The arithmetic is in lib/groups.ts. */
@@ -9,6 +9,11 @@ export interface Group extends GroupStats {
 	name: string;
 	note: string | null;
 	auto: boolean;
+	/** the group's period: every hypothesis recorded into it enters at the start and ends at the end */
+	startDate: string | null;
+	endDate: string | null;
+	/** the period can no longer change: the group has hypotheses, and theirs are locked */
+	periodLocked: boolean;
 }
 
 interface MemberRow extends Member {
@@ -34,8 +39,8 @@ export function listGroups(app: Database.Database): Group[] {
 	const members = app.prepare(MEMBERS).all() as MemberRow[];
 	const by = new Map<number, MemberRow[]>();
 	for (const m of members) by.set(m.groupId, [...(by.get(m.groupId) ?? []), m]);
-	const rows = app.prepare('select id, name, note, auto_key as autoKey from hypothesis_groups order by sort_order, id desc').all() as { id: number; name: string; note: string | null; autoKey: string | null }[];
-	return rows.map((g) => ({ id: g.id, name: g.name, note: g.note, auto: g.autoKey !== null, ...groupStats(by.get(g.id) ?? []) }));
+	const rows = app.prepare('select id, name, note, auto_key as autoKey, start_date as startDate, end_date as endDate from hypothesis_groups order by sort_order, id desc').all() as { id: number; name: string; note: string | null; autoKey: string | null; startDate: string | null; endDate: string | null }[];
+	return rows.map((g) => ({ id: g.id, name: g.name, note: g.note, auto: g.autoKey !== null, startDate: g.startDate, endDate: g.endDate, periodLocked: (by.get(g.id)?.length ?? 0) > 0, ...groupStats(by.get(g.id) ?? []) }));
 }
 
 function nameOf(v: unknown): string {
@@ -58,17 +63,45 @@ export function assign(app: Database.Database, groupId: number | null, hypothesi
 	return app.prepare(`update hypotheses set group_id = ? where status <> 'cancelled' and id in (${ids.map(() => '?').join(',')})`).run(groupId, ...ids).changes;
 }
 
-export function createGroup(app: Database.Database, input: { name?: unknown; hypothesisIds?: unknown }): number {
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+/**
+ * The period of a group: both days or neither; the end after the start and after today (a hypothesis cannot end in
+ * the past), not further than five years — the same bounds a hypothesis' own term has.
+ */
+export function periodOf(start: unknown, end: unknown, today = israelDate()): { startDate: string | null; endDate: string | null } {
+	const s = typeof start === 'string' ? start.trim() : '';
+	const e = typeof end === 'string' ? end.trim() : '';
+	if (!s && !e) return { startDate: null, endDate: null };
+	if (!DAY.test(s) || !DAY.test(e) || Number.isNaN(Date.parse(s)) || Number.isNaN(Date.parse(e))) throw new InputError({ form: 'Срок группы — два дня: начало и конец' });
+	if (e <= s) throw new InputError({ form: 'Конец группы — позже её начала' });
+	if (e <= today) throw new InputError({ form: 'Конец группы — позже сегодняшнего дня' });
+	if (e > addMonths(today, 60)) throw new InputError({ form: 'Срок группы — не дальше пяти лет' });
+	return { startDate: s, endDate: e };
+}
+
+export function createGroup(app: Database.Database, input: { name?: unknown; hypothesisIds?: unknown; startDate?: unknown; endDate?: unknown }, today = israelDate()): number {
 	const name = nameOf(input.name);
+	const p = periodOf(input.startDate, input.endDate, today);
 	return app.transaction(() => {
-		const id = Number(app.prepare('insert into hypothesis_groups (name) values (?)').run(name).lastInsertRowid);
+		const id = Number(app.prepare('insert into hypothesis_groups (name, start_date, end_date) values (?, ?, ?)').run(name, p.startDate, p.endDate).lastInsertRowid);
 		assign(app, id, input.hypothesisIds);
 		return id;
 	})();
 }
 
-export function updateGroup(app: Database.Database, id: number, patch: { name?: unknown; note?: unknown }): boolean {
-	if (!app.prepare('select 1 from hypothesis_groups where id = ?').get(id)) return false;
+export function updateGroup(app: Database.Database, id: number, patch: { name?: unknown; note?: unknown; startDate?: unknown; endDate?: unknown }, today = israelDate()): boolean {
+	const cur = app.prepare('select start_date as s, end_date as e from hypothesis_groups where id = ?').get(id) as { s: string | null; e: string | null } | undefined;
+	if (!cur) return false;
+	if (patch.startDate !== undefined || patch.endDate !== undefined) {
+		const s = patch.startDate === undefined ? cur.s : patch.startDate;
+		const e = patch.endDate === undefined ? cur.e : patch.endDate;
+		if ((s || null) !== cur.s || (e || null) !== cur.e) {
+			// the hypotheses inside took their entry and their term from the period and are locked — so is the period
+			if (app.prepare(`select 1 from hypotheses where group_id = ? and status <> 'cancelled'`).get(id)) throw new InputError({ form: 'Срок группы закреплён: в ней уже есть гипотезы, а их срок не меняется' });
+			const p = periodOf(s, e, today);
+			app.prepare('update hypothesis_groups set start_date = ?, end_date = ? where id = ?').run(p.startDate, p.endDate, id);
+		}
+	}
 	if (patch.name !== undefined) app.prepare('update hypothesis_groups set name = ? where id = ?').run(nameOf(patch.name), id);
 	if (patch.note !== undefined) {
 		const note = typeof patch.note === 'string' ? patch.note.trim().slice(0, 2000) : '';

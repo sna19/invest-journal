@@ -100,11 +100,14 @@
 		openComposer({ links: list.map((x) => ({ type: 'security', id: String(x.id), label: x.symbol })) });
 		endSelect();
 	}
-	/** a hypothesis is about one security: several go one after another, into one group named after the list */
+	/**
+	 * a hypothesis is about one security, but the form is filled once: several securities go into it together and
+	 * each gets its own hypothesis, all in one group named after the list (3.12.2026: «один раз и для всех»)
+	 */
 	function hypotheses(list: SetItem[], group = '') {
 		if (!list.length) return;
-		const [first, ...rest] = list.map((x) => x.id);
-		void goto(`/new?security=${first}${rest.length ? `&queue=${rest.join(',')}` : ''}${group && list.length > 1 ? `&gname=${encodeURIComponent(group)}` : ''}`);
+		const ids = list.map((x) => x.id);
+		void goto(ids.length === 1 ? `/new?security=${ids[0]}` : `/new?securities=${ids.join(',')}${group ? `&gname=${encodeURIComponent(group)}` : ''}`);
 	}
 	async function offList(list: SetItem[]) {
 		if (!curList || !list.length) return;
@@ -262,7 +265,7 @@
 				<div class="tools bulk" role="toolbar" aria-label={tx('Действия с выбранными', 'Actions on the chosen')}>
 					<p class="head"><b class="count">{tx('Выбрано', 'Chosen')}: {chosen.length}</b><button class="all" onclick={() => (sel = allChosen ? [] : found.map((x) => x.id))}>{allChosen ? tx('Снять выбор', 'Choose none') : tx('Выбрать все', 'Choose all')}</button></p>
 					<button disabled={!chosen.length} title={tx('Запись дневника обо всех выбранных', 'A diary entry about all the chosen')} onclick={() => writeAbout(chosen)}><PenLine size={16} /> {tx('Запись', 'Entry')}</button>
-					<button disabled={!chosen.length} title={tx('Гипотезы по выбранным, по очереди', 'Hypotheses about the chosen, one after another')} onclick={() => hypotheses(chosen, curList?.name ?? '')}><Lightbulb size={16} /> {tx('Гипотезы', 'Hypotheses')}</button>
+					<button disabled={!chosen.length} title={tx('Одна форма — гипотеза для каждой выбранной', 'One form — a hypothesis for each of the chosen')} onclick={() => hypotheses(chosen, curList?.name ?? '')}><Lightbulb size={16} /> {tx('Гипотезы', 'Hypotheses')}</button>
 					<button disabled={!chosen.length} onclick={() => openListPicker(chosen.map((x) => x.id), papers(chosen.length))}><ListPlus size={16} /> {tx('В список…', 'To a list…')}</button>
 					{#if curList}<button disabled={!chosen.length} onclick={() => offList(chosen)}><ListX size={16} /> {tx('Из списка', 'Off the list')}</button>{/if}
 					<button class="danger" disabled={!chosen.length} onclick={() => unpickMany(chosen)}><StarOff size={16} /> {tx('Снять отметки', 'Unpick')}</button>

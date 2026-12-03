@@ -8,7 +8,7 @@
 
 - **Put a security on a list — from any screen.** Hold a finger on the star ☆ / ★ (on a computer — the right mouse button): the choice of a list opens. The same — «⋯» by a security → «To a list…». No such list yet — make it right there: the security goes onto it at once.
 - **Look at a list.** «Picked» → the row «Lists»: press a name — only its securities stay on the screen (the comparison and the map of ties follow). «Group → by my lists» shows all the lists as a tree.
-- **The whole list — to work.** Under the name of the list chosen: «An entry about the list» opens a diary entry linked to all its securities; «Hypotheses by the list» leads to the hypothesis form, security after security — the article and the source stay, the hypotheses go into a group named after the list.
+- **The whole list — to work.** Under the name of the list chosen: «An entry about the list» opens a diary entry linked to all its securities; «Hypotheses by the list» opens one hypothesis form for all its securities: the source, the thesis and the term are typed once, each security gets a hypothesis of its own in a group named after the list (the group can be given its start and end right there).
 - **Several securities at once.** «Choose» turns on ticks by the rows. Tick the ones you need — and the bar above the list offers: to a diary entry, to hypotheses, to a list, off the list, unpick.
 - **Keep order.** «+ List» makes a new one; «Rename» and «Delete the list» stand under the name of the list chosen. Deleting a list unpicks nothing.
 

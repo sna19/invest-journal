@@ -55,6 +55,10 @@
 		name: string;
 		note: string | null;
 		auto: boolean;
+		/** 3.12.2026: the group's period — its hypotheses enter at the start and end at the end */
+		startDate: string | null;
+		endDate: string | null;
+		periodLocked: boolean;
 	}
 	interface Detail {
 		asOf: string | null;
@@ -75,6 +79,16 @@
 	let editing = $state<Group | null>(null);
 	let editName = $state('');
 	let editNote = $state('');
+	// the period of a group: set when it is made, changed while it is still empty
+	let newStart = $state('');
+	let newEnd = $state('');
+	let editStart = $state('');
+	let editEnd = $state('');
+	const dmy = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString(loc(), { day: 'numeric', month: 'short', year: 'numeric' }).replace(/\s?г\.$/, '');
+	const todayIso = new Date().toLocaleDateString('sv-SE');
+	/** готовится — the start is ahead; идёт; закончилась */
+	const phase = (g: { startDate: string | null; endDate: string | null }) => (!g.startDate || !g.endDate ? null : todayIso < g.startDate ? 'ahead' : todayIso > g.endDate ? 'over' : 'on');
+	const PHASE: Record<string, [string, string]> = { ahead: ['готовится', 'in preparation'], on: ['идёт', 'running'], over: ['закончилась', 'ended'] };
 	let sureDelete = $state(false);
 	/** a mouse drags rows between groups; a finger has the swipes, so it moves them through «В группу…» */
 	let mouse = $state(false);
@@ -124,7 +138,7 @@
 	}
 	async function createGroup(ids: number[]) {
 		groupError = null;
-		const r = await send('/api/hypothesis-groups', 'POST', { name: newName, hypothesisIds: ids });
+		const r = await send('/api/hypothesis-groups', 'POST', { name: newName, hypothesisIds: ids, startDate: newStart, endDate: newEnd });
 		const j = await r.json().catch(() => ({}));
 		if (!r.ok) return (groupError = tl(j.message) || tx('Не получилось', 'It did not work'));
 		showToast(`${tx('Группа создана', 'Group created')}: ${newName.trim()}`);
@@ -133,6 +147,7 @@
 	function doneMoving() {
 		moving = null;
 		newName = '';
+		newStart = newEnd = '';
 		selecting = false;
 		picked = {};
 		details = {};
@@ -142,12 +157,14 @@
 		editing = g;
 		editName = g.name;
 		editNote = g.note ?? '';
+		editStart = g.startDate ?? '';
+		editEnd = g.endDate ?? '';
 		sureDelete = false;
 		groupError = null;
 	}
 	async function saveGroup() {
 		if (!editing) return;
-		const r = await send(`/api/hypothesis-groups/${editing.id}`, 'PATCH', { name: editName, note: editNote });
+		const r = await send(`/api/hypothesis-groups/${editing.id}`, 'PATCH', { name: editName, note: editNote, ...(editing.periodLocked || editing.auto ? {} : { startDate: editStart, endDate: editEnd }) });
 		if (!r.ok) return (groupError = tl((await r.json().catch(() => ({}))).message) || tx('Не получилось', 'It did not work'));
 		editing = null;
 		load();
@@ -380,7 +397,7 @@
 				<span class="dir {h.direction}">{h.direction === 'long' ? tx('▲ рост', '▲ up') : tx('▼ падение', '▼ down')}</span>
 				<span class="grow"></span>
 				{#if h.entryPrice === null}
-					<span class="wait">{tx('ожидает цену', 'awaits a price')}</span>
+					<span class="wait">{h.entryDate > todayIso ? `${tx('начнётся', 'starts')} ${dmy(h.entryDate)}` : tx('ожидает цену', 'awaits a price')}</span>
 				{:else if noResultYet(h)}
 					<span class="wait">{tx('результат', 'result')} {nextPricesRun().startsWith('сегодня') ? tx('сегодня', 'today') : tx('завтра', 'tomorrow')}</span>
 				{:else}
@@ -488,6 +505,7 @@
 						{#if marks.defs[`group:${g.id}`]}<Mark def={marks.defs[`group:${g.id}`]} size={22} quiet />{/if}
 						<span class="gname">
 							<b>{g.name}</b>
+							{#if g.startDate && g.endDate}<span class="gperiod" class:ahead={phase(g) === 'ahead'}>{dmy(g.startDate)} – {dmy(g.endDate)} · {tx(...PHASE[phase(g) ?? 'on'])}</span>{/if}
 							<span class="gsub">
 								{#if g.counted}{g.ahead} {tx('из', 'of')} {g.counted} {tx('впереди бенчмарка', 'ahead of the benchmark')}{:else}{g.n ? tx('результата ещё нет', 'no result yet') : tx('пусто', 'empty')}{/if}{#if g.n}{' · '}{g.open ? `${g.open} ${tx('откр.', 'open')}` : tx('все закрыты', 'all closed')}{/if}{#if g.mixed}{' · '}<b class="mix">{tx('симуляция + реальные', 'simulation + real')}</b>{/if}
 							</span>
@@ -567,6 +585,14 @@
 		{/if}
 		<label class="lbl" for="gname">{ids.length ? tx('Или новая группа', 'Or a new group') : tx('Название', 'Name')}</label>
 		<input id="gname" class="note" maxlength="80" placeholder={tx('Например: ИИ-инфраструктура, 1-й квартал', 'E.g. AI infrastructure, Q1')} bind:value={newName} />
+		{#if !ids.length}
+			<div class="lblrow"><span class="lbl">{tx('Срок группы', 'The group\'s period')}</span> <HelpIcon topicKey="groups.period" label={tx('группа и её срок', 'a group and its period')} /></div>
+			<div class="gdates">
+				<label>{tx('Начало', 'Start')}<input type="date" bind:value={newStart} /></label>
+				<label>{tx('Конец', 'End')}<input type="date" min={todayIso} bind:value={newEnd} /></label>
+			</div>
+			<p class="gnote">{tx('Необязательно. Группа со сроком готовится заранее: каждая гипотеза, записанная в неё, входит по первой цене со дня начала и заканчивается в день конца.', 'Optional. A group with a period is prepared ahead: every hypothesis recorded into it enters at the first price from the start day and ends on the end day.')}</p>
+		{/if}
 		{#if groupError}<p class="err">{groupError}</p>{/if}
 		<button class="primary" disabled={!newName.trim()} onclick={() => createGroup(ids)}>{ids.length ? tx('Создать и положить', 'Create and put in') : tx('Создать группу', 'Create the group')}</button>
 		{#if inGroup}<button class="plain" onclick={() => moveTo(null, ids)}>{tx('Убрать из группы', 'Take out of the group')}</button>{/if}
@@ -579,6 +605,18 @@
 		<input id="ename" class="note" maxlength="80" bind:value={editName} />
 		<label class="lbl" for="enote">{tx('Что проверяет эта группа', 'What this group tests')}</label>
 		<textarea id="enote" class="note" rows="3" placeholder={tx('Одна-две фразы: какая идея объединяет эти бумаги', 'One or two sentences: the idea these securities share')} bind:value={editNote}></textarea>
+		{#if !editing.auto}
+			<div class="lblrow"><span class="lbl">{tx('Срок группы', 'The group\'s period')}</span> <HelpIcon topicKey="groups.period" label={tx('группа и её срок', 'a group and its period')} /></div>
+			{#if editing.periodLocked}
+				<p class="gnote">{editing.startDate && editing.endDate ? `${dmy(editing.startDate)} – ${dmy(editing.endDate)}. ` : tx('Срока нет. ', 'No period. ')}{tx('В группе уже есть гипотезы: их вход и срок закреплены, поэтому срок группы не меняется. Другой срок — новая группа.', 'The group already has hypotheses: their entry and term are locked, so the group\'s period does not change. Another period — a new group.')}</p>
+			{:else}
+				<div class="gdates">
+					<label>{tx('Начало', 'Start')}<input type="date" bind:value={editStart} /></label>
+					<label>{tx('Конец', 'End')}<input type="date" min={todayIso} bind:value={editEnd} /></label>
+				</div>
+				<p class="gnote">{tx('Пока группа пуста, срок можно менять. С первой гипотезой он закрепляется.', 'While the group is empty the period can change. The first hypothesis locks it.')}</p>
+			{/if}
+		{/if}
 		{#if groupError}<p class="err">{groupError}</p>{/if}
 		<button class="primary" disabled={!editName.trim()} onclick={saveGroup}>{tx('Сохранить', 'Save')}</button>
 		<a class="plain link" href="/marks?edit=group:{editing.id}">{tx('Значок группы…', 'The group\'s mark…')}</a>
@@ -869,6 +907,40 @@
 	.gsub {
 		font-size: var(--fs-xs);
 		color: var(--muted);
+	}
+	.gperiod {
+		display: block;
+		font-size: var(--fs-xs);
+		font-weight: 400;
+		color: var(--muted);
+	}
+	.gperiod.ahead {
+		color: var(--link);
+	}
+	.lblrow {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		margin-top: var(--s3);
+	}
+	.gdates {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: var(--s2);
+	}
+	.gdates label {
+		display: grid;
+		gap: 4px;
+		font-size: var(--fs-xs);
+		color: var(--muted);
+	}
+	.gdates input {
+		min-height: 40px;
+		padding: 0 var(--s2);
+		border: 1px solid var(--line);
+		border-radius: var(--r2);
+		background: var(--bg);
+		color: var(--text);
 	}
 	.mix {
 		color: var(--warn-text);

@@ -131,7 +131,7 @@ export function updateHypotheses(app: Database.Database, market: Database.Databa
 		if (h.entry_price === null) {
 			entry = p.firstFrom(h.security_id, h.benchmark_id, h.entry_date);
 			if (!entry || entry.date > today) {
-				wait(h.id, 'нет цены входа: ждёт первого закрытия с даты записи');
+				wait(h.id, h.entry_date > today ? `начнётся ${h.entry_date.split('-').reverse().join('.')}: вход — по первому закрытию с начала группы` : 'нет цены входа: ждёт первого закрытия с даты записи');
 				continue;
 			}
 			setEntry.run(entry.s.close, entry.b.close, entry.date, h.id);

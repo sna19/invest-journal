@@ -12,6 +12,7 @@ import {
 	type HypothesisInput
 } from '../hypothesis.js';
 import type { AppDb } from './db.js';
+import { createGroup } from './groups.js';
 import { articles, hypotheses, hypothesisGroups, sources } from './schema/app.js';
 
 /** Spec sections 2, 3, 6, 9 and 17 — the journal: sources, articles and hypotheses. */
@@ -102,6 +103,14 @@ function groupOf(tx: Pick<AppDb, 'select'>, v: unknown): number | null {
 /** `opts.modelVersionId` — the quarterly model records its own hypotheses (T-009); never taken from a request */
 export function createHypothesis(db: AppDb, market: Database.Database, input: HypothesisInput, now = new Date(), opts: { modelVersionId?: number; groupId?: number } = {}) {
 	const today = israelDate(now);
+	// 3.12.2026: a group with a period gives its hypotheses their entry and their term — whatever the form says
+	const gid = opts.groupId ?? groupOf(db, input.groupId);
+	const period = gid ? db.select({ start: hypothesisGroups.startDate, end: hypothesisGroups.endDate }).from(hypothesisGroups).where(eq(hypothesisGroups.id, gid)).get() : undefined;
+	const timed = !!(period?.start && period.end);
+	if (timed) {
+		if (period!.end! <= today) throw new InputError({ groupId: 'Срок этой группы уже закончился' } as Errors);
+		input = { ...input, horizon: 'date', horizonDate: period!.end! };
+	}
 	const errors = validate(input, today);
 	const found = input.securityId ? securityAndBenchmark(market, Number(input.securityId)) : null;
 	if (input.securityId && !found) errors.securityId = 'Такой бумаги нет в базе';
@@ -165,12 +174,13 @@ export function createHypothesis(db: AppDb, market: Database.Database, input: Hy
 				targetPrice: toNumber(input.targetPrice),
 				amount: toNumber(input.amount),
 				tags: tags.length ? tags.join(', ') : null,
-				// entry: the close of the first trading day from today — filled by the stage 3 job
-				entryDate: today,
+				// entry: the close of the first trading day from today — filled by the stage 3 job; in a group with a
+				// period — from the group's start, when that is still ahead
+				entryDate: timed && period!.start! > today ? period!.start! : today,
 				benchmarkId: b.id,
 				benchmarkSymbol: b.symbol,
 				modelVersionId: opts.modelVersionId ?? null,
-				groupId: opts.groupId ?? groupOf(tx, input.groupId)
+				groupId: gid
 			})
 			.returning()
 			.get();
@@ -285,3 +295,37 @@ export function restoreHypothesis(db: AppDb, id: number, now = new Date()) {
 		.returning()
 		.get();
 }
+
+/**
+ * One hypothesis for several securities at once (owner 3.12.2026: «выбрать несколько акций и сразу все вставить в
+ * группу гипотез — не по одной вставлять данные, а один раз и для всех»): the same source, thesis, direction and
+ * term for each; a hypothesis stays about one security, so each gets its own row and its own result. `newGroup`
+ * makes the group they go into — with its period. All or none: one refused security refuses the lot and is named.
+ */
+export function createHypotheses(
+	db: AppDb,
+	app: Database.Database,
+	market: Database.Database,
+	input: HypothesisInput & { securityIds?: unknown; newGroup?: { name?: unknown; startDate?: unknown; endDate?: unknown } | null },
+	now = new Date()
+) {
+	const ids = Array.isArray(input.securityIds) ? [...new Set(input.securityIds.map(Number).filter((n) => Number.isInteger(n) && n > 0))] : [];
+	if (!ids.length) throw new InputError({ securityId: 'Выберите бумаги' });
+	if (ids.length > 50) throw new InputError({ securityId: 'Не больше 50 бумаг за раз' });
+	const symbol = market.prepare('select symbol from ref_securities where id = ?');
+	const { securityIds: _, newGroup, ...one } = input;
+	return app.transaction(() => {
+		const groupId = newGroup ? createGroup(app, newGroup, israelDate(now)) : (one.groupId ?? null);
+		// a target price is one security's: it has no meaning for several
+		const items = ids.map((securityId) => {
+			try {
+				return createHypothesis(db, market, { ...one, securityId, groupId, targetPrice: ids.length > 1 ? null : one.targetPrice }, now);
+			} catch (e) {
+				if (e instanceof InputError && e.errors.securityId) throw new InputError({ ...e.errors, securityId: `${(symbol.get(securityId) as { symbol: string } | undefined)?.symbol ?? securityId}: ${e.errors.securityId}` });
+				throw e;
+			}
+		});
+		return { groupId: groupId as number | null, items };
+	})();
+}
+

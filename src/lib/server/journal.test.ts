@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { addMonths, horizonFor, israelDate, validate } from '../hypothesis.js';
 import { openApp, openMarket } from './db.js';
+import { createGroup, listGroups, updateGroup } from './groups.js';
 import {
 	cancelHypothesis,
+	createHypotheses,
 	createHypothesis,
 	getHypothesis,
 	InputError,
@@ -217,3 +219,76 @@ describe('article title', () => {
 		expect(israelDate(new Date('2026-11-14T23:30:00Z'))).toBe('2026-11-15');
 	});
 });
+
+describe('a group with a period, and one hypothesis for several securities (3.12.2026)', () => {
+	const T = '2026-11-15';
+	it('a hypothesis recorded into the group enters at its start and ends at its end, whatever the form says', () => {
+		const s = setup();
+		const app = s.app.sqlite;
+		// prepared for the next year
+		const next = createGroup(app, { name: 'На 2027 год', startDate: '2027-01-01', endDate: '2027-12-31' }, T);
+		// already running: the start has passed
+		app.prepare(`insert into hypothesis_groups (name, start_date, end_date) values ('Идёт', '2026-10-01', '2027-03-31')`).run();
+		const running = (app.prepare(`select id from hypothesis_groups where name = 'Идёт'`).get() as { id: number }).id;
+		const a = createHypothesis(s.app.db, s.market.sqlite, base(s, { groupId: next, horizon: '3m' }), NOW);
+		expect(a).toMatchObject({ groupId: next, entryDate: '2027-01-01', horizonDate: '2027-12-31', horizonSource: 'article', entryPrice: null });
+		const b = createHypothesis(s.app.db, s.market.sqlite, base(s, { groupId: running, securityId: s.lumi }), NOW);
+		expect(b).toMatchObject({ groupId: running, entryDate: '2026-11-15', horizonDate: '2027-03-31' });
+		// a group without a period changes nothing
+		const plain = createGroup(app, { name: 'Просто папка' }, T);
+		expect(createHypothesis(s.app.db, s.market.sqlite, base(s, { groupId: plain, horizon: '3m' }), NOW)).toMatchObject({ entryDate: '2026-11-15', horizonDate: addMonths('2026-11-15', 3) });
+		// a period that has ended takes no new hypotheses
+		app.prepare(`insert into hypothesis_groups (name, start_date, end_date) values ('Кончилась', '2026-01-01', '2026-06-30')`).run();
+		const over = (app.prepare(`select id from hypothesis_groups where name = 'Кончилась'`).get() as { id: number }).id;
+		expect(() => createHypothesis(s.app.db, s.market.sqlite, base(s, { groupId: over }), NOW)).toThrow(InputError);
+	});
+
+	it('the period is set while the group is prepared: both days, the end after the start; with hypotheses inside it is locked', () => {
+		const s = setup();
+		const app = s.app.sqlite;
+		expect(() => createGroup(app, { name: 'x', startDate: '2027-01-01' }, T)).toThrow(InputError);
+		expect(() => createGroup(app, { name: 'x', startDate: '2027-06-01', endDate: '2027-01-01' }, T)).toThrow(InputError);
+		expect(() => createGroup(app, { name: 'x', startDate: '2020-01-01', endDate: '2020-12-31' }, T)).toThrow(InputError);
+		expect(() => createGroup(app, { name: 'x', startDate: '2027-01-01', endDate: '2040-01-01' }, T)).toThrow(InputError);
+		const g = createGroup(app, { name: 'На 2027 год', startDate: '2027-01-01', endDate: '2027-12-31' }, T);
+		expect(listGroups(app).find((x) => x.id === g)).toMatchObject({ startDate: '2027-01-01', endDate: '2027-12-31', periodLocked: false });
+		// empty: the period moves, and can be taken away
+		updateGroup(app, g, { startDate: '2027-02-01', endDate: '2027-11-30' }, T);
+		expect(listGroups(app).find((x) => x.id === g)).toMatchObject({ startDate: '2027-02-01', endDate: '2027-11-30' });
+		createHypothesis(s.app.db, s.market.sqlite, base(s, { groupId: g }), NOW);
+		expect(listGroups(app).find((x) => x.id === g)?.periodLocked).toBe(true);
+		expect(() => updateGroup(app, g, { endDate: '2027-12-31' }, T)).toThrow(InputError);
+		// the same days again, the name, the note — still free
+		updateGroup(app, g, { name: 'Год 2027', startDate: '2027-02-01', endDate: '2027-11-30', note: 'чипы' }, T);
+		expect(listGroups(app).find((x) => x.id === g)).toMatchObject({ name: 'Год 2027', note: 'чипы' });
+	});
+
+	it('one form for several securities: each gets its own hypothesis, all in a new group with its period; all or none', () => {
+		const s = setup();
+		const app = s.app.sqlite;
+		const r = createHypotheses(s.app.db, app, s.market.sqlite, { ...base(s, { targetPrice: 250 }), securityIds: [s.amat, s.lumi, s.amat, 'x'], newGroup: { name: 'Чипы и банки', startDate: '2027-01-01', endDate: '2027-06-30' } }, NOW);
+		expect(r.items.map((h) => [h.symbol, h.groupId, h.entryDate, h.horizonDate, h.thesis, h.targetPrice, h.benchmarkSymbol])).toEqual([
+			['AMAT', r.groupId, '2027-01-01', '2027-06-30', 'Spending on chip tools will recover in 2027', null, 'SPX'],
+			['LUMI', r.groupId, '2027-01-01', '2027-06-30', 'Spending on chip tools will recover in 2027', null, 'TA-125']
+		]);
+		// one article for all of them
+		expect(new Set(r.items.map((h) => h.articleId)).size).toBe(1);
+		expect(listGroups(app).find((g) => g.id === r.groupId)).toMatchObject({ name: 'Чипы и банки', n: 2 });
+		// one security refused — nothing is recorded, not even the group; the security is named
+		const before = app.prepare('select count(*) as n from hypotheses').get();
+		let said = '';
+		try {
+			createHypotheses(s.app.db, app, s.market.sqlite, { ...base(s), securityIds: [s.amat, 99999], newGroup: { name: 'Не будет' } }, NOW);
+		} catch (e) {
+			said = e instanceof InputError ? (e.errors.securityId ?? '') : '';
+		}
+		expect(said).toContain('99999');
+		expect(app.prepare('select count(*) as n from hypotheses').get()).toEqual(before);
+		expect(listGroups(app).some((g) => g.name === 'Не будет')).toBe(false);
+		expect(() => createHypotheses(s.app.db, app, s.market.sqlite, { ...base(s), securityIds: [] }, NOW)).toThrow(InputError);
+		// into an existing group, with a target price for a single security
+		const one = createHypotheses(s.app.db, app, s.market.sqlite, { ...base(s, { targetPrice: 250, groupId: r.groupId }), securityIds: [s.amat] }, NOW);
+		expect(one.items[0]).toMatchObject({ groupId: r.groupId, targetPrice: 250, horizonDate: '2027-06-30' });
+	});
+});
+

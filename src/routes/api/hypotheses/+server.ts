@@ -4,7 +4,7 @@ import { listGroups } from '#lib/server/groups.js';
 import { queueSecurity } from '#lib/server/jobs.js';
 import { spark } from '#lib/server/results.js';
 import { israelDate } from '#lib/hypothesis.js';
-import { createHypothesis, listHypotheses, type ListFilter } from '#lib/server/journal.js';
+import { createHypotheses, createHypothesis, listHypotheses, type ListFilter } from '#lib/server/journal.js';
 import { body, fail } from '#lib/server/respond.js';
 import type { HypothesisInput } from '#lib/hypothesis.js';
 
@@ -32,10 +32,20 @@ export function GET({ url }) {
 	return json({ items, groups: listGroups(getApp().sqlite), late, lastPricesAt: last.at });
 }
 
-/** POST — a new hypothesis (sections 2, 6, 17); 400 with field errors. */
+/**
+ * POST — a new hypothesis (sections 2, 6, 17); 400 with field errors.
+ * With `securityIds` — the same hypothesis for each of them, in one go; `newGroup: { name, startDate?, endDate? }`
+ * makes the group they go into.
+ */
 export async function POST({ request }) {
 	try {
-		const h = createHypothesis(getAppDb(), getMarket().sqlite, (await body(request)) as HypothesisInput);
+		const b = await body(request);
+		if (Array.isArray(b.securityIds)) {
+			const r = createHypotheses(getAppDb(), getApp().sqlite, getMarket().sqlite, b as unknown as HypothesisInput & { securityIds: unknown });
+			for (const h of r.items) queueSecurity(h.securityId);
+			return json({ groupId: r.groupId, items: r.items.map((h) => ({ id: h.id, symbol: h.symbol })), horizonDate: r.items[0]?.horizonDate, entryDate: r.items[0]?.entryDate }, { status: 201 });
+		}
+		const h = createHypothesis(getAppDb(), getMarket().sqlite, b as HypothesisInput);
 		// ring 1: a new security's history is queued at its first hypothesis (spec section 14)
 		queueSecurity(h.securityId);
 		return json(h, { status: 201 });
