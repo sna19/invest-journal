@@ -2,6 +2,7 @@
 	import { onDestroy, onMount, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { replaceState } from '$app/navigation';
+	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 	import HelpIcon from '../HelpIcon.svelte';
 	import { loc, tx } from '../i18n.js';
 	import Entry, { type EntryData } from './Entry.svelte';
@@ -41,7 +42,10 @@
 	let next = $state<number | null>(null);
 	let loading = $state(false);
 	let cloud = $state<Tag[]>([]);
-	let filtersOpen = $state(untrack(() => !!(P('kind') || P('only') || P('from') || P('to') || P('hyp') || P('arch') || P('rem'))));
+	let filtersOpen = $state(untrack(() => !!(P('from') || P('to') || P('hyp') || P('arch') || P('rem'))));
+	// owner 3.12.2026: «свернём по умолчанию все кнопки фильтра — я ими не пользуюсь, мне нужен дневник»: the kinds,
+	// the tags and the rest hide behind one button; it opens by itself when the address already carries a filter
+	let panel = $state(untrack(() => !!(P('kind') || P('only') || P('tags') || P('from') || P('to') || P('hyp') || P('arch') || P('rem'))));
 
 	function params(before: number | null) {
 		const s = new URLSearchParams();
@@ -143,13 +147,25 @@
 		return out;
 	});
 	const filtered = $derived(!!(q.trim() || kind || only || tags.length || from || to || hyp || archived || remind));
+	const active = $derived((kind || only ? 1 : 0) + tags.length + (from || to ? 1 : 0) + (hyp ? 1 : 0) + (archived ? 1 : 0) + (remind ? 1 : 0));
+	function reset() {
+		kind = only = from = to = hyp = '';
+		tags = [];
+		archived = remind = false;
+		changed();
+	}
 </script>
 
 <div class="feed">
 	<div class="bar">
 		<input type="search" bind:value={q} oninput={onSearch} placeholder={tx('Поиск по дневнику', 'Search the diary')} aria-label={tx('Поиск по дневнику', 'Search the diary')} />
+		<button class="filt" class:on={panel || active > 0} aria-expanded={panel} aria-label={tx('Фильтры', 'Filters')} title={tx('Фильтры', 'Filters')} onclick={() => (panel = !panel)}><SlidersHorizontal size={18} />{#if active}<b>{active}</b>{/if}</button>
 		<button class="write" onclick={() => openComposer({ links, kind: scope?.startsWith('hypothesis:') ? 'observation' : null })}>+ {tx('Записать', 'Write')}</button>
 	</div>
+	{#if !panel && active}
+		<p class="act">{tx(`Лента сужена: фильтров — ${active}.`, `The feed is narrowed: ${active} filter(s).`)} <button class="lnk" onclick={reset}>{tx('Показать всё', 'Show all')}</button></p>
+	{/if}
+	{#if panel}
 	<div class="kinds" role="radiogroup" aria-label={tx('Тип записи', 'Kind of entry')}>
 		<button role="radio" aria-checked={!kind && !only} class:on={!kind && !only} onclick={() => ((kind = ''), (only = ''), changed())}>{tx('Все', 'All')}</button>
 		{#each Object.entries(KIND_LABEL) as [k, l] (k)}
@@ -178,6 +194,7 @@
 		</div>
 	{/if}
 	<TagCloud tags={cloud} selected={tags} onchange={(ids) => ((tags = ids), changed())} />
+	{/if}
 
 	{#if !items.length && !loading}
 		<p class="muted empty">
@@ -223,6 +240,33 @@
 		font-weight: 600;
 		cursor: pointer;
 		white-space: nowrap;
+	}
+	.filt {
+		position: relative;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 4px;
+		min-width: var(--tap);
+		min-height: var(--tap);
+		padding: 0 10px;
+		border: 1px solid var(--line);
+		border-radius: var(--r2);
+		background: var(--surface);
+		color: var(--muted);
+		cursor: pointer;
+	}
+	.filt.on {
+		border-color: var(--accent);
+		color: var(--accent);
+	}
+	.filt b {
+		font-size: var(--fs-xs);
+	}
+	.act {
+		margin: 0;
+		font-size: var(--fs-s);
+		color: var(--muted);
 	}
 	.kinds {
 		display: flex;

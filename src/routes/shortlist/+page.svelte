@@ -1,9 +1,24 @@
 <script lang="ts">
 	import ScoreDot from '#lib/ScoreDot.svelte';
 	import Marks from '#lib/Marks.svelte';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
+	import { goto } from '$app/navigation';
 	import Search from '@lucide/svelte/icons/search';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import ListChecks from '@lucide/svelte/icons/list-checks';
+	import ListPlus from '@lucide/svelte/icons/list-plus';
+	import ListX from '@lucide/svelte/icons/list-x';
+	import PenLine from '@lucide/svelte/icons/pen-line';
+	import Lightbulb from '@lucide/svelte/icons/lightbulb';
+	import Pencil from '@lucide/svelte/icons/pencil';
+	import Trash2 from '@lucide/svelte/icons/trash-2';
+	import StarOff from '@lucide/svelte/icons/star-off';
+	import Plus from '@lucide/svelte/icons/plus';
+	import Check from '@lucide/svelte/icons/check';
+	import { openComposer } from '#lib/journal/screen.svelte.js';
+	import { longpress } from '#lib/longpress.js';
+	import { createList, deleteList, openListPicker, picked, renameList, setInList, setPicked } from '#lib/picked.svelte.js';
+	import { showToast } from '#lib/toast.svelte.js';
 	import TopBar from '#lib/TopBar.svelte';
 	import Fold from '#lib/Fold.svelte';
 	import HelpIcon from '#lib/HelpIcon.svelte';
@@ -28,12 +43,79 @@
 	async function load() {
 		const r = await fetch('/api/shortlist').then((x) => x.json()).catch(() => null);
 		items = r?.items ?? [];
+		// the page's answer is the store's too: the lists and the picked ids are the same everywhere
+		if (r) ((picked.lists = r.lists ?? []), (picked.ids = new Set((r.items as SetItem[]).map((x) => x.id))), (picked.loaded = true));
 		void scroll.restore();
 	}
 	onMount(load);
-	async function unpick(id: number) {
-		await fetch('/api/shortlist', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ securityId: id, on: false }) });
-		items = items?.filter((x) => x.id !== id) ?? null;
+	// a star or a list changed anywhere (a menu, the list picker): what left goes at once, what came is read
+	let seen = picked.version;
+	$effect(() => {
+		if (picked.version === seen) return;
+		seen = picked.version;
+		untrack(() => {
+			if (!items) return;
+			if ([...picked.ids].some((id) => !items!.some((x) => x.id === id))) void load();
+			else items = items.filter((x) => picked.ids.has(x.id));
+		});
+	});
+	const unpick = (id: number) => setPicked(id, false, '');
+	/** «1 бумага», «2 бумаги», «5 бумаг» */
+	const papers = (n: number) => tx(`${n} ${n % 10 === 1 && n % 100 !== 11 ? 'бумага' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'бумаги' : 'бумаг'}`, `${n} ${n === 1 ? 'security' : 'securities'}`);
+
+	/**
+	 * Lists (owner 3.12.2026: «отмеченные можно организовывать по спискам, давать спискам имена, добавлять и убирать;
+	 * из списка легче создать гипотезу; весь список — в запись дневника») and a choice of several («выбрать несколько
+	 * акций и добавить их сразу все в запись дневника, в гипотезу и т. д.»).
+	 */
+	let listId = $state(0);
+	const curList = $derived(picked.lists.find((l) => l.id === listId) ?? null);
+	let naming = $state<'new' | 'rename' | null>(null);
+	let listName = $state('');
+	async function saveList() {
+		const name = listName.trim();
+		if (!name) return;
+		const e = naming === 'rename' && curList ? await renameList(curList.id, name) : await createList(name, selecting ? sel : []);
+		if (e) return showToast(e);
+		if (naming === 'new') ((listId = picked.lists.find((l) => l.name.toLocaleLowerCase() === name.toLocaleLowerCase())?.id ?? 0), keep(), endSelect());
+		naming = null;
+		listName = '';
+	}
+	async function dropList() {
+		if (!curList || !confirm(tx(`Удалить список «${curList.name}»? Бумаги останутся в отмеченных.`, `Delete the list «${curList.name}»? Its securities stay picked.`))) return;
+		const e = await deleteList(curList.id);
+		if (e) return showToast(e);
+		listId = 0;
+		keep();
+	}
+	let selecting = $state(false);
+	let sel = $state<number[]>([]);
+	const toggleSel = (id: number) => (sel = sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id]);
+	function endSelect() {
+		selecting = false;
+		sel = [];
+	}
+	function writeAbout(list: SetItem[]) {
+		if (!list.length) return;
+		openComposer({ links: list.map((x) => ({ type: 'security', id: String(x.id), label: x.symbol })) });
+		endSelect();
+	}
+	/** a hypothesis is about one security: several go one after another, into one group named after the list */
+	function hypotheses(list: SetItem[], group = '') {
+		if (!list.length) return;
+		const [first, ...rest] = list.map((x) => x.id);
+		void goto(`/new?security=${first}${rest.length ? `&queue=${rest.join(',')}` : ''}${group && list.length > 1 ? `&gname=${encodeURIComponent(group)}` : ''}`);
+	}
+	async function offList(list: SetItem[]) {
+		if (!curList || !list.length) return;
+		const e = await setInList(curList.id, list.map((x) => x.id), false);
+		if (e) return showToast(e);
+		endSelect();
+	}
+	async function unpickMany(list: SetItem[]) {
+		if (!list.length || !confirm(tx(`Снять отметки: ${papers(list.length)}? Они уйдут и из списков.`, `Unpick ${papers(list.length)}? They leave their lists too.`))) return;
+		for (const x of list) await setPicked(x.id, false, '');
+		endSelect();
 	}
 	/**
 	 * Finding one's way in a long list (owner 3.12.2026: «список помеченных стал слишком большим — фильтровать по
@@ -42,7 +124,7 @@
 	 * portfolio that holds it, by exchange, by the groups of its hypotheses. A security bought for two strategies
 	 * stands under both. The comparison and the map below take the same narrowed list.
 	 */
-	type By = '' | 'strategy' | 'portfolio' | 'exchange' | 'hyp';
+	type By = '' | 'list' | 'strategy' | 'portfolio' | 'exchange' | 'hyp';
 	let q = $state('');
 	let kind = $state('');
 	let by = $state<By>('');
@@ -51,7 +133,8 @@
 		try {
 			const v = JSON.parse(localStorage.getItem('shortlist-view') ?? '{}');
 			if (typeof v.kind === 'string') kind = v.kind;
-			if (['', 'strategy', 'portfolio', 'exchange', 'hyp'].includes(v.by)) by = v.by;
+			if (['', 'list', 'strategy', 'portfolio', 'exchange', 'hyp'].includes(v.by)) by = v.by;
+			if (Number.isInteger(v.list)) listId = v.list;
 		} catch {
 			/* private mode */
 		}
@@ -59,7 +142,7 @@
 	function keep() {
 		shut = [];
 		try {
-			localStorage.setItem('shortlist-view', JSON.stringify({ kind, by }));
+			localStorage.setItem('shortlist-view', JSON.stringify({ kind, by, list: listId }));
 		} catch {
 			/* private mode */
 		}
@@ -69,9 +152,11 @@
 	const found = $derived.by(() => {
 		const words = q.trim().toLowerCase();
 		const k = kinds.some((x) => x.k === kind) ? kind : '';
-		return (items ?? []).filter((x) => (!k || x.facets?.kind === k) && (!words || x.symbol.toLowerCase().includes(words) || x.name.toLowerCase().includes(words)));
+		return (items ?? []).filter((x) => (!curList || curList.ids.includes(x.id)) && (!k || x.facets?.kind === k) && (!words || x.symbol.toLowerCase().includes(words) || x.name.toLowerCase().includes(words)));
 	});
-	const REST: Record<string, [string, string]> = { strategy: ['Без стратегии', 'No strategy'], portfolio: ['Не куплено', 'Not held'], hyp: ['Без открытых гипотез', 'No open hypotheses'] };
+	const chosen = $derived(found.filter((x) => sel.includes(x.id)));
+	const allChosen = $derived(found.length > 0 && chosen.length === found.length);
+	const REST: Record<string, [string, string]> = { list: ['Вне списков', 'On no list'], strategy: ['Без стратегии', 'No strategy'], portfolio: ['Не куплено', 'Not held'], hyp: ['Без открытых гипотез', 'No open hypotheses'] };
 	const groups = $derived.by(() => {
 		if (!by) return null;
 		const map = new Map<string, { key: string; name: string; rest: boolean; items: SetItem[] }>();
@@ -83,6 +168,12 @@
 		for (const it of found) {
 			if (by === 'exchange') {
 				put(it.exchange, it.exchange.replace(/_/g, ' '), it);
+				continue;
+			}
+			if (by === 'list') {
+				const mine = picked.lists.filter((l) => l.ids.includes(it.id));
+				if (!mine.length) put('~', tx(...REST.list), it, true);
+				else for (const l of mine) put(String(l.id), l.name, it);
 				continue;
 			}
 			const list = by === 'strategy' ? it.facets?.strategies : by === 'portfolio' ? it.facets?.portfolios : it.facets?.hypotheses;
@@ -109,12 +200,13 @@
 {:else}
 	<a class="asset" href="/charts/picked">{tx('Открыть как набор: график · карта связей · сравнение →', 'Open as a set: chart · map of ties · comparison →')}</a>
 		{#snippet rowOf(it: SetItem)}
-				<li>
-					<a class="row" href="/security/{it.id}">
+				<li class:picked={selecting && sel.includes(it.id)}>
+					{#if selecting}<button class="cb" role="checkbox" aria-checked={sel.includes(it.id)} aria-label="{tx('Выбрать', 'Choose')} {it.symbol}" onclick={() => toggleSel(it.id)}>{#if sel.includes(it.id)}<Check size={16} />{/if}</button>{/if}
+					<a class="row" href="/security/{it.id}" onclick={(e) => selecting && (e.preventDefault(), toggleSel(it.id))}>
 						<span class="who"><b>{it.symbol}</b><ScoreDot id={it.id} /><Marks id={it.id} /> <span class="muted small">{it.name}</span><span class="muted small block">{it.sector ? sectorName(it.sector, tx) : ''}{it.origin ? ` · ${it.origin}` : ''}</span></span>
 						<span class="vals"><b>{price(it)}</b><span class="small" class:up={(it.dayPct ?? 0) > 0} class:down={(it.dayPct ?? 0) < 0}>{pct(it.dayPct)}</span></span>
 					</a>
-					<span class="side"><SecurityMenu id={it.id} symbol={it.symbol} exchange={it.exchange} /><TvLink exchange={it.exchange} symbol={it.symbol} /><button class="unpick" aria-label={tx('Снять отметку', 'Unpick')} onclick={() => unpick(it.id)}>★</button></span>
+					{#if !selecting}<span class="side"><SecurityMenu id={it.id} symbol={it.symbol} exchange={it.exchange} /><TvLink exchange={it.exchange} symbol={it.symbol} /><button class="unpick" aria-label={tx('Снять отметку', 'Unpick')} title={tx('Нажми — снять отметку; подержи — выбрать список', 'Tap to unpick; hold to choose a list')} use:longpress={() => openListPicker([it.id], it.symbol)} onclick={() => unpick(it.id)}>★</button></span>{/if}
 				</li>
 		{/snippet}
 	<Fold key="short-list" remind="shortlist.screen" title={found.length === items.length ? tx(`Отмеченные · ${items.length}`, `Picked · ${items.length}`) : tx(`Отмеченные · ${found.length} из ${items.length}`, `Picked · ${found.length} of ${items.length}`)} summary={found.map((x) => x.symbol).join(' · ')}>
@@ -125,6 +217,7 @@
 				<span>{tx('Разложить', 'Group')}</span>
 				<select bind:value={by} onchange={keep}>
 					<option value="">{tx('одним списком', 'one list')}</option>
+					<option value="list">{tx('по моим спискам', 'by my lists')}</option>
 					<option value="strategy">{tx('по стратегиям', 'by strategy')}</option>
 					<option value="portfolio">{tx('по портфелям (куплено)', 'by portfolio (held)')}</option>
 					<option value="exchange">{tx('по биржам', 'by exchange')}</option>
@@ -139,9 +232,45 @@
 					{/each}
 				</div>
 			{/if}
+			<div class="chips lists" role="group" aria-label={tx('Мои списки', 'My lists')}>
+				<span class="lbl">{tx('Списки', 'Lists')} <HelpIcon topicKey="shortlist.lists" label={tx('списки отмеченных', 'lists of the picked')} /></span>
+				{#if picked.lists.length}<button class:on={!curList} aria-pressed={!curList} onclick={() => ((listId = 0), keep())}>{tx('Все', 'All')} <small>{items.length}</small></button>{/if}
+				{#each picked.lists as l (l.id)}
+					<button class:on={listId === l.id} aria-pressed={listId === l.id} onclick={() => ((listId = listId === l.id ? 0 : l.id), keep())}>{l.name} <small>{l.ids.length}</small></button>
+				{/each}
+				<button class="dashed" onclick={() => ((naming = 'new'), (listName = ''))}><Plus size={14} /> {tx('Список', 'List')}</button>
+				<button class="sel" class:on={selecting} aria-pressed={selecting} onclick={() => (selecting ? endSelect() : (selecting = true))}><ListChecks size={15} /> {selecting ? tx('Готово', 'Done') : tx('Выбрать', 'Choose')}</button>
+			</div>
+			{#if naming}
+				<form class="namer" onsubmit={(e) => (e.preventDefault(), saveList())}>
+					<!-- svelte-ignore a11y_autofocus -->
+					<input bind:value={listName} maxlength="60" autofocus placeholder={naming === 'rename' ? tx('Новое название списка', 'The list\'s new name') : tx('Название списка: «Чипы для ИИ»', 'The list\'s name: «AI chips»')} aria-label={tx('Название списка', 'The list\'s name')} />
+					<button class="primary" disabled={!listName.trim()}>{naming === 'rename' ? tx('Переименовать', 'Rename') : selecting && sel.length ? tx(`Создать и добавить ${sel.length}`, `Create and add ${sel.length}`) : tx('Создать', 'Create')}</button>
+					<button type="button" class="ghost" onclick={() => (naming = null)}>{tx('Отмена', 'Cancel')}</button>
+				</form>
+			{/if}
+			{#if curList && !selecting}
+				<div class="tools" role="toolbar" aria-label="{tx('Список', 'List')} «{curList.name}»">
+					<button disabled={!found.length} onclick={() => writeAbout(found)}><PenLine size={16} /> {tx('Запись о списке', 'An entry about the list')}</button>
+					<button disabled={!found.length} onclick={() => hypotheses(found, curList!.name)}><Lightbulb size={16} /> {tx('Гипотезы по списку', 'Hypotheses by the list')}</button>
+					<button onclick={() => ((naming = 'rename'), (listName = curList!.name))}><Pencil size={16} /> {tx('Переименовать', 'Rename')}</button>
+					<button class="danger" onclick={dropList}><Trash2 size={16} /> {tx('Удалить список', 'Delete the list')}</button>
+				</div>
+				{#if !curList.ids.length}<p class="muted none">{tx('Список пуст. Добавить бумагу: подержи палец на ★ или открой «⋯» → «В список…»; несколько сразу — кнопкой «Выбрать».', 'The list is empty. To add a security: hold a finger on ★ or open «⋯» → «To a list…»; several at once — with «Choose».')}</p>{/if}
+			{/if}
+			{#if selecting}
+				<div class="tools bulk" role="toolbar" aria-label={tx('Действия с выбранными', 'Actions on the chosen')}>
+					<p class="head"><b class="count">{tx('Выбрано', 'Chosen')}: {chosen.length}</b><button class="all" onclick={() => (sel = allChosen ? [] : found.map((x) => x.id))}>{allChosen ? tx('Снять выбор', 'Choose none') : tx('Выбрать все', 'Choose all')}</button></p>
+					<button disabled={!chosen.length} title={tx('Запись дневника обо всех выбранных', 'A diary entry about all the chosen')} onclick={() => writeAbout(chosen)}><PenLine size={16} /> {tx('Запись', 'Entry')}</button>
+					<button disabled={!chosen.length} title={tx('Гипотезы по выбранным, по очереди', 'Hypotheses about the chosen, one after another')} onclick={() => hypotheses(chosen, curList?.name ?? '')}><Lightbulb size={16} /> {tx('Гипотезы', 'Hypotheses')}</button>
+					<button disabled={!chosen.length} onclick={() => openListPicker(chosen.map((x) => x.id), papers(chosen.length))}><ListPlus size={16} /> {tx('В список…', 'To a list…')}</button>
+					{#if curList}<button disabled={!chosen.length} onclick={() => offList(chosen)}><ListX size={16} /> {tx('Из списка', 'Off the list')}</button>{/if}
+					<button class="danger" disabled={!chosen.length} onclick={() => unpickMany(chosen)}><StarOff size={16} /> {tx('Снять отметки', 'Unpick')}</button>
+				</div>
+			{/if}
 		</div>
 		{#if !found.length}
-			<p class="muted none">{tx('Ничего не нашлось.', 'Nothing found.')}</p>
+			{#if !(curList && !curList.ids.length)}<p class="muted none">{tx('Ничего не нашлось.', 'Nothing found.')}</p>{/if}
 		{:else if groups}
 			{#each groups as g (g.key)}
 				{@const open = !shut.includes(g.key)}
@@ -269,6 +398,146 @@
 	.chips small,
 	.gh small {
 		opacity: 0.65;
+	}
+	/* my lists: the chips narrow the screen to one list; «+ Список» makes a new one; «Выбрать» starts a choice of several */
+	.lists {
+		align-items: center;
+		padding-top: var(--s2);
+		border-top: 1px solid var(--line);
+	}
+	.lbl {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		font-size: var(--fs-xs);
+		color: var(--muted);
+	}
+	.chips button.dashed {
+		border-style: dashed;
+		color: var(--muted);
+	}
+	.chips button.sel {
+		margin-inline-start: auto;
+		border-color: var(--accent);
+		color: var(--accent);
+	}
+	.chips button.sel.on {
+		background: var(--accent);
+		color: var(--accent-text);
+	}
+	.namer {
+		grid-column: 1 / -1;
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--s2);
+	}
+	.namer input {
+		flex: 1;
+		min-width: 180px;
+		min-height: 38px;
+		padding: 0 10px;
+		border: 1px solid var(--line);
+		border-radius: var(--r2);
+		background: var(--bg);
+		color: var(--text);
+		font-size: 16px;
+	}
+	.namer button {
+		min-height: 38px;
+		padding: 0 14px;
+		border-radius: var(--r2);
+		font-size: var(--fs-s);
+		cursor: pointer;
+	}
+	.primary {
+		border: none;
+		background: var(--accent);
+		color: var(--accent-text);
+		font-weight: 600;
+	}
+	.primary:disabled {
+		opacity: 0.5;
+	}
+	.ghost {
+		border: 1px solid var(--line);
+		background: none;
+		color: var(--text);
+	}
+	/* what can be done with the list shown, or with the securities chosen: one row of icon + label buttons */
+	.tools {
+		grid-column: 1 / -1;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px;
+	}
+	.tools button {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		min-height: 34px;
+		padding: 0 10px;
+		border: 1px solid var(--line);
+		border-radius: var(--r2);
+		background: var(--surface);
+		color: var(--text);
+		font-size: 13px;
+		cursor: pointer;
+	}
+	.tools button:disabled {
+		opacity: 0.45;
+		cursor: default;
+	}
+	.tools .danger {
+		color: var(--down);
+	}
+	.bulk {
+		position: sticky;
+		top: 6px;
+		z-index: 5;
+		/* the menu button of the app is fixed in the top right corner */
+		margin-inline-end: 44px;
+		padding: var(--s2);
+		border: 1px solid var(--accent);
+		border-radius: var(--r2);
+		background: var(--surface);
+		box-shadow: 0 4px 14px rgb(0 0 0 / 0.12);
+	}
+	.bulk .head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--s2);
+		width: 100%;
+		margin: 0;
+		font-size: var(--fs-s);
+	}
+	.bulk .all {
+		min-height: 28px;
+		border: none;
+		background: none;
+		color: var(--link);
+		padding: 0 4px;
+	}
+	.cb {
+		display: inline-grid;
+		place-items: center;
+		flex: none;
+		width: 24px;
+		height: 24px;
+		padding: 0;
+		border: 2px solid var(--line);
+		border-radius: 6px;
+		background: none;
+		color: var(--accent-text);
+		cursor: pointer;
+	}
+	.cb[aria-checked='true'] {
+		border-color: var(--accent);
+		background: var(--accent);
+	}
+	li.picked {
+		background: color-mix(in srgb, var(--accent) 8%, transparent);
 	}
 	/* a branch of the tree: its name, how many stand under it; a tap folds it */
 	.gh {

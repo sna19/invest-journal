@@ -86,6 +86,17 @@ export function assignStrategy(app: Database.Database, eventIds: unknown, strate
 	return app.prepare(`update position_events set strategy_id = ? where kind in ('buy', 'opening', 'sell') and id in (${ids.map(() => '?').join(',')})`).run(sid, ...ids).changes;
 }
 
+/**
+ * The whole position to one strategy (owner 3.12.2026: «быстро изменить стратегию акции — в портфеле, из меню трёх
+ * точек»): every purchase and sale of it. Only a real portfolio's position.
+ */
+export function movePosition(app: Database.Database, positionId: unknown, strategyId: unknown): number {
+	const pos = app.prepare(`select p.id from positions p join portfolios f on f.id = p.portfolio_id where p.id = ? and f.kind = 'real'`).get(Number(positionId));
+	if (!pos) throw new InputError({ form: 'Стратегия есть только у позиций настоящих портфелей' });
+	const ids = (app.prepare(`select id from position_events where position_id = ? and kind in ('buy', 'opening', 'sell') and cancelled_at is null`).all(Number(positionId)) as { id: number }[]).map((x) => x.id);
+	return assignStrategy(app, ids, strategyId);
+}
+
 interface PosRow {
 	id: number;
 	portfolio_id: number;

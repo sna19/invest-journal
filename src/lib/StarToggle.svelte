@@ -1,8 +1,12 @@
 <script lang="ts">
 	import { tx } from './i18n.js';
-	import { picked, setPicked, wantPicked } from './picked.svelte.js';
+	import { longpress } from './longpress.js';
+	import { openListPicker, picked, setPicked, wantPicked } from './picked.svelte.js';
 
-	/** ☆ / ★ — pick a security right from a list (owner 27.11.2026) */
+	/**
+	 * ☆ / ★ — pick a security right from a list (owner 27.11.2026); a long press (or the right button) asks which
+	 * list to put it on (3.12.2026)
+	 */
 	let { id, origin = 'список', symbol = '' }: { id: number; origin?: string; symbol?: string } = $props();
 	$effect(() => wantPicked());
 	const on = $derived(picked.ids.has(id));
@@ -13,6 +17,8 @@
 	class="star"
 	class:on
 	aria-pressed={on}
+	title={tx('Нажми — отметить; подержи — выбрать список', 'Tap to pick; hold to choose a list')}
+	use:longpress={() => openListPicker([id], symbol || tx('бумага', 'security'))}
 	aria-label={on ? tx(`Снять отметку ${symbol}`, `Unpick ${symbol}`) : tx(`Отметить ${symbol}`, `Pick ${symbol}`)}
 	onclick={(e) => (e.preventDefault(), e.stopPropagation(), void setPicked(id, !on, origin))}>{on ? '★' : '☆'}</button
 >

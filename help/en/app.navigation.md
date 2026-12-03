@@ -1,10 +1,10 @@
 # Navigation: the menu on top, the bar at the bottom, «⋯» by a security
 
-**What it is.** Three ways to get where you need in a tap or two. **The button with three lines** is fixed in the corner of every screen: it opens the actions for the open screen and every screen of the app. **The bar at the bottom** holds up to four screens of your choice and «More». **«⋯» by a security** in lists opens its card, its diary, a new entry, its chart.
+**What it is.** Three ways to get where you need in a tap or two. **The button with three lines** is fixed in the corner of every screen: it opens the actions for the open screen and every screen of the app. **The bar at the bottom** holds up to four screens of your choice and «More». **«⋯» by a security** in lists opens its card, its diary, a new entry, a new hypothesis, a list of the picked, its chart; by a position of a portfolio — its strategy too.
 
 **The idea.** A thought comes on the screen you are on: by a share, a strategy, a hypothesis. If the diary is five taps away, the entry is never written. The menu on top leads to an entry and to this place's diary right from here.
 
-**How to use it.** Three lines → «Write to the diary» — the entry is already linked to the open screen; «The diary of …» — the entries of this security, portfolio, source; below — tiles of every screen. The bar at the bottom is set in «Settings → The bar at the bottom»: choose the screens and order them with the arrows; what does not fit stays in «More» and in the menu on top. In the lists of the portfolio and of the picked, «⋯» by a security opens its menu without opening the card.
+**How to use it.** Three lines → «Write to the diary» — the entry is already linked to the open screen; «The diary of …» — the entries of this security, portfolio, source; below — tiles of every screen. The bar at the bottom is set in «Settings → The bar at the bottom»: choose the screens and order them with the arrows; what does not fit stays in «More» and in the menu on top. In the portfolio a position's row and the «⋯» on its right open the same menu — the way to the card goes through it; «Strategy» there moves the whole position to another strategy. «⋯» is in «Picked» and in the search of the «Tickers» screen too. A long press on a star ☆ on any screen opens the choice of a list of the picked.
 
 **Reminder.** Did I write down why I am doing this?
 

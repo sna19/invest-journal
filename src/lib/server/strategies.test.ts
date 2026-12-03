@@ -3,7 +3,7 @@ import { openApp, openMarket } from './db.js';
 import { InputError } from './journal.js';
 import { addEvent, benchmarkId, createPortfolio } from './portfolio.js';
 import { limits } from './portfolioRisk.js';
-import { assignStrategy, listStrategies, saveStrategy, strategiesFor, strategiesView } from './strategies.js';
+import { assignStrategy, listStrategies, movePosition, saveStrategy, strategiesFor, strategiesView } from './strategies.js';
 
 const NOW = new Date('2026-04-30T15:00:00Z');
 const TODAY = '2026-04-30';
@@ -61,6 +61,26 @@ describe('strategies: the list', () => {
 		expect(() => saveStrategy(app, { name: '' })).toThrow(InputError);
 		expect(() => saveStrategy(app, { id: d, targetPct: 140 })).toThrow(InputError);
 		expect(() => saveStrategy(app, { id: 999, name: 'x' })).toThrow(InputError);
+	});
+});
+
+describe('strategies: a whole position moved', () => {
+	it('every purchase and sale of the position goes to the strategy; a virtual portfolio has none', () => {
+		const s = setup();
+		const a = s.trade(s.us.id, s.aaa, 'buy', '2026-01-05', 10, 100);
+		s.trade(s.us.id, s.aaa, 'buy', '2026-03-02', 5, 110);
+		assignStrategy(s.app, [a], s.d);
+		const pos = (s.app.prepare('select id from positions where portfolio_id = ? and security_id = ?').get(s.us.id, s.aaa) as { id: number }).id;
+		expect(strategiesFor(s.app, s.market, pos).held).toEqual([{ id: s.d, qty: 10 }, { id: 0, qty: 5 }]);
+		expect(movePosition(s.app, pos, s.e)).toBe(2);
+		expect(strategiesFor(s.app, s.market, pos).held).toEqual([{ id: s.e, qty: 15 }]);
+		// out of any strategy
+		movePosition(s.app, pos, null);
+		expect(strategiesFor(s.app, s.market, pos).held).toEqual([{ id: 0, qty: 15 }]);
+		expect(() => movePosition(s.app, pos, 999)).toThrow(InputError);
+		s.trade(s.paper.id, s.aaa, 'buy', '2026-01-05', 500, 100);
+		const virt = (s.app.prepare('select id from positions where portfolio_id = ?').get(s.paper.id) as { id: number }).id;
+		expect(() => movePosition(s.app, virt, s.e)).toThrow(InputError);
 	});
 });
 

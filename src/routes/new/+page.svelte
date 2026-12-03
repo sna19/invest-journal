@@ -55,6 +55,14 @@
 	/** spec section 14 question: a security the price provider does not know — warn when it is chosen */
 	let noPrices = $state(false);
 
+	/**
+	 * Owner 3.12.2026: hypotheses about several picked securities, or a whole list of them — one after another. A
+	 * hypothesis is about one security, so the others wait in `queue`: after each save the form keeps the article
+	 * and the source and takes the next one. `?gname=` puts them all into one group named after the list.
+	 */
+	let queue = $state<number[]>([]);
+	let newGroup = $state('');
+	const byId = async (id: number) => ((await fetch(`/api/securities?id=${id}`).then((r) => r.json()).catch(() => null))?.items?.[0] as Security | undefined) ?? null;
 	async function choose(s: Security) {
 		security = s;
 		noPrices = false;
@@ -100,7 +108,16 @@
 	onMount(async () => {
 		const r = await fetch('/api/sources').then((r) => r.json()).catch(() => ({ items: [] }));
 		sources = r.items;
-		fetch('/api/hypothesis-groups').then(async (g) => g.ok && (groups = (await g.json()).items)).catch(() => {});
+		const gname = (page.url.searchParams.get('gname') ?? '').trim().slice(0, 80);
+		const loaded = fetch('/api/hypothesis-groups').then(async (g) => g.ok && (groups = (await g.json()).items)).catch(() => {});
+		queue = (page.url.searchParams.get('queue') ?? '').split(',').map(Number).filter((x) => Number.isInteger(x) && x > 0);
+		if (gname) {
+			await loaded;
+			const have = groups.find((g) => g.name.toLocaleLowerCase() === gname.toLocaleLowerCase());
+			// a group of that name is taken; a new one is made with the first hypothesis saved, not before
+			if (have) groupId = have.id;
+			else newGroup = gname;
+		}
 		// T-022: «Записать гипотезу» from a news item — the security and the type «Новость» come chosen
 		const secId = Number(page.url.searchParams.get('security'));
 		if (secId) {
@@ -208,6 +225,11 @@
 		}
 		saving = true;
 		try {
+			if (newGroup && groupId === null) {
+				const made = await fetch('/api/hypothesis-groups', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: newGroup }) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+				if (made?.id) ((groups = [...groups, { id: made.id, name: newGroup }]), (groupId = made.id));
+				newGroup = '';
+			}
 			const r = await fetch('/api/hypotheses', {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
@@ -221,7 +243,7 @@
 			}
 			if (entryId) await fetch(`/api/journal/${entryId}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'link', type: 'hypothesis', id: j.id }) }).catch(() => null);
 			showToast(`${tx('Записано', 'Recorded')}: ${j.symbol} ${j.direction === 'long' ? '▲' : '▼'} ${tx('до', 'until')} ${new Date(j.horizonDate).toLocaleDateString(loc())}`);
-			if (again) {
+			if (again || queue.length) {
 				// same article: keep the link, source, author and title; the next ticker
 				articleId = j.articleId;
 				security = null;
@@ -237,6 +259,13 @@
 				targetPrice = '';
 				amount = '';
 				submitted = false;
+				// the next of the securities chosen on «Отмеченные»
+				if (!again && queue.length) {
+					const [nextId, ...rest] = queue;
+					queue = rest;
+					const hit = await byId(nextId);
+					if (hit) void choose(hit);
+				}
 				window.scrollTo({ top: 0, behavior: 'smooth' });
 			} else {
 				goto(`/?open=${j.id}`);
@@ -255,6 +284,12 @@
 
 <TopBar title={tx('Новая гипотеза', 'New hypothesis')} back={{ href: '/', label: tx('Гипотезы', 'Hypotheses') }} />
 
+{#if queue.length || newGroup}
+	<p class="queue">
+		<span>{#if queue.length}{tx(`По очереди: после этой бумаги — ещё ${queue.length}. «Сохранить» откроет следующую; статья и источник останутся.`, `One after another: ${queue.length} more after this security. «Save» opens the next one; the article and the source stay.`)}{/if}{#if newGroup}{' '}{tx(`Гипотезы попадут в новую группу «${newGroup}».`, `The hypotheses go into a new group «${newGroup}».`)}{/if}</span>
+		{#if queue.length}<button type="button" onclick={() => (queue = [])}>{tx('Прервать очередь', 'Stop the queue')}</button>{/if}
+	</p>
+{/if}
 <form
 	novalidate
 	onsubmit={(e) => {
@@ -447,6 +482,25 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--s4);
+	}
+	.queue {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--s2);
+		margin: 0 0 var(--s3);
+		padding: var(--s2) var(--s3);
+		border-radius: var(--r2);
+		background: var(--surface-2);
+		font-size: var(--fs-s);
+	}
+	.queue button {
+		border: none;
+		background: none;
+		color: var(--link);
+		font: inherit;
+		cursor: pointer;
 	}
 	.group {
 		display: flex;

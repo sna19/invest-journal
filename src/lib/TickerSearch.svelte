@@ -43,6 +43,7 @@
 
 <script lang="ts">
 	import ScoreDot from './ScoreDot.svelte';
+	import SecurityMenu from './SecurityMenu.svelte';
 	import Marks from './Marks.svelte';
 	import { onMount } from 'svelte';
 	import Search from '@lucide/svelte/icons/search';
@@ -67,8 +68,10 @@
 		filters?: boolean;
 		/** owner 27.11.2026: choose one after another — the query is cleared and the field keeps the focus */
 		multi?: boolean;
+		/** «⋯» by every security: its card, the diary, a hypothesis, a list (the «Тикеры» screen) */
+		menu?: boolean;
 	}
-	let { onselect, includeInactive = false, noIndex = false, label = tx('Тикер', 'Ticker'), autofocus = false, withManual = false, filters = false, multi = false }: Props = $props();
+	let { onselect, includeInactive = false, noIndex = false, label = tx('Тикер', 'Ticker'), autofocus = false, withManual = false, filters = false, multi = false, menu = false }: Props = $props();
 	let field = $state<HTMLInputElement | null>(null);
 
 	type Kind = '' | 'stock' | 'etf' | 'commodity';
@@ -323,7 +326,7 @@
 		{:else if query.length < 2}<p class="caption">{tx('Недавние', 'Recent')}</p>{/if}
 		<ul id="{inputId}-list" role="listbox" aria-label={tx('Бумаги', 'Securities')}>
 			{#each shown as s, i (s.id)}
-				<li role="option" aria-selected={i === active} class:active={i === active}>
+				<li role="option" aria-selected={i === active} class:active={i === active} class:withmenu={menu}>
 					<button onclick={() => choose(s)}>
 						<span class="sym">{s.symbol}</span>{#if s.type === 'stock'}<ScoreDot id={s.id} /><Marks id={s.id} />{/if}
 						<span class="name">
@@ -333,6 +336,7 @@
 							>{[s.exchangeName, unit(s), typeOf(s), s.sector ? sectorName(s.sector, tx) : '', capText(s.capUsd), browsing ? sortText(s) : ''].filter(Boolean).join(' · ')}{#if !s.active}&nbsp;· {tx('нет в списках', 'delisted')}{/if}</span
 						>
 					</button>
+					{#if menu}<span class="side"><SecurityMenu id={s.id} symbol={s.symbol} exchange={s.exchangeCode} /></span>{/if}
 				</li>
 			{/each}
 		</ul>
@@ -489,6 +493,14 @@
 	}
 	li + li {
 		border-top: 1px solid var(--line);
+	}
+	li.withmenu {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
+	}
+	.side {
+		padding-inline-end: var(--s2);
 	}
 	li button {
 		width: 100%;

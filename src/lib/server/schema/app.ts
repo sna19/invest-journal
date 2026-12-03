@@ -433,6 +433,29 @@ export const shortlist = sqliteTable('shortlist', {
 	addedAt: now()
 });
 
+/**
+ * Lists of the picked (owner 3.12.2026: «отмеченные можно организовывать по спискам, давать спискам имена,
+ * добавлять и убирать… из списков потом легче создавать гипотезу; весь список — в запись дневника»). A list is a
+ * named part of the picked: a security put on a list is picked by that, an unpicked one leaves its lists.
+ */
+export const pickLists = sqliteTable('pick_lists', {
+	id: integer().primaryKey({ autoIncrement: true }),
+	name: text().notNull(),
+	sortOrder: integer().notNull().default(0),
+	createdAt: now()
+});
+export const pickListItems = sqliteTable(
+	'pick_list_items',
+	{
+		listId: integer()
+			.notNull()
+			.references(() => pickLists.id, { onDelete: 'cascade' }),
+		securityId: integer().notNull(),
+		addedAt: now()
+	},
+	(t) => [primaryKey({ columns: [t.listId, t.securityId] })]
+);
+
 // ── T-015 — trade discipline: the exit conditions of a trade, the review at a sale, the owner's rules ──────────
 
 /**

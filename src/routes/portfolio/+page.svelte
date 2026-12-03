@@ -7,7 +7,6 @@
 	import { page } from '$app/state';
 	import { replaceState } from '$app/navigation';
 	import Plus from '@lucide/svelte/icons/plus';
-	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import Wallet from '@lucide/svelte/icons/wallet';
 	import Undo2 from '@lucide/svelte/icons/undo-2';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
@@ -500,6 +499,8 @@
 	}
 	let groupBy = $state<GroupBy>('');
 	let strat = $state<{ strategies: StratPart[]; none: StratPart | null } | null>(null);
+	/** the position whose «⋯» menu is open: the row and its three dots open the same one */
+	let menuPos = $state<number | null>(null);
 	onMount(() => {
 		try {
 			if (localStorage.getItem('portfolio-group') === 'strategy') groupBy = 'strategy';
@@ -721,7 +722,8 @@
 					<!-- the row stands in the plain list and under a strategy: declared inside the list, whose styles it wears -->
 					{#snippet posRow(p: Pos, part: number | null)}
 									<li>
-										<button onclick={() => goto(`/security/${p.securityId}?position=${p.id}`)}>
+										<!-- owner 3.12.2026: no jump from the row — it opens the menu, and the way goes through it -->
+										<button aria-haspopup="menu" onclick={() => (menuPos = p.id)}>
 											<span class="top">
 												<b>{p.symbol}</b>
 												{#if st !== 'closed'}<ScoreDot id={p.securityId} />{/if}
@@ -748,9 +750,9 @@
 											</span>
 											{#if p.plan?.note && st !== 'closed' && st !== 'holding'}<span class="note">{p.plan.note}</span>{/if}
 											{#if part !== null && p.valuePc > 0 && part < p.valuePc * 0.99}<span class="note part">{tx('под эту стратегию', 'for this strategy')}: {money(part, v!.summary.currency)} · {Math.round((part / p.valuePc) * 100)}%</span>{/if}
-											<ChevronRight size={18} />
 										</button>
-										<span class="tvpos"><SecurityMenu id={p.securityId} symbol={p.symbol} exchange={p.exchange} positionId={p.id} /><TvLink exchange={p.exchange} symbol={p.symbol} /></span>
+										<span class="dotpos"><SecurityMenu id={p.securityId} symbol={p.symbol} exchange={p.exchange} positionId={p.id} strategy={canGroup} onchanged={() => void load()} bind:open={() => menuPos === p.id, (o) => (menuPos = o ? p.id : menuPos === p.id ? null : menuPos)} /></span>
+										<span class="tvpos"><TvLink exchange={p.exchange} symbol={p.symbol} /></span>
 									</li>
 					{/snippet}
 					{#if groupBy === 'strategy' && strat && (st === 'holding' || st === 'plan_sell')}
@@ -1479,7 +1481,7 @@ cash ILS 5290.91 · cash USD 663.15 · tax 2881.45`)}</pre>
 		display: flex;
 		flex-direction: column;
 		gap: 2px;
-		padding: var(--s3) calc(var(--s4) + 20px) var(--s3) var(--s4);
+		padding: var(--s3) calc(var(--s4) + 30px) var(--s3) var(--s4);
 		border: none;
 		border-radius: var(--r2);
 		background: var(--surface);
@@ -1489,7 +1491,13 @@ cash ILS 5290.91 · cash USD 663.15 · tax 2881.45`)}</pre>
 	.list li {
 		position: relative;
 	}
-	/* «TV ↗» in the row's corner, under the chevron */
+	/* «⋯» where the chevron stood: the row's way out is its menu */
+	.dotpos {
+		position: absolute;
+		right: var(--s2);
+		top: var(--s2);
+	}
+	/* «TV ↗» in the row's corner, under the three dots */
 	.tvpos {
 		position: absolute;
 		right: var(--s2);
@@ -1497,13 +1505,6 @@ cash ILS 5290.91 · cash USD 663.15 · tax 2881.45`)}</pre>
 		display: flex;
 		align-items: center;
 		gap: 4px;
-	}
-	.list button > :global(svg) {
-		position: absolute;
-		right: var(--s3);
-		top: 35%;
-		transform: translateY(-50%);
-		color: var(--muted);
 	}
 	.top {
 		display: flex;

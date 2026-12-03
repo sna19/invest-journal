@@ -92,7 +92,7 @@
 <RecentCards />
 
 <section class="search">
-	<TickerSearch includeInactive filters label={tx('Найти бумагу', 'Find a security')} onselect={(s) => (picked = s)} />
+	<TickerSearch includeInactive filters menu label={tx('Найти бумагу', 'Find a security')} onselect={(s) => (picked = s)} />
 </section>
 
 <!-- owner 27.11.2026: every sector, industry and index -->

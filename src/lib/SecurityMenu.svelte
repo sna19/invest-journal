@@ -6,16 +6,24 @@
 	import ChartCandlestick from '@lucide/svelte/icons/chart-candlestick';
 	import Star from '@lucide/svelte/icons/star';
 	import Tags from '@lucide/svelte/icons/tags';
+	import ListPlus from '@lucide/svelte/icons/list-plus';
+	import Lightbulb from '@lucide/svelte/icons/lightbulb';
+	import Target from '@lucide/svelte/icons/target';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+	import Check from '@lucide/svelte/icons/check';
 	import Sheet from './Sheet.svelte';
 	import { openComposer } from './journal/screen.svelte.js';
-	import { picked, setPicked, wantPicked } from './picked.svelte.js';
+	import { openListPicker, picked, setPicked, wantPicked } from './picked.svelte.js';
+	import { showToast } from './toast.svelte.js';
 	import { tradingViewUrl } from './tradingview.js';
 	import { tx } from './i18n.js';
 
 	/**
 	 * «⋯» by a security in a list (owner 3.12.2026: «акции можно было бы открывать через три точки и в меню быстро
-	 * переходить к их дневникам и всем релевантным местам»): its card, a diary entry about it, its diary, its chart
-	 * on TradingView, the star — without opening the card first.
+	 * переходить к их дневникам и всем релевантным местам»): its card, a diary entry about it, its diary, a new
+	 * hypothesis about it, a list of the picked to put it on, its chart on TradingView, the star — without opening
+	 * the card first. By a position of a real portfolio — its strategy too, changed right here.
 	 */
 	interface Props {
 		id: number;
@@ -23,34 +31,92 @@
 		exchange?: string | null;
 		/** the owner's position in it, when the row is one */
 		positionId?: number | null;
+		/** the position is of a real portfolio: its strategy can be changed here */
+		strategy?: boolean;
+		/** the strategy was changed: the screen may want to count again */
+		onchanged?: () => void;
+		/** the row itself may open the menu */
+		open?: boolean;
 	}
-	let { id, symbol, exchange = null, positionId = null }: Props = $props();
-	let open = $state(false);
+	let { id, symbol, exchange = null, positionId = null, strategy = false, onchanged, open = $bindable(false) }: Props = $props();
 	const card = $derived(positionId ? `/security/${id}?position=${positionId}` : `/security/${id}`);
 	const on = $derived(picked.ids.has(id));
+	const lists = $derived(picked.lists.filter((l) => l.ids.includes(id)));
 	function show(e: MouseEvent) {
 		e.preventDefault();
 		e.stopPropagation();
-		wantPicked();
 		open = true;
 	}
 	function write() {
 		open = false;
 		openComposer({ links: [{ type: 'security', id: String(id), label: symbol }, ...(positionId ? [{ type: 'position', id: String(positionId), label: tx('позиция', 'position') }] : [])] });
 	}
+	function toList() {
+		open = false;
+		openListPicker([id], symbol);
+	}
+
+	// ── the strategy of the position ──────────────────────────────────────────────────────────────────────
+	type S = { id: number; name: string };
+	let view = $state<'menu' | 'strategy'>('menu');
+	let all = $state<S[]>([]);
+	let held = $state<number[] | null>(null);
+	let busy = $state(false);
+	$effect(() => {
+		if (!open) return void ((view = 'menu'), (held = null));
+		wantPicked();
+		if (strategy && positionId)
+			fetch(`/api/strategies?form=1&position=${positionId}`)
+				.then((r) => (r.ok ? r.json() : null))
+				.then((j) => {
+					if (!j) return;
+					all = j.strategies;
+					held = (j.held as { id: number }[]).map((h) => h.id);
+				})
+				.catch(() => {});
+	});
+	const now = $derived(held === null ? '…' : held.filter((x) => x !== 0).map((x) => all.find((s) => s.id === x)?.name).filter(Boolean).join(', ') || tx('без стратегии', 'no strategy'));
+	async function move(to: number | null) {
+		busy = true;
+		const r = await fetch('/api/strategies/assign', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ positionId, strategyId: to }) }).catch(() => null);
+		busy = false;
+		if (!r?.ok) return showToast(((await r?.json().catch(() => null))?.message as string) || tx('Не получилось', 'It did not work'));
+		showToast(`${symbol} → ${to === null ? tx('без стратегии', 'no strategy') : all.find((s) => s.id === to)?.name}`);
+		open = false;
+		onchanged?.();
+	}
 </script>
 
-<button class="dots" aria-haspopup="menu" aria-label="{symbol}: {tx('куда перейти', 'where to go')}" title={tx('Куда перейти', 'Where to go')} onclick={show}><Ellipsis size={18} /></button>
+<button class="dots" aria-haspopup="menu" aria-label="{symbol}: {tx('меню', 'menu')}" title={tx('Меню бумаги', 'The security\'s menu')} onclick={show}><Ellipsis size={18} /></button>
 {#if open}
-	<Sheet title={symbol} onclose={() => (open = false)}>
-		<nav class="menu" aria-label={symbol}>
-			<a href={card} onclick={() => (open = false)}><FileText size={20} /><span>{positionId ? tx('Карточка и позиция', 'The card and the position') : tx('Карточка бумаги', 'The security\'s card')}</span></a>
-			<button onclick={write}><PenLine size={20} /><span>{tx('Записать в дневник', 'Write to the diary')}</span></button>
-			<a href="/journal?scope=security:{id}" onclick={() => (open = false)}><BookOpen size={20} /><span>{tx('Дневник бумаги', 'The security\'s diary')}</span></a>
-			<a href="/tags?g=stocks&v=list" onclick={() => (open = false)}><Tags size={20} /><span>{tx('Теги бумаг', 'Tags of securities')}</span></a>
-			<a href={tradingViewUrl(exchange, symbol)} target="_blank" rel="noopener noreferrer" onclick={() => (open = false)}><ChartCandlestick size={20} /><span>{tx('График на TradingView', 'The chart on TradingView')}</span></a>
-			<button onclick={() => setPicked(id, !on, 'меню')}><Star size={20} fill={on ? 'currentColor' : 'none'} /><span>{on ? tx('Снять отметку', 'Unpick') : tx('Отметить', 'Pick')}</span></button>
-		</nav>
+	<Sheet title={view === 'strategy' ? `${symbol}: ${tx('стратегия', 'strategy')}` : symbol} onclose={() => (open = false)}>
+		{#if view === 'strategy'}
+			<nav class="menu" aria-label={tx('Стратегия позиции', 'The position\'s strategy')}>
+				<button class="back" onclick={() => (view = 'menu')}><ChevronLeft size={20} /><span>{tx('Назад', 'Back')}</span></button>
+				{#if held && held.filter((x) => x !== 0).length > 1}<p class="muted">{tx('Сейчас позиция куплена под несколько стратегий. Выбор переведёт её в одну целиком.', 'The position is held for several strategies now. A choice moves all of it to one.')}</p>{/if}
+				{#each all as s (s.id)}
+					<button role="menuitemradio" aria-checked={held?.includes(s.id) ?? false} disabled={busy} onclick={() => move(s.id)}><span class="tick">{#if held?.includes(s.id)}<Check size={20} />{/if}</span><span>{s.name}</span></button>
+				{/each}
+				<button role="menuitemradio" aria-checked={held !== null && held.every((x) => x === 0)} disabled={busy} onclick={() => move(null)}><span class="tick">{#if held !== null && held.every((x) => x === 0)}<Check size={20} />{/if}</span><span class="muted">{tx('Без стратегии', 'No strategy')}</span></button>
+				<a class="more" href="/strategies" onclick={() => (open = false)}>{tx('Стратегии: бюджеты и результат', 'Strategies: budgets and results')} →</a>
+			</nav>
+		{:else}
+			<nav class="menu" aria-label={symbol}>
+				<a href={card} onclick={() => (open = false)}><FileText size={20} /><span>{positionId ? tx('Карточка и позиция', 'The card and the position') : tx('Карточка бумаги', 'The security\'s card')}</span></a>
+				<button onclick={write}><PenLine size={20} /><span>{tx('Записать в дневник', 'Write to the diary')}</span></button>
+				<a href="/journal?scope=security:{id}" onclick={() => (open = false)}><BookOpen size={20} /><span>{tx('Дневник бумаги', 'The security\'s diary')}</span></a>
+				<a href="/new?security={id}" onclick={() => (open = false)}><Lightbulb size={20} /><span>{tx('Новая гипотеза о бумаге', 'A new hypothesis about it')}</span></a>
+				{#if strategy && positionId}
+					<button onclick={() => (view = 'strategy')}><Target size={20} /><span>{tx('Стратегия', 'Strategy')}: <b>{now}</b></span><ChevronRight size={18} class="go" /></button>
+				{/if}
+				<hr />
+				<button onclick={toList}><ListPlus size={20} /><span>{tx('В список…', 'To a list…')}{#if lists.length}{' '}<small>{lists.map((l) => l.name).join(', ')}</small>{/if}</span></button>
+				<button onclick={() => setPicked(id, !on, 'меню')}><Star size={20} fill={on ? 'currentColor' : 'none'} /><span>{on ? tx('Снять отметку', 'Unpick') : tx('Отметить', 'Pick')}</span></button>
+				<hr />
+				<a href="/tags?g=stocks&v=list" onclick={() => (open = false)}><Tags size={20} /><span>{tx('Теги бумаг', 'Tags of securities')}</span></a>
+				<a href={tradingViewUrl(exchange, symbol)} target="_blank" rel="noopener noreferrer" onclick={() => (open = false)}><ChartCandlestick size={20} /><span>{tx('График на TradingView', 'The chart on TradingView')}</span></a>
+			</nav>
+		{/if}
 	</Sheet>
 {/if}
 
@@ -91,5 +157,44 @@
 	.menu a:active,
 	.menu button:active {
 		background: var(--surface-2);
+	}
+	.menu span {
+		flex: 1;
+		min-width: 0;
+	}
+	.menu small {
+		color: var(--muted);
+		font-size: var(--fs-xs);
+	}
+	.menu :global(.go) {
+		color: var(--muted);
+	}
+	.menu hr {
+		width: 100%;
+		margin: 4px 0;
+		border: none;
+		border-top: 1px solid var(--line);
+	}
+	.tick {
+		display: inline-grid;
+		place-items: center;
+		flex: none !important;
+		width: 20px;
+		color: var(--accent);
+	}
+	.back {
+		color: var(--muted) !important;
+	}
+	.muted {
+		color: var(--muted);
+	}
+	p.muted {
+		margin: 0;
+		padding: 0 var(--s3) var(--s2);
+		font-size: var(--fs-s);
+	}
+	.more {
+		color: var(--link) !important;
+		font-size: var(--fs-s) !important;
 	}
 </style>
