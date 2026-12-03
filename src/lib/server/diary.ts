@@ -125,12 +125,17 @@ const GROUP_COLOR: Record<string, string> = {
 };
 const PERSONAL = ['#9333ea', '#db2777', '#0891b2', '#65a30d', '#ea580c', '#4f46e5', '#0d9488', '#ca8a04'];
 
+/** a tag's colour: its group's, or — a personal one — one of a few by its name, the same every time */
+export function tagColor(name: string, grp: string) {
+	let h = 0;
+	for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) | 0;
+	return GROUP_COLOR[grp] ?? PERSONAL[Math.abs(h) % PERSONAL.length];
+}
+
 function tagId(app: Database.Database, name: string, grp: string, system: boolean) {
 	const has = app.prepare('select id from tags where name = ? and grp = ?').get(name, grp) as { id: number } | undefined;
 	if (has) return has.id;
-	let h = 0;
-	for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) | 0;
-	const color = GROUP_COLOR[grp] ?? PERSONAL[Math.abs(h) % PERSONAL.length];
+	const color = tagColor(name, grp);
 	return (app.prepare('insert into tags (name, grp, system, color) values (?, ?, ?, ?) returning id').get(name, grp, system ? 1 : 0, color) as { id: number }).id;
 }
 

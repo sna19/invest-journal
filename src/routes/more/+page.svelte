@@ -2,6 +2,7 @@
 	import Star from '@lucide/svelte/icons/star';
 	import ListChecks from '@lucide/svelte/icons/list-checks';
 	import BookOpen from '@lucide/svelte/icons/book-open';
+	import Tags from '@lucide/svelte/icons/tags';
 	import Scale from '@lucide/svelte/icons/scale';
 	import TopBar from '#lib/TopBar.svelte';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -25,6 +26,7 @@
 <ul class="menu">
 	<li><a href="/signals"><Radar size={20} /><span>{tx('Сигналы', 'Signals')}</span><ChevronRight size={18} /></a></li>
 	<li><a href="/journal"><BookOpen size={20} /><span>{tx('Дневник', 'Diary')}</span><ChevronRight size={18} /></a></li>
+	<li><a href="/tags"><Tags size={20} /><span>{tx('Теги', 'Tags')}</span><ChevronRight size={18} /></a></li>
 	<li><a href="/review"><Scale size={20} /><span>{tx('Честный разбор', 'Honest review')}</span><ChevronRight size={18} /></a></li>
 	<li><a href="/strategies"><ChartPie size={20} /><span>{tx('Стратегии', 'Strategies')}</span><ChevronRight size={18} /></a></li>
 	<li><a href="/model"><CalendarRange size={20} /><span>{tx('Квартальная модель', 'Quarterly model')}</span><ChevronRight size={18} /></a></li>
