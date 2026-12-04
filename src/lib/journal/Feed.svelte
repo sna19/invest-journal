@@ -151,7 +151,8 @@
 		return out;
 	});
 	const filtered = $derived(!!(q.trim() || kind || only || tags.length || from || to || hyp || archived || remind));
-	const active = $derived((kind || only ? 1 : 0) + tags.length + (from || to ? 1 : 0) + (hyp ? 1 : 0) + (archived ? 1 : 0) + (remind ? 1 : 0));
+	// showing the archive widens the feed: it is not counted among the filters that narrow it
+	const active = $derived((kind || only ? 1 : 0) + tags.length + (from || to ? 1 : 0) + (hyp ? 1 : 0) + (remind ? 1 : 0));
 	function reset() {
 		kind = only = from = to = hyp = '';
 		tags = [];
@@ -163,11 +164,14 @@
 <div class="feed">
 	<div class="bar">
 		<input type="search" bind:value={q} oninput={onSearch} placeholder={tx('Поиск по дневнику', 'Search the diary')} aria-label={tx('Поиск по дневнику', 'Search the diary')} />
-		<button class="filt" class:on={panel || active > 0} aria-expanded={panel} aria-label={tx('Фильтры', 'Filters')} title={tx('Фильтры', 'Filters')} onclick={() => (panel = !panel)}><SlidersHorizontal size={18} />{#if active}<b>{active}</b>{/if}</button>
+		<button class="filt" class:on={panel || active > 0 || archived} aria-expanded={panel} aria-label={tx('Фильтры', 'Filters')} title={tx('Фильтры', 'Filters')} onclick={() => (panel = !panel)}><SlidersHorizontal size={18} />{#if active}<b>{active}</b>{/if}</button>
 		<button class="write" onclick={() => openComposer({ links, kind: scope?.startsWith('hypothesis:') ? 'observation' : null })}>+ {tx('Записать', 'Write')}</button>
 	</div>
 	{#if !panel && active}
 		<p class="act">{tx(`Лента сужена: фильтров — ${active}.`, `The feed is narrowed: ${active} filter(s).`)} <button class="lnk" onclick={reset}>{tx('Показать всё', 'Show all')}</button></p>
+	{/if}
+	{#if archived}
+		<p class="act">{tx('Архив показан: архивные записи — серые, под каждой — «вернуть».', 'The archive is shown: archived entries are grey, each with «restore» under it.')} <button class="lnk" onclick={() => ((archived = false), changed())}>{tx('Скрыть архив', 'Hide the archive')}</button></p>
 	{/if}
 	{#if panel}
 	<div class="kinds" role="radiogroup" aria-label={tx('Тип записи', 'Kind of entry')}>
@@ -178,6 +182,9 @@
 		<button role="radio" aria-checked={only === 'personal'} class:on={only === 'personal'} onclick={() => ((only = only === 'personal' ? '' : 'personal'), (kind = ''), changed())}>{tx('Личные', 'Personal')}</button>
 		<button class="lnk" aria-expanded={filtersOpen} onclick={() => (filtersOpen = !filtersOpen)}>{filtersOpen ? tx('меньше', 'less') : tx('ещё фильтры', 'more filters')}</button>
 	</div>
+	<!-- owner 4.12.2026: «чекбокс „показать архив“ — и он показывает серым в ленте»: the archived among the rest, each with its
+	     way back. On the first level of the filters: it was two taps deep and he did not find it. -->
+	<label class="showarch"><input type="checkbox" bind:checked={archived} onchange={changed} /> {tx('показать архив', 'show the archive')}</label>
 	{#if filtersOpen}
 		<div class="more">
 			<label>{tx('с', 'from')} <input type="date" bind:value={from} onchange={changed} /></label>
@@ -193,7 +200,6 @@
 				</label>
 			{/if}
 			{#if inheritToggle}<label class="check"><input type="checkbox" bind:checked={inherit} onchange={() => (changed(), loadCloud())} /> {tx('включая записи бумаг', 'including the securities\' entries')}</label>{/if}
-			<label class="check"><input type="checkbox" bind:checked={archived} onchange={changed} /> {tx('архив', 'archive')}</label>
 			<label class="check"><input type="checkbox" bind:checked={remind} onchange={changed} /> {tx('с открытым напоминанием', 'with an open reminder')}</label>
 		</div>
 	{/if}
@@ -271,6 +277,13 @@
 		margin: 0;
 		font-size: var(--fs-s);
 		color: var(--muted);
+	}
+	.showarch {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-height: 32px;
+		font-size: var(--fs-s);
 	}
 	.kinds {
 		display: flex;

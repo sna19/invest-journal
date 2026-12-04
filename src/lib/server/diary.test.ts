@@ -90,9 +90,19 @@ describe('T-032 11а: the diary core', () => {
 		expect(feed.map((e) => e.id)).toEqual([id]);
 		expect(feed[0].answers.map((e) => e.id)).toEqual([kid]);
 		expect(feed[0].revisions).toBe(2);
+		// «показать архив»: an archived answer and an archived entry stand in the feed among the rest, marked as such
+		const live = addEntry(s.app, s.market, { body: 'другая запись' })!;
+		setArchived(s.app, kid, true);
+		expect(listEntries(s.app, s.market, {}).items.find((e) => e.id === id)!.answers).toHaveLength(0);
+		expect(listEntries(s.app, s.market, { archived: true }).items.find((e) => e.id === id)!.answers.map((e) => [e.id, e.status])).toEqual([[kid, 'archived']]);
+		setArchived(s.app, kid, false);
 		setArchived(s.app, id, true);
-		expect(listEntries(s.app, s.market, {}).items).toHaveLength(0);
-		expect(listEntries(s.app, s.market, { archived: true }).items).toHaveLength(1);
+		expect(listEntries(s.app, s.market, {}).items.map((e) => e.id)).toEqual([live]);
+		expect(listEntries(s.app, s.market, { archived: true }).items.map((e) => [e.id, e.status]).sort()).toEqual([[id, 'archived'], [live, 'active']].sort());
+		setArchived(s.app, id, false);
+		expect(listEntries(s.app, s.market, {}).items).toHaveLength(2);
+		setArchived(s.app, id, true);
+		deleteEntry(s.app, live, 'удалить');
 		expect(() => deleteEntry(s.app, id, 'да')).toThrow(/УДАЛИТЬ/);
 		deleteEntry(s.app, id, 'удалить');
 		expect(s.app.prepare('select count(*) as n from journal_entries').get()).toEqual({ n: 1 });

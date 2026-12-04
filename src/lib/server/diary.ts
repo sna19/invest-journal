@@ -446,6 +446,10 @@ export interface Filters {
 	/** 'all' — about any hypothesis, or a hypothesis's id */
 	hyp?: string | null;
 	q?: string | null;
+	/**
+	 * owner 4.12.2026 («как вернуть запись из архива? чекбокс „показать архив“ — и он показывает серым в ленте»):
+	 * the archived stand in the feed among the rest, in their own places — entries and answers alike
+	 */
 	archived?: boolean;
 	/** T-032 11г: with a reminder not closed */
 	remind?: boolean;
@@ -483,7 +487,7 @@ export function listEntries(app: Database.Database, market: Database.Database, f
 		if (!s.ids.size) return { items: [], next: null };
 		where.push(`e.id in (${[...s.ids].join(',')})`);
 	}
-	where.push(f.archived ? `e.status = 'archived'` : `e.status = 'active'`);
+	where.push(f.archived ? `e.status in ('active', 'archived')` : `e.status = 'active'`);
 	// a chain shows under its first entry (Д-06): answers are not in the feed by themselves
 	if (!f.q) where.push('e.parent_entry_id is null');
 	if (f.kind && (KINDS as readonly string[]).includes(f.kind)) (where.push('e.kind = ?'), args.push(f.kind));
@@ -510,7 +514,7 @@ export function listEntries(app: Database.Database, market: Database.Database, f
 		)
 		.all(...args, limit + 1) as Row[];
 	const more = rows.length > limit;
-	const items = describe(app, market, rows.slice(0, limit), via);
+	const items = describe(app, market, rows.slice(0, limit), via, !!f.archived);
 	return { items, next: more ? items.at(-1)!.id : null };
 }
 
@@ -555,13 +559,15 @@ export function render(md: string) {
 }
 
 /** the entries with their links (named), tags, moment then → now, answers and the revision count */
-function describe(app: Database.Database, market: Database.Database, rows: Row[], via: Map<number, string>) {
+function describe(app: Database.Database, market: Database.Database, rows: Row[], via: Map<number, string>, withArchived = false) {
 	const m = marketView(market);
 	const nowCache = new Map<string, unknown>();
 	const linksQ = app.prepare('select object_type as type, object_id as id, is_primary as isPrimary from entry_links where entry_id = ?');
 	const tagsQ = app.prepare('select t.id, t.name, t.grp, t.system, t.color from entry_tags x join tags t on t.id = x.tag_id where x.entry_id = ? order by t.system desc, t.name');
 	const ctxQ = app.prepare('select object_type as type, object_id as id, data, restored from entry_context where entry_id = ?');
-	const kidsQ = app.prepare(`select id, created_at as createdAt, kind, body, format, assessment from journal_entries where parent_entry_id = ? and status = 'active' order by created_at, id`);
+	const kidsQ = app.prepare(
+		`select id, created_at as createdAt, kind, body, format, assessment, status from journal_entries where parent_entry_id = ? and status in ('active'${withArchived ? ", 'archived'" : ''}) order by created_at, id`
+	);
 	const revQ = app.prepare('select count(*) as n from entry_revisions where entry_id = ?');
 	// 11б: the decision whose thesis the entry is
 	const decQ = app.prepare(

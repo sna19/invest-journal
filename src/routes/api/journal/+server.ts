@@ -5,7 +5,7 @@ import { addSnapshot } from '#lib/server/snapshots.js';
 import { body, fail } from '#lib/server/respond.js';
 
 /**
- * T-032 11а. GET ?scope=security:12&inherit=0&kind=&only=personal|decisions&tags=1,2&from=&to=&hyp=all|12&q=&archived=1&before=&limit=
+ * T-032 11а. GET ?scope=security:12&inherit=0&kind=&only=personal|decisions&tags=1,2&from=&to=&hyp=all|12&q=&archived=1 (the archived too, among the rest)&before=&limit=
  * — the entries of a place (or all), newest first, with a cursor. POST { kind, body, links: [{type, id, primary}], tags, parentId }.
  */
 export function GET({ url }) {

@@ -118,7 +118,8 @@
 		if (showRevs) revs = (await fetch(`/api/journal/${e.id}/revisions`).then((r) => r.json())).items;
 	}
 	async function archive(on: boolean) {
-		if (await call('POST', `/api/journal/${e.id}`, { action: on ? 'archive' : 'restore' })) (showToast(on ? tx('В архиве', 'Archived') : tx('Возвращено', 'Restored')), onchange());
+		// archived by a slip of the finger: «Отменить» in the bar at the bottom brings it straight back
+		if (await call('POST', `/api/journal/${e.id}`, { action: on ? 'archive' : 'restore' })) (showToast(on ? tx('В архиве', 'Archived') : tx('Возвращено из архива', 'Restored from the archive'), on ? () => void archive(false) : undefined), journalVersion.n++, onchange());
 	}
 	const TYPE: Record<string, [string, string]> = { buy: ['купить', 'buy'], add: ['докупить', 'add'], sell: ['продать', 'sell'], trim: ['сократить', 'trim'], hold: ['держать', 'hold'], skip: ['не покупать', 'not buying'], defer: ['отложить', 'defer'] };
 	const BASIS: Record<string, [string, string]> = { intuition: ['интуиция', 'intuition'], hypothesis: ['гипотеза', 'hypothesis'], model: ['модель', 'model'], consensus: ['консенсус', 'consensus'], mixed: ['смешанное', 'mixed'] };
@@ -140,6 +141,7 @@
 <article class="entry" class:archived={e.status === 'archived'} class:reply>
 	<header>
 		<span class="kind k-{e.kind}">{kindText(e.kind)}</span>
+		{#if e.status === 'archived'}<span class="arch"><ACT.archive size={12} /> {tx('в архиве', 'archived')}</span>{/if}
 		{#if e.step}<button class="stepb" class:done={!!e.stepDoneAt} title={e.stepDoneAt ? tx('Вернуть в открытые шаги', 'Open the step again') : tx('Отметить сделанным', 'Mark as done')} onclick={() => setStep(e.stepDoneAt ? 'open' : 'done')}>{e.stepDoneAt ? tx('✓ шаг сделан', '✓ step done') : tx('☐ следующий шаг', '☐ next step')}</button>{/if}
 		<span class="muted small">{#if reply || (e.lastAt && !sameDay(e.createdAt, e.lastAt))}{shortDay(e.createdAt)}, {/if}{time(e.createdAt)}</span>
 		{#if !reply && e.answers.length}<a class="thread" href="/journal/thread/{e.id}" title={tx('Открыть тему целиком', 'Open the whole thread')}><MessagesSquare size={14} /> {tx('тема', 'thread')} · {e.answers.length + 1}</a>{/if}
@@ -284,8 +286,26 @@
 		flex-direction: column;
 		gap: var(--s2);
 	}
+	/* an archived entry is grey in the feed; its way back (the icons under it) stays in full colour */
+	.entry.archived > :global(:not(footer):not(.del)) {
+		opacity: 0.55;
+		filter: grayscale(1);
+	}
 	.entry.archived {
-		opacity: 0.7;
+		background: var(--surface-2);
+	}
+	.entry.archived.reply {
+		background: none;
+	}
+	.arch {
+		display: inline-flex;
+		align-items: center;
+		gap: 3px;
+		padding: 1px 8px;
+		border: 1px dashed var(--muted);
+		border-radius: var(--r-pill);
+		color: var(--muted);
+		font-size: var(--fs-xs);
 	}
 	header,
 	footer,
