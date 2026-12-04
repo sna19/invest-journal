@@ -10,6 +10,7 @@
 	import ListX from '@lucide/svelte/icons/list-x';
 	import PenLine from '@lucide/svelte/icons/pen-line';
 	import Lightbulb from '@lucide/svelte/icons/lightbulb';
+	import Waypoints from '@lucide/svelte/icons/waypoints';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import StarOff from '@lucide/svelte/icons/star-off';
@@ -108,6 +109,11 @@
 		if (!list.length) return;
 		const ids = list.map((x) => x.id);
 		void goto(ids.length === 1 ? `/new?security=${ids[0]}` : `/new?securities=${ids.join(',')}${group ? `&gname=${encodeURIComponent(group)}` : ''}`);
+	}
+	/** «Что если?» among these alone: a new set of that screen (4.12.2026) */
+	function whatIf(list: SetItem[]) {
+		if (list.length < 2) return;
+		void goto(`/whatif?ids=${list.slice(0, 30).map((x) => x.id).join(',')}`);
 	}
 	async function offList(list: SetItem[]) {
 		if (!curList || !list.length) return;
@@ -256,6 +262,7 @@
 				<div class="tools" role="toolbar" aria-label="{tx('Список', 'List')} «{curList.name}»">
 					<button disabled={!found.length} onclick={() => writeAbout(found)}><PenLine size={16} /> {tx('Запись о списке', 'An entry about the list')}</button>
 					<button disabled={!found.length} onclick={() => hypotheses(found, curList!.name)}><Lightbulb size={16} /> {tx('Гипотезы по списку', 'Hypotheses by the list')}</button>
+					<button disabled={found.length < 2} onclick={() => whatIf(found)}><Waypoints size={16} /> {tx('Что если?', 'What if?')}</button>
 					<button onclick={() => ((naming = 'rename'), (listName = curList!.name))}><Pencil size={16} /> {tx('Переименовать', 'Rename')}</button>
 					<button class="danger" onclick={dropList}><Trash2 size={16} /> {tx('Удалить список', 'Delete the list')}</button>
 				</div>
@@ -266,6 +273,7 @@
 					<p class="head"><b class="count">{tx('Выбрано', 'Chosen')}: {chosen.length}</b><button class="all" onclick={() => (sel = allChosen ? [] : found.map((x) => x.id))}>{allChosen ? tx('Снять выбор', 'Choose none') : tx('Выбрать все', 'Choose all')}</button></p>
 					<button disabled={!chosen.length} title={tx('Запись дневника обо всех выбранных', 'A diary entry about all the chosen')} onclick={() => writeAbout(chosen)}><PenLine size={16} /> {tx('Запись', 'Entry')}</button>
 					<button disabled={!chosen.length} title={tx('Одна форма — гипотеза для каждой выбранной', 'One form — a hypothesis for each of the chosen')} onclick={() => hypotheses(chosen, curList?.name ?? '')}><Lightbulb size={16} /> {tx('Гипотезы', 'Hypotheses')}</button>
+					<button disabled={chosen.length < 2} title={tx('Карта связей только между выбранными; портфели прикрепляются там же', 'A map of ties among the chosen alone; portfolios are attached there')} onclick={() => whatIf(chosen)}><Waypoints size={16} /> {tx('Что если?', 'What if?')}</button>
 					<button disabled={!chosen.length} onclick={() => openListPicker(chosen.map((x) => x.id), papers(chosen.length))}><ListPlus size={16} /> {tx('В список…', 'To a list…')}</button>
 					{#if curList}<button disabled={!chosen.length} onclick={() => offList(chosen)}><ListX size={16} /> {tx('Из списка', 'Off the list')}</button>{/if}
 					<button class="danger" disabled={!chosen.length} onclick={() => unpickMany(chosen)}><StarOff size={16} /> {tx('Снять отметки', 'Unpick')}</button>

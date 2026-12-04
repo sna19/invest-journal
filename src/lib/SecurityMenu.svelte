@@ -117,8 +117,8 @@
 				<button onclick={toList}><ListPlus size={20} /><span>{tx('В отмеченные: список…', 'To the picked: a list…')}{#if lists.length}{' '}<small>{lists.map((l) => l.name).join(', ')}</small>{/if}</span></button>
 				<button onclick={() => setPicked(id, !on, 'меню')}><Star size={20} fill={on ? 'currentColor' : 'none'} /><span>{on ? tx('Снять отметку', 'Unpick') : tx('Отметить', 'Pick')}</span></button>
 				<hr />
-				<!-- owner 4.12.2026: «Что если?» — where the security would stand on the portfolio's map of ties if it were bought -->
-				<a href="/portfolio/risk?p=all&add={id}" onclick={() => (open = false)}><Waypoints size={20} /><span>{tx('Что если? На карте связей портфеля', 'What if? On the portfolio\'s map of ties')}</span></a>
+				<!-- owner 4.12.2026: «в любой акции, в любом окне я могу послать её в „Что если?“» — into the working set of that screen -->
+				<a href="/whatif?add={id}" onclick={() => (open = false)}><Waypoints size={20} /><span>{tx('Что если? — на карту связей', 'What if? — onto the map of ties')}</span></a>
 				<a href="/tags?g=stocks&v=list" onclick={() => (open = false)}><Tags size={20} /><span>{tx('Теги бумаг', 'Tags of securities')}</span></a>
 				<a href={tradingViewUrl(exchange, symbol)} target="_blank" rel="noopener noreferrer" onclick={() => (open = false)}><ChartCandlestick size={20} /><span>{tx('График на TradingView', 'The chart on TradingView')}</span></a>
 			</nav>

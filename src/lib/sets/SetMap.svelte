@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { SECTORS } from '../allocation.js';
 	import { onMount } from 'svelte';
-	import { tx } from '../i18n.js';
+	import { loc, tx } from '../i18n.js';
+	import { stats } from '../risk.js';
 	import Sheet from '../Sheet.svelte';
 	import TickerSearch, { type Security } from '../TickerSearch.svelte';
 	import type { SetItem } from './types.js';
@@ -14,7 +15,11 @@
 	 * Owner 27.11.2026: the same widget everywhere — the portfolios can be joined to the set by their buttons, any share
 	 * added with «+», any member taken off the map with ×; the choice is remembered on the device under `storeKey`.
 	 */
-	let { items: base, storeKey = null }: { items: SetItem[]; storeKey?: string | null } = $props();
+	/**
+	 * 4.12.2026, «Что если?» as a screen of its own: `summary` — the answer in words above the map (how many
+	 * independent bets the set makes, which pairs are one bet); `clearable` — «Очистить» takes everything off.
+	 */
+	let { items: base, storeKey = null, summary = false, clearable = false }: { items: SetItem[]; storeKey?: string | null; summary?: boolean; clearable?: boolean } = $props();
 	type Port = { id: number; name: string; kind: string; auto_source_id: number | null; archived_at?: string | null };
 	let ports = $state<Port[]>([]);
 	let portsOn = $state<number[]>([]);
@@ -111,6 +116,28 @@
 			.sort((a, b) => b.c - a.c)
 			.slice(0, 3);
 	});
+	// the set as a portfolio of equal parts: its independent bets (the same count as «Риск портфеля») and the pairs
+	// that are in fact one bet
+	const answer = $derived.by(() => {
+		if (!summary || !map || map.ids.length < 2) return null;
+		const n = map.ids.length;
+		const cov = map.corr.map((r, i) => r.map((c, j) => c * map!.vol[i] * map!.vol[j]));
+		const known = map.vol.every((v) => v > 0);
+		const bets = known ? stats(cov, map.ids.map(() => 1 / n)).bets : null;
+		const twins = [...map.links].sort((a, b) => b[2] - a[2]).map(([a, b, c]) => ({ a: map!.ids[a], b: map!.ids[b], c }));
+		// the least tied to the rest: what adds a bet of its own
+		const lone = map.ids
+			.map((id, i) => ({ id, top: Math.max(...map!.corr[i].filter((_, j) => j !== i)) }))
+			.sort((x, y) => x.top - y.top)[0];
+		return { n, bets, twins, lone };
+	});
+	function clearAll() {
+		portsOn = [];
+		extra = [];
+		hidden = base.map((x) => x.id);
+		selected = null;
+		remember();
+	}
 	const heat = (c: number) => (c >= 0 ? `color-mix(in srgb, var(--down) ${Math.round(c * 85)}%, var(--surface))` : `color-mix(in srgb, var(--series-1) ${Math.round(-c * 85)}%, var(--surface))`);
 </script>
 
@@ -119,6 +146,7 @@
 		<button class:on={portsOn.includes(p.id)} aria-pressed={portsOn.includes(p.id)} onclick={() => togglePort(p.id)}>{p.name}</button>
 	{/each}
 	<button class="add" onclick={() => (picking = true)}>+ {tx('акция', 'share')}</button>
+	{#if clearable && (items.length || portsOn.length)}<button class="clear" onclick={clearAll}>{tx('Очистить', 'Clear')}</button>{/if}
 </div>
 <div class="members">
 	{#each items as it (it.id)}
@@ -142,6 +170,28 @@
 {:else if !map}
 	<p class="muted small">{tx('Для карты нужно хотя бы две бумаги с историей цен.', 'The map needs at least two securities with price history.')}</p>
 {:else}
+	{#if answer}
+		<div class="answer">
+			<p class="big">
+				{#if answer.bets !== null}{tx('Независимых ставок', 'Independent bets')}: <b>{answer.bets.toLocaleString(loc(), { maximumFractionDigits: 1 })}</b> {tx('из', 'of')} {answer.n}{:else}{tx('Бумаг на карте', 'Securities on the map')}: <b>{answer.n}</b>{/if}
+			</p>
+			<p class="muted small">{tx('Если разложить деньги поровну между этими бумагами. Чем ближе число к количеству бумаг, тем меньше они повторяют друг друга.', 'With the money split evenly between these securities. The closer the number is to their count, the less they repeat each other.')}</p>
+			{#if answer.twins.length}
+				<p class="small"><b>{tx('Одна ставка под разными тикерами', 'One bet under different tickers')}</b> ({tx('связь выше 0,7', 'a tie above 0.7')}):</p>
+				<ul>
+					{#each answer.twins.slice(0, 6) as t (t.a + '-' + t.b)}
+						<li><a href="/security/{t.a}"><b>{itemOf(t.a)?.symbol}</b></a> {tx('и', 'and')} <a href="/security/{t.b}"><b>{itemOf(t.b)?.symbol}</b></a> <span class="nm">{itemOf(t.a)?.name} · {itemOf(t.b)?.name}</span> <span class="c">{num(t.c, 2)}</span></li>
+					{/each}
+				</ul>
+				{#if answer.twins.length > 6}<p class="muted small">{tx(`и ещё ${answer.twins.length - 6} — в таблице ниже`, `and ${answer.twins.length - 6} more — in the table below`)}</p>{/if}
+			{:else}
+				<p class="small">{tx('Сильных связей (выше 0,7) нет: ни одна пара не дублирует другую.', 'No strong ties (above 0.7): no pair repeats another.')}</p>
+			{/if}
+			{#if answer.lone && answer.n > 2}
+				<p class="small">{tx('Меньше всех связана с остальными', 'The least tied to the rest')}: <a href="/security/{answer.lone.id}"><b>{itemOf(answer.lone.id)?.symbol}</b></a> <span class="muted">{itemOf(answer.lone.id)?.name} · {tx('самая сильная связь', 'its strongest tie')} {num(answer.lone.top, 2)}</span></p>
+			{/if}
+		</div>
+	{/if}
 	<svg class="map" viewBox="0 0 100 100" role="img" aria-label={tx('Карта связей', 'Map of ties')}>
 		{#each map.links as [a, b, c] (a + '-' + b)}
 			{@const pa = px(a)}
@@ -262,6 +312,44 @@
 	}
 	.small {
 		font-size: var(--fs-xs);
+	}
+	/* «Что если?»: the answer in words above the map */
+	.answer {
+		margin: var(--s2) 0 var(--s3);
+		padding: var(--s3);
+		border-radius: var(--r2);
+		background: var(--surface-2);
+	}
+	.answer p {
+		margin: 0 0 4px;
+	}
+	.answer .big {
+		font-size: var(--fs-m);
+	}
+	.answer .big b {
+		font-size: var(--fs-l);
+	}
+	.answer ul {
+		display: grid;
+		gap: 2px;
+		margin: 2px 0 var(--s2);
+		padding: 0;
+		list-style: none;
+		font-size: var(--fs-s);
+	}
+	.answer li {
+		display: flex;
+		align-items: baseline;
+		gap: 6px;
+	}
+	.answer a {
+		color: var(--link);
+		text-decoration: none;
+	}
+	.clear {
+		margin-inline-start: auto;
+		border-style: dashed !important;
+		color: var(--muted) !important;
 	}
 	/* the circle tapped: who it is, and who moves with it — a ticker never stands without its name */
 	.ties {
