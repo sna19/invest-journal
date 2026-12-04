@@ -50,6 +50,29 @@ export interface HypothesisInput {
 
 export type Errors = Partial<Record<keyof HypothesisInput | 'form', string>>;
 
+/**
+ * What a hypothesis is saved with where the owner said nothing (4.12.2026: «открывая гипотезу, я в лучшем случае
+ * заполняю своё личное мнение… минимум информации по умолчанию, заполняются автоматически; даже если я ничего не
+ * написал, я могу добавить»). Only the security must be chosen. The rest: the source — his own idea, the signal —
+ * an opinion, the direction — up, the term — the form's default; and the two sentences the journal used to demand
+ * are written for him in the terms the journal judges by anyway — the security against its benchmark by the end
+ * of the term. His own words, when he writes them, stand instead.
+ */
+export const autoThesis = (symbol: string, direction: string | null | undefined) => (direction === 'short' ? `${symbol} отстанет от своего бенчмарка за срок` : `${symbol} обгонит свой бенчмарк за срок`);
+export const autoInvalidation = (symbol: string, direction: string | null | undefined) =>
+	direction === 'short' ? `К концу срока ${symbol} не отстала от своего бенчмарка` : `К концу срока ${symbol} не обогнала свой бенчмарк`;
+export function withDefaults(i: HypothesisInput, d: { ownSourceId: number | null; symbol: string | null }): HypothesisInput {
+	const direction = i.direction || 'long';
+	return {
+		...i,
+		sourceId: i.sourceId || d.ownSourceId,
+		signalType: i.signalType || 'opinion',
+		direction,
+		thesis: i.thesis?.trim() || (d.symbol ? autoThesis(d.symbol, direction) : i.thesis),
+		invalidation: i.invalidation?.trim() || (d.symbol ? autoInvalidation(d.symbol, direction) : i.invalidation)
+	};
+}
+
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** The date in Israel: a hypothesis is written «in the day of reading» there (section 17). */
@@ -128,12 +151,9 @@ export function validate(i: HypothesisInput, today: string, partial = false): Er
 	if (i.signalType && !SIGNAL_TYPES.some((t) => t.id === i.signalType)) e.signalType = 'Неизвестный тип сигнала';
 	need('direction', i.direction, 'Рост или падение?');
 	if (i.direction && i.direction !== 'long' && i.direction !== 'short') e.direction = 'Рост или падение?';
-	const thesis = i.thesis?.trim() ?? '';
-	need('thesis', thesis, 'Одна фраза: что утверждает источник');
-	if (thesis.length > 300) e.thesis = 'Тезис — одной фразой, до 300 знаков';
-	const inv = i.invalidation?.trim() ?? '';
-	need('invalidation', inv, 'Когда вы признаете, что гипотеза не сработала?');
-	if (inv.length > 300) e.invalidation = 'До 300 знаков';
+	// 4.12.2026: the thesis and «я неправ, если…» may be left empty — they are written for the owner (withDefaults)
+	if ((i.thesis?.trim() ?? '').length > 300) e.thesis = 'Тезис — одной фразой, до 300 знаков';
+	if ((i.invalidation?.trim() ?? '').length > 300) e.invalidation = 'До 300 знаков';
 	const c = num(i.confidencePct);
 	if (c !== null && (!Number.isInteger(c) || c < 1 || c > 99)) e.confidencePct = 'Целое число от 1 до 99 или пусто';
 	if (i.mode && i.mode !== 'sim' && i.mode !== 'real') e.mode = 'Симуляция или реальные деньги';

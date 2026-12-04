@@ -10,12 +10,19 @@
 	import HelpIcon from '#lib/HelpIcon.svelte';
 	import TickerSearch, { type Security } from '#lib/TickerSearch.svelte';
 	import { showToast } from '#lib/toast.svelte.js';
-	import { HORIZONS, SIGNAL_TYPES, israelDate, normalizeUrl, validate, type Errors, type HypothesisInput } from '#lib/hypothesis.js';
+	import Fold from '#lib/Fold.svelte';
+	import { HORIZONS, SIGNAL_TYPES, autoInvalidation, autoThesis, horizonFor, israelDate, normalizeUrl, validate, withDefaults, type Errors, type HypothesisInput } from '#lib/hypothesis.js';
 
 	/**
 	 * Spec sections 2, 13 and 17 — a new hypothesis in under a minute from the phone: the link picks the source,
 	 * the author is suggested, the term is 3 months unless the article names one, the mode is simulation.
 	 * /new?url=… comes from the iPhone shortcut «В журнал гипотез» with the link filled in.
+	 *
+	 * 4.12.2026 (owner: «открывая гипотезу, я в лучшем случае заполняю своё личное мнение, но на странице такое
+	 * количество разделов и кнопок, что теряется всё желание добавлять»): the screen shows the least a hypothesis
+	 * needs — the security, an opinion (optional), the direction, the group — and «Сохранить». Everything else is
+	 * filled in by itself and folded by theme, one line each with what it holds: the source (the article, the paper,
+	 * the author, the kind of signal — all in one place), the term, «я неправ, если…», confidence and money, tags.
 	 */
 	interface Source {
 		id: number;
@@ -34,8 +41,9 @@
 	let articleTitle = $state('');
 	let author = $state('');
 	let security = $state<Security | null>(null);
-	let signalType = $state<string | null>(null);
-	let direction = $state<'long' | 'short' | null>(null);
+	// what is not chosen is an opinion that the security will rise: the commonest hypothesis, one tap from any other
+	let signalType = $state<string | null>('opinion');
+	let direction = $state<'long' | 'short' | null>('long');
 	let directionSource = $state<'article' | 'mine'>('article');
 	let horizon = $state<string>('none');
 	let horizonDate = $state('');
@@ -73,7 +81,8 @@
 		return '';
 	});
 	let tags = $state('');
-	let more = $state(false);
+	/** the source's fold opens by itself where the form came with a link or with a group's words: there is something to look at */
+	let showSource = $state(false);
 	/** spec section 14 question: a security the price provider does not know — warn when it is chosen */
 	let noPrices = $state(false);
 
@@ -92,6 +101,8 @@
 	async function choose(s: Security) {
 		security = s;
 		noPrices = false;
+		// «проверьте отмеченные поля» was about the security not chosen
+		formError = undefined;
 		const r = await fetch(`/api/securities/${s.id}`).then((r) => r.json()).catch(() => null);
 		if (security?.id === s.id) noPrices = r?.priceStatus === 'none';
 	}
@@ -128,13 +139,35 @@
 		tags,
 		groupId
 	});
+	// only the security must be chosen: what is left empty is filled in — the same way the server does it
+	const ownId = $derived(sources.find((x) => x.kind === 'own')?.id ?? null);
+	const symbol = $derived(bulk ? null : (security?.symbol ?? null));
+	const checked = $derived(withDefaults(input, { ownSourceId: ownId, symbol: symbol ?? (bulk ? (many[0]?.symbol ?? null) : null) }));
 	// section 13: errors show at the field while typing, not only after «Сохранить»
-	const errors = $derived<Errors>({ ...validate(input, today, !submitted), ...serverErrors });
+	const errors = $derived<Errors>({ ...validate(checked, today, !submitted), ...serverErrors });
+	// what each folded part holds, in a line
+	const autoT = $derived(symbol ? autoThesis(symbol, direction) : null);
+	const autoI = $derived(symbol ? autoInvalidation(symbol, direction) : null);
+	const sourceSummary = $derived(
+		own || !sourceId
+			? tx('своя идея', 'my own idea')
+			: [tl(sources.find((x) => x.id === sourceId)?.name ?? ''), author.trim(), tl(SIGNAL_TYPES.find((t) => t.id === (signalType ?? 'opinion'))?.label ?? '').toLowerCase()].filter(Boolean).join(' · ')
+	);
+	const termSummary = $derived.by(() => {
+		if (period) return `${tx('по группе', 'by the group')}: ${period.start > today ? day(period.start) : tx('сегодня', 'today')} → ${day(period.end)}`;
+		if (horizon === 'date') return horizonDate ? `${tx('до', 'until')} ${day(horizonDate)}` : tx('дата не выбрана', 'no date chosen');
+		const h = HORIZONS.find((x) => x.id === horizon) ?? HORIZONS[0];
+		return `${h.id === 'none' ? tx('по умолчанию: 3 мес', 'the default: 3 months') : tl(h.label)} · ${tx('до', 'until')} ${day(horizonFor(horizon, null, today).horizonDate)}`;
+	});
+	const wrongSummary = $derived(invalidation.trim() || (autoI ? `${tx('само', 'by itself')}: «${autoI}»` : tx('заполнится само', 'filled in by itself')));
+	const moneySummary = $derived([mode === 'sim' ? tx('симуляция', 'simulation') : tx('реальные деньги', 'real money'), mode === 'real' && amount.trim() ? `${amount.trim()}${security ? ` ${security.currency}` : ''}` : '', confidencePct.trim() ? `${tx('уверенность', 'confidence')} ${confidencePct.trim()}%` : ''].filter(Boolean).join(' · '));
 	const unit = $derived(security ? (security.priceUnit === 'ILA' ? tx('агорот', 'agorot') : security.currency) : '');
 
 	onMount(async () => {
 		const r = await fetch('/api/sources').then((r) => r.json()).catch(() => ({ items: [] }));
 		sources = r.items;
+		// no source chosen is the owner's own idea
+		if (sourceId === null) sourceId = sources.find((x) => x.kind === 'own')?.id ?? null;
 		const gname = (page.url.searchParams.get('gname') ?? '').trim().slice(0, 80);
 		const loaded = fetch('/api/hypothesis-groups').then(async (g) => g.ok && (groups = (await g.json()).items)).catch(() => {});
 		const ids = [...new Set((page.url.searchParams.get('securities') ?? '').split(',').map(Number).filter((x) => Number.isInteger(x) && x > 0))].slice(0, 50);
@@ -182,6 +215,7 @@
 		const fromShare = page.url.searchParams.get('url') ?? page.url.searchParams.get('text');
 		if (fromShare) {
 			url = extractUrl(fromShare) ?? fromShare;
+			showSource = true;
 			await lookup();
 		}
 		loadAuthors();
@@ -269,12 +303,15 @@
 		invalidation = t.invalidation;
 		mode = t.mode === 'real' ? 'real' : 'sim';
 		tags = t.tags ?? '';
+		showSource = true;
 		template = { symbol: t.symbol, group: g.name };
 	}
 	function clearTemplate() {
 		url = articleTitle = author = thesis = invalidation = tags = '';
-		signalType = direction = null;
+		signalType = 'opinion';
+		direction = 'long';
 		directionSource = 'article';
+		sourceId = ownId;
 		template = null;
 	}
 	function setSignal(t: string) {
@@ -286,7 +323,7 @@
 		submitted = true;
 		serverErrors = {};
 		formError = undefined;
-		if (Object.keys(validate(input, today)).length || groupError) {
+		if (Object.keys(validate(checked, today)).length || groupError) {
 			formError = tx('Проверьте отмеченные поля', 'Check the marked fields');
 			document.querySelector('.err')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
 			return;
@@ -335,8 +372,8 @@
 				articleId = j.articleId;
 				security = null;
 				noPrices = false;
-				signalType = null;
-				direction = null;
+				signalType = 'opinion';
+				direction = 'long';
 				directionSource = 'article';
 				horizon = 'none';
 				horizonDate = '';
@@ -382,50 +419,7 @@
 		save(false);
 	}}
 >
-	<!-- 1. the article -->
-	<section class="group">
-		<label class="lbl" for="url">{tx('Ссылка на статью', 'Article link')}</label>
-		<input
-			id="url"
-			type="url"
-			inputmode="url"
-			autocomplete="off"
-			autocapitalize="off"
-			placeholder={tx('https://…  (пусто — своя идея)', 'https://…  (empty — own idea)')}
-			bind:value={url}
-			onchange={lookup}
-			onpaste={() => setTimeout(lookup, 0)}
-		/>
-		{#if errors.url}<p class="err">{tl(errors.url)}</p>{/if}
-		{#if metaLoading}<p class="hint">{tx('Ищу источник и заголовок…', 'Looking for the source and title…')}</p>{/if}
-		{#if url && (articleTitle || !metaLoading)}
-			<input class="title-in" aria-label={tx('Заголовок статьи', 'Article title')} placeholder={tx('Заголовок (необязательно)', 'Title (optional)')} bind:value={articleTitle} />
-		{/if}
-
-		<div class="lbl-row"><span class="lbl">{tx('Источник', 'Source')}</span>{#if sourceAuto && sourceName}<span class="hint">{tx('по ссылке', 'from the link')}</span>{/if}</div>
-		<div class="chips" role="radiogroup" aria-label={tx('Источник', 'Source')}>
-			{#each sources as s (s.id)}
-				<button type="button" role="radio" aria-checked={sourceId === s.id} class:on={sourceId === s.id} onclick={() => pickSource(s.id)}>{tl(s.name)}</button>
-			{/each}
-			{#if newSource === null}
-				<button type="button" class="add" onclick={() => (newSource = '')}>+ {tx('другой', 'other')}</button>
-			{/if}
-		</div>
-		{#if newSource !== null}
-			<div class="inline">
-				<!-- svelte-ignore a11y_autofocus -->
-				<input aria-label={tx('Новый источник', 'New source')} placeholder={tx('Название источника', 'Source name')} bind:value={newSource} autofocus />
-				<button type="button" class="small" onclick={addSource}>{tx('Добавить', 'Add')}</button>
-			</div>
-		{/if}
-		{#if errors.sourceId}<p class="err">{tl(errors.sourceId)}</p>{/if}
-
-		<label class="lbl" for="author">{tx('Автор', 'Author')} <span class="hint">{tx('аналитик или инвестдом, а не журналист', 'an analyst or an investment house, not a journalist')}</span></label>
-		<input id="author" list="authors" autocomplete="off" placeholder={tx('Например, Morgan Stanley', 'For example, Morgan Stanley')} bind:value={author} />
-		<datalist id="authors">{#each authors as a (a)}<option value={a}></option>{/each}</datalist>
-	</section>
-
-	<!-- 2. the security -->
+	<!-- the least a hypothesis needs: the security, an opinion if there is one, the direction, the group -->
 	<section class="group">
 		{#if bulk}
 			<div class="lbl-row"><span class="lbl">{tx('Бумаги', 'Securities')} · {many.length}</span></div>
@@ -454,23 +448,11 @@
 				{tx('У поставщика цен нет этой бумаги: гипотеза запишется, но цена входа и результат не появятся. Если есть такая же бумага на другой бирже — лучше выбрать её.', 'The price provider does not have this security: the hypothesis is saved, but no entry price or result will appear. If the same security trades on another exchange — better choose that.')}
 			</p>
 		{/if}
-	</section>
 
-	<!-- 3. what the source says -->
-	<section class="group">
-		<div class="lbl-row">
-			<span class="lbl">{tx('Тип сигнала', 'Signal type')}</span>
-			<HelpIcon topicKey="hypothesis.signal_type" label={tx('тип сигнала', 'signal type')} />
-		</div>
-		<div class="seg four" role="radiogroup" aria-label={tx('Тип сигнала', 'Signal type')}>
-			{#each SIGNAL_TYPES as t (t.id)}
-				<button type="button" role="radio" aria-checked={signalType === t.id} class:on={signalType === t.id} onclick={() => setSignal(t.id)}>{tl(t.label)}</button>
-			{/each}
-		</div>
-		{#if signalType}<p class="hint">{tl(SIGNAL_TYPES.find((t) => t.id === signalType)?.hint)}</p>{/if}
-		{#if errors.signalType}<p class="err">{tl(errors.signalType)}</p>{/if}
+		<label class="lbl" for="thesis">{own ? tx('Моё мнение', 'My opinion') : tx('Тезис — что утверждает источник', 'Thesis — what the source claims')} <span class="hint">{tx('необязательно', 'optional')}</span></label>
+		<textarea id="thesis" rows="2" maxlength="300" placeholder={bulk ? tx('Одной фразой. Пусто — у каждой бумаги запишется своё: «… обгонит свой бенчмарк за срок»', 'In one sentence. Empty — each security gets its own: «… will beat its benchmark over the term»') : autoT ? tx(`Пусто — запишется: «${autoT}»`, 'In one sentence. Empty — the default one is written') : tx('Одной фразой — почему', 'In one sentence — why')} bind:value={thesis}></textarea>
+		{#if errors.thesis}<p class="err">{tl(errors.thesis)}</p>{/if}
 
-		<span class="lbl">{tx('Направление', 'Direction')}</span>
 		<div class="seg" role="radiogroup" aria-label={tx('Направление', 'Direction')}>
 			<button type="button" role="radio" aria-checked={direction === 'long'} class:on={direction === 'long'} onclick={() => (direction = 'long')}
 				><ArrowUpRight size={18} /> {tx('Рост', 'Up')}</button
@@ -480,32 +462,26 @@
 			>
 		</div>
 		{#if errors.direction}<p class="err">{tl(errors.direction)}</p>{/if}
-		{#if own}
-			<p class="hint">{tx('Собственная идея — направление ваше.', 'Own idea — the direction is yours.')}</p>
-		{:else if signalType === 'news'}
-			<p class="hint">{tx('Для новости направление — ваше толкование.', 'For news the direction is your reading.')}</p>
-		{:else}
-			<div class="seg small-seg" role="radiogroup" aria-label={tx('Откуда направление', 'Where the direction comes from')}>
-				<button type="button" role="radio" aria-checked={directionSource === 'article'} class:on={directionSource === 'article'} onclick={() => (directionSource = 'article')}>{tx('Из статьи', 'From the article')}</button>
-				<button type="button" role="radio" aria-checked={directionSource === 'mine'} class:on={directionSource === 'mine'} onclick={() => (directionSource = 'mine')}>{tx('Моё толкование', 'My reading')}</button>
-			</div>
-		{/if}
 
+		<!-- the group: one tap -->
 		<div class="lbl-row">
-			<label class="lbl" for="grp">{tx('Группа', 'Group')}</label>
+			<span class="lbl">{tx('Группа', 'Group')}</span>
 			<HelpIcon topicKey="groups.period" label={tx('группа и её срок', 'a group and its period')} />
 		</div>
-		<select id="grp" bind:value={groupChoice}>
-			<option value={null}>{tx('Без группы', 'Not in a group')}</option>
-			{#each groups as g (g.id)}<option value={g.id}>{g.name}{g.startDate && g.endDate ? ` · ${day(g.startDate)} – ${day(g.endDate)}` : ''}</option>{/each}
-			<option value="new">+ {tx('Новая группа…', 'A new group…')}</option>
-		</select>
+		<div class="chips row" role="radiogroup" aria-label={tx('Группа', 'Group')}>
+			<button type="button" role="radio" aria-checked={groupChoice === null} class:on={groupChoice === null} onclick={() => (groupChoice = null)}>{tx('без группы', 'no group')}</button>
+			{#each groups as g (g.id)}
+				<button type="button" role="radio" aria-checked={groupChoice === g.id} class:on={groupChoice === g.id} title={g.startDate && g.endDate ? `${day(g.startDate)} – ${day(g.endDate)}` : undefined} onclick={() => (groupChoice = g.id)}>{g.name}</button>
+			{/each}
+			<button type="button" role="radio" aria-checked={groupChoice === 'new'} class="add" class:on={groupChoice === 'new'} onclick={() => (groupChoice = 'new')}>+ {tx('новая', 'new')}</button>
+		</div>
 		{#if typeof groupChoice === 'number' && !template && (groups.find((g) => g.id === groupChoice)?.n ?? 0) > 0}
 			<button type="button" class="link" onclick={() => useTemplate(groupChoice as number)}>{tx('Заполнить как в последней гипотезе этой группы', 'Fill in as in this group\'s latest hypothesis')}</button>
 		{/if}
 		{#if groupChoice === 'new'}
 			<div class="gnew">
-				<input aria-label={tx('Название группы', 'The group\'s name')} maxlength="80" placeholder={tx('Название: «На 2027 год»', 'Name: «For 2027»')} bind:value={gName} />
+				<!-- svelte-ignore a11y_autofocus -->
+				<input aria-label={tx('Название группы', 'The group\'s name')} maxlength="80" autofocus placeholder={tx('Название: «На 2027 год»', 'Name: «For 2027»')} bind:value={gName} />
 				<div class="dates">
 					<label>{tx('Начало', 'Start')}<input type="date" bind:value={gStart} /></label>
 					<label>{tx('Конец', 'End')}<input type="date" min={today} bind:value={gEnd} /></label>
@@ -514,51 +490,117 @@
 				{#if submitted && groupError}<p class="err">{groupError}</p>{/if}
 			</div>
 		{/if}
+	</section>
 
-		<div class="lbl-row">
-			<span class="lbl">{own || period ? tx('Срок', 'Horizon') : tx('Срок из статьи', 'Horizon from the article')}</span>
-			<HelpIcon topicKey="hypothesis.horizon" label={tx('срок', 'horizon')} />
+	<!-- everything else is filled in by itself: one line each, by theme; opened only to change it -->
+	<div class="folds">
+	<p class="auto">{tx('Заполнено само — открой, чтобы изменить', 'Filled in by itself — open to change')} <HelpIcon topicKey="hypothesis.new" label={tx('новая гипотеза', 'a new hypothesis')} /></p>
+
+	<!-- the source: the article, the paper, the author, what kind of signal it is — all in one place -->
+	<Fold compact key="new-source" title={tx('Источник', 'Source')} summary={sourceSummary} open={false} force={showSource || (submitted && !!(errors.url || errors.sourceId || errors.signalType || errors.targetPrice))}>
+		<label class="lbl" for="url">{tx('Ссылка на статью', 'Article link')}</label>
+		<input
+			id="url"
+			type="url"
+			inputmode="url"
+			autocomplete="off"
+			autocapitalize="off"
+			placeholder={tx('https://…  (пусто — своя идея)', 'https://…  (empty — own idea)')}
+			bind:value={url}
+			onchange={lookup}
+			onpaste={() => setTimeout(lookup, 0)}
+		/>
+		{#if errors.url}<p class="err">{tl(errors.url)}</p>{/if}
+		{#if metaLoading}<p class="hint">{tx('Ищу источник и заголовок…', 'Looking for the source and title…')}</p>{/if}
+		{#if url && (articleTitle || !metaLoading)}
+			<input class="title-in" aria-label={tx('Заголовок статьи', 'Article title')} placeholder={tx('Заголовок (необязательно)', 'Title (optional)')} bind:value={articleTitle} />
+		{/if}
+
+		<div class="lbl-row"><span class="lbl">{tx('Кто говорит', 'Who says it')}</span>{#if sourceAuto && sourceName}<span class="hint">{tx('по ссылке', 'from the link')}</span>{/if}</div>
+		<div class="chips" role="radiogroup" aria-label={tx('Источник', 'Source')}>
+			{#each sources as s (s.id)}
+				<button type="button" role="radio" aria-checked={sourceId === s.id} class:on={sourceId === s.id} onclick={() => pickSource(s.id)}>{tl(s.name)}</button>
+			{/each}
+			{#if newSource === null}
+				<button type="button" class="add" onclick={() => (newSource = '')}>+ {tx('другой', 'other')}</button>
+			{/if}
 		</div>
+		{#if newSource !== null}
+			<div class="inline">
+				<!-- svelte-ignore a11y_autofocus -->
+				<input aria-label={tx('Новый источник', 'New source')} placeholder={tx('Название источника', 'Source name')} bind:value={newSource} autofocus />
+				<button type="button" class="small" onclick={addSource}>{tx('Добавить', 'Add')}</button>
+			</div>
+		{/if}
+		{#if errors.sourceId}<p class="err">{tl(errors.sourceId)}</p>{/if}
+
+		{#if !own}
+			<label class="lbl" for="author">{tx('Автор', 'Author')} <span class="hint">{tx('аналитик или инвестдом, а не журналист', 'an analyst or an investment house, not a journalist')}</span></label>
+			<input id="author" list="authors" autocomplete="off" placeholder={tx('Например, Morgan Stanley', 'For example, Morgan Stanley')} bind:value={author} />
+			<datalist id="authors">{#each authors as a (a)}<option value={a}></option>{/each}</datalist>
+
+			<div class="lbl-row">
+				<span class="lbl">{tx('Тип сигнала', 'Signal type')}</span>
+				<HelpIcon topicKey="hypothesis.signal_type" label={tx('тип сигнала', 'signal type')} />
+			</div>
+			<div class="seg four" role="radiogroup" aria-label={tx('Тип сигнала', 'Signal type')}>
+				{#each SIGNAL_TYPES as t (t.id)}
+					<button type="button" role="radio" aria-checked={signalType === t.id} class:on={signalType === t.id} onclick={() => setSignal(t.id)}>{tl(t.label)}</button>
+				{/each}
+			</div>
+			{#if signalType}<p class="hint">{tl(SIGNAL_TYPES.find((t) => t.id === signalType)?.hint)}</p>{/if}
+			{#if errors.signalType}<p class="err">{tl(errors.signalType)}</p>{/if}
+
+			{#if signalType === 'news'}
+				<p class="hint">{tx('Для новости направление — ваше толкование.', 'For news the direction is your reading.')}</p>
+			{:else}
+				<span class="lbl">{tx('Откуда направление', 'Where the direction comes from')}</span>
+				<div class="seg small-seg" role="radiogroup" aria-label={tx('Откуда направление', 'Where the direction comes from')}>
+					<button type="button" role="radio" aria-checked={directionSource === 'article'} class:on={directionSource === 'article'} onclick={() => (directionSource = 'article')}>{tx('Из статьи', 'From the article')}</button>
+					<button type="button" role="radio" aria-checked={directionSource === 'mine'} class:on={directionSource === 'mine'} onclick={() => (directionSource = 'mine')}>{tx('Моё толкование', 'My reading')}</button>
+				</div>
+			{/if}
+
+			{#if !bulk}
+				<label class="lbl" for="tp">{tx('Целевая цена из статьи', 'Target price from the article')}{#if unit}, {unit}{/if} <span class="hint">{tx('необязательно', 'optional')}</span></label>
+				<input id="tp" class="narrow" type="text" inputmode="decimal" placeholder="—" bind:value={targetPrice} />
+				{#if errors.targetPrice}<p class="err">{tl(errors.targetPrice)}</p>{/if}
+			{/if}
+		{:else}
+			<p class="hint">{tx('Своя идея: направление и срок — твои. Есть статья — вставь ссылку или выбери издание: появятся автор, тип сигнала и целевая цена.', 'An idea of your own: the direction and the term are yours. Is there an article — paste the link or choose the paper: the author, the kind of signal and the target price appear.')}</p>
+		{/if}
+	</Fold>
+
+	<Fold compact key="new-term" title={tx('Срок', 'Horizon')} summary={termSummary} open={false} force={submitted && !!errors.horizonDate}>
+		{#snippet aside()}<HelpIcon topicKey="hypothesis.horizon" label={tx('срок', 'horizon')} />{/snippet}
 		{#if period}
 			<p class="fromgroup">{tx('Срок задаёт группа', 'The group gives the term')}: <b>{period.start > today ? day(period.start) : tx('сегодня', 'today')} → {day(period.end)}</b>{#if period.start > today}. {tx('До дня начала гипотезы ждут; вход — по первому закрытию с этого дня.', 'Until the start day the hypotheses wait; the entry is the first close from that day.')}{/if}</p>
 			{#if errors.horizonDate}<p class="err">{tl(errors.horizonDate)}</p>{/if}
 		{:else}
-		<div class="chips" role="radiogroup" aria-label={tx('Срок', 'Horizon')}>
-			{#each HORIZONS as h (h.id)}
-				<button type="button" role="radio" aria-checked={horizon === h.id} class:on={horizon === h.id} onclick={() => (horizon = h.id)}
-					>{own && h.id === 'none' ? tx('По умолчанию', 'Default') : tl(h.label)}</button
-				>
-			{/each}
-		</div>
-		{#if horizon === 'none'}
-			<p class="hint">{own ? tx('Срок не выбран', 'No horizon chosen') : tx('Статья не называет срок', 'The article names no horizon')} — {tx('3 месяца по умолчанию.', '3 months by default.')} <HelpIcon topicKey="hypothesis.default_horizon" label={tx('срок по умолчанию', 'default horizon')} /></p>
-		{:else if horizon === 'date'}
-			<input type="date" aria-label={tx('Дата горизонта', 'Horizon date')} min={today} bind:value={horizonDate} />
-			{#if errors.horizonDate}<p class="err">{tl(errors.horizonDate)}</p>{/if}
+			<div class="chips" role="radiogroup" aria-label={tx('Срок', 'Horizon')}>
+				{#each HORIZONS as h (h.id)}
+					<button type="button" role="radio" aria-checked={horizon === h.id} class:on={horizon === h.id} onclick={() => (horizon = h.id)}
+						>{own && h.id === 'none' ? tx('По умолчанию', 'Default') : tl(h.label)}</button
+					>
+				{/each}
+			</div>
+			{#if horizon === 'none'}
+				<p class="hint">{own ? tx('Срок не выбран', 'No horizon chosen') : tx('Статья не называет срок', 'The article names no horizon')} — {tx('3 месяца по умолчанию.', '3 months by default.')} <HelpIcon topicKey="hypothesis.default_horizon" label={tx('срок по умолчанию', 'default horizon')} /></p>
+			{:else if horizon === 'date'}
+				<input type="date" aria-label={tx('Дата горизонта', 'Horizon date')} min={today} bind:value={horizonDate} />
+				{#if errors.horizonDate}<p class="err">{tl(errors.horizonDate)}</p>{/if}
+			{/if}
 		{/if}
-		{/if}
+	</Fold>
 
-		<label class="lbl" for="thesis">{tx('Тезис — что утверждает источник', 'Thesis — what the source claims')}</label>
-		<textarea id="thesis" rows="2" maxlength="300" placeholder={tx('Одной фразой', 'In one sentence')} bind:value={thesis}></textarea>
-		{#if errors.thesis}<p class="err">{tl(errors.thesis)}</p>{/if}
-
-		<div class="lbl-row">
-			<label class="lbl" for="inv">{tx('Я был неправ, если…', 'I was wrong if…')}</label>
-			<HelpIcon topicKey="hypothesis.invalidation" label={tx('условие провала', 'failure condition')} />
-		</div>
-		<input id="inv" maxlength="300" placeholder={tx('Например, выручка ниже прогноза', 'For example, revenue below the forecast')} bind:value={invalidation} />
+	<Fold compact key="new-wrong" title={tx('Я неправ, если…', 'I am wrong if…')} summary={wrongSummary} open={false} force={submitted && !!errors.invalidation}>
+		{#snippet aside()}<HelpIcon topicKey="hypothesis.invalidation" label={tx('условие провала', 'failure condition')} />{/snippet}
+		<input id="inv" maxlength="300" aria-label={tx('Я неправ, если…', 'I am wrong if…')} placeholder={tx('Например, выручка ниже прогноза', 'For example, revenue below the forecast')} bind:value={invalidation} />
 		{#if errors.invalidation}<p class="err">{tl(errors.invalidation)}</p>{/if}
-	</section>
+		<p class="hint">{autoI && !invalidation.trim() ? tx(`Пусто — запишется общее условие: «${autoI}». Своё условие честнее: оно называет, что именно должно пойти не так.`, 'Empty — the general condition is written. One of your own is more honest: it names what exactly must go wrong.') : tx('Назови, что именно должно пойти не так, — заранее, пока нет соблазна объяснять задним числом.', 'Name what exactly must go wrong — beforehand, while there is no temptation to explain it afterwards.')}</p>
+	</Fold>
 
-	<!-- 4. optional -->
-	<section class="group">
-		<div class="lbl-row">
-			<label class="lbl" for="conf">{tx('Уверенность, %', 'Confidence, %')} <span class="hint">{tx('необязательно', 'optional')}</span></label>
-			<HelpIcon topicKey="hypothesis.confidence" label={tx('уверенность', 'confidence')} />
-		</div>
-		<input id="conf" class="narrow" type="text" inputmode="numeric" placeholder="—" bind:value={confidencePct} />
-		{#if errors.confidencePct}<p class="err">{tl(errors.confidencePct)}</p>{/if}
-
+	<Fold compact key="new-money" title={tx('Деньги и уверенность', 'Money and confidence')} summary={moneySummary} open={false} force={submitted && !!(errors.confidencePct || errors.amount)}>
 		<div class="lbl-row">
 			<span class="lbl">{tx('Режим', 'Mode')}</span>
 			<HelpIcon topicKey="hypothesis.mode" label={tx('режим', 'mode')} />
@@ -567,29 +609,30 @@
 			<button type="button" role="radio" aria-checked={mode === 'sim'} class:on={mode === 'sim'} onclick={() => (mode = 'sim')}>{tx('Симуляция', 'Simulation')}</button>
 			<button type="button" role="radio" aria-checked={mode === 'real'} class:on={mode === 'real'} onclick={() => (mode = 'real')}>{tx('Реальные деньги', 'Real money')}</button>
 		</div>
-
-		{#if !more}
-			<button type="button" class="link" onclick={() => (more = true)}>{bulk ? tx('Ещё поля: ', 'More fields: ') : tx('Ещё поля: целевая цена, ', 'More fields: target price, ')}{mode === 'real' ? tx('сумма, ', 'amount, ') : ''}{tx('теги', 'tags')}</button>
-		{:else}
-			{#if !bulk}
-				<label class="lbl" for="tp">{tx('Целевая цена из статьи', 'Target price from the article')}{#if unit}, {unit}{/if}</label>
-				<input id="tp" class="narrow" type="text" inputmode="decimal" placeholder="—" bind:value={targetPrice} />
-				{#if errors.targetPrice}<p class="err">{tl(errors.targetPrice)}</p>{/if}
-			{/if}
-			{#if mode === 'real'}
-				<label class="lbl" for="amt">{tx('Сумма', 'Amount')}{#if security}, {security.currency}{/if}</label>
-				<input id="amt" class="narrow" type="text" inputmode="decimal" placeholder="—" bind:value={amount} />
-				{#if errors.amount}<p class="err">{tl(errors.amount)}</p>{/if}
-			{/if}
-			<label class="lbl" for="tags">{tx('Теги', 'Tags')} <span class="hint">{tx('через запятую', 'comma-separated')}</span></label>
-			<input id="tags" autocomplete="off" placeholder={tx('полупроводники, дивиденды', 'semiconductors, dividends')} bind:value={tags} />
+		{#if mode === 'real'}
+			<label class="lbl" for="amt">{tx('Сумма', 'Amount')}{#if security}, {security.currency}{/if}</label>
+			<input id="amt" class="narrow" type="text" inputmode="decimal" placeholder="—" bind:value={amount} />
+			{#if errors.amount}<p class="err">{tl(errors.amount)}</p>{/if}
 		{/if}
-	</section>
+		<div class="lbl-row">
+			<label class="lbl" for="conf">{tx('Уверенность, %', 'Confidence, %')} <span class="hint">{tx('необязательно', 'optional')}</span></label>
+			<HelpIcon topicKey="hypothesis.confidence" label={tx('уверенность', 'confidence')} />
+		</div>
+		<input id="conf" class="narrow" type="text" inputmode="numeric" placeholder="—" bind:value={confidencePct} />
+		{#if errors.confidencePct}<p class="err">{tl(errors.confidencePct)}</p>{/if}
+	</Fold>
+
+	<Fold compact key="new-tags" title={tx('Теги', 'Tags')} summary={tags.trim() || tx('нет', 'none')} open={false} force={submitted && !!errors.tags}>
+		<input id="tags" autocomplete="off" aria-label={tx('Теги через запятую', 'Tags, comma-separated')} placeholder={tx('полупроводники, дивиденды', 'semiconductors, dividends')} bind:value={tags} />
+		{#if errors.tags}<p class="err">{tl(errors.tags)}</p>{/if}
+	</Fold>
+	</div>
 
 	{#if formError}<p class="err form" role="alert">{formError}</p>{/if}
 	<div class="actions">
 		<button type="submit" class="primary" disabled={saving || (bulk && !many.length)}>{saving ? tx('Сохраняю…', 'Saving…') : bulk ? tx(`Записать гипотез: ${many.length}`, `Record ${many.length} hypotheses`) : tx('Сохранить', 'Save')}</button>
-		{#if !bulk}<button type="button" class="secondary" disabled={saving} onclick={() => save(true)}>{tx('Сохранить и добавить ещё по этой статье', 'Save and add another from this article')}</button>{/if}
+		<!-- one more by the same article: only where there is an article -->
+		{#if !bulk && url.trim()}<button type="button" class="secondary" disabled={saving} onclick={() => save(true)}>{tx('Сохранить и добавить ещё по этой статье', 'Save and add another from this article')}</button>{/if}
 	</div>
 	<p class="hint center">{tx('После сохранения тикер, направление, срок, уверенность и условие «я неправ» не меняются.', 'After saving, the ticker, direction, horizon, confidence and the «I was wrong» condition do not change.')} <HelpIcon topicKey="result.locked" label={tx('почему нельзя менять', 'why it cannot change')} /></p>
 </form>
@@ -706,7 +749,6 @@
 		text-align: center;
 	}
 	input,
-	select,
 	textarea {
 		box-sizing: border-box;
 		width: 100%;
@@ -735,6 +777,36 @@
 	.chips {
 		display: flex;
 		flex-wrap: wrap;
+		gap: var(--s2);
+	}
+	/* the groups: one line that scrolls sideways — a dozen groups must not push «Сохранить» off the screen */
+	.chips.row {
+		flex-wrap: nowrap;
+		overflow-x: auto;
+		margin: 0 calc(-1 * var(--s4));
+		padding: 0 var(--s4) 2px;
+		scrollbar-width: none;
+	}
+	.chips.row button {
+		flex: none;
+		white-space: nowrap;
+	}
+	.folds {
+		display: flex;
+		flex-direction: column;
+	}
+	.auto {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		margin: 0 0 var(--s2);
+		font-size: var(--fs-s);
+		color: var(--muted);
+	}
+	/* what a fold holds is laid out as the form's own parts are */
+	form :global(.fold.compact > div[id]:not([hidden])) {
+		display: flex;
+		flex-direction: column;
 		gap: var(--s2);
 	}
 	.chips button,
@@ -836,10 +908,19 @@
 	.err.form {
 		text-align: center;
 	}
+	/* «Сохранить» stays in sight above the app's bottom bar while the form scrolls: the quickest hypothesis — a
+	   security and one tap — needs no scrolling, and a fold opened far down does not hide the way out */
 	.actions {
+		position: sticky;
+		bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
+		z-index: 4;
 		display: flex;
 		flex-direction: column;
 		gap: var(--s2);
+		margin: 0 calc(-1 * var(--s4));
+		padding: var(--s2) var(--s4);
+		background: var(--bg);
+		border-top: 1px solid var(--line);
 	}
 	.primary,
 	.secondary {

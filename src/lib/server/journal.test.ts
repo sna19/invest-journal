@@ -16,7 +16,7 @@ import {
 	sourceForUrl,
 	updateHypothesis
 } from './journal.js';
-import { hypotheses, sources } from './schema/app.js';
+import { articles, hypotheses, sources } from './schema/app.js';
 import { securities } from './schema/market.js';
 import { titleFromHtml } from './article.js';
 
@@ -119,6 +119,19 @@ describe('createHypothesis', () => {
 		expect(listAuthors(s.app.db, s.src("Barron's"))).toEqual(['Morgan Stanley']);
 	});
 
+	it('a security alone is a hypothesis: the rest is filled in — my own idea, an opinion, up, the two sentences in the journal\'s terms', () => {
+		const s = setup();
+		const h = createHypothesis(s.app.db, s.market.sqlite, { securityId: s.amat }, NOW);
+		expect(h).toMatchObject({ symbol: 'AMAT', direction: 'long', signalType: 'opinion', directionSource: 'mine', mode: 'sim', horizonSource: 'default' });
+		expect(h.thesis).toBe('AMAT обгонит свой бенчмарк за срок');
+		expect(h.invalidation).toBe('К концу срока AMAT не обогнала свой бенчмарк');
+		const own = s.app.db.select().from(sources).where(eq(sources.kind, 'own')).get()!;
+		expect(s.app.db.select().from(articles).where(eq(articles.id, h.articleId)).get()!.sourceId).toBe(own.id);
+		// down — the sentences turn; the owner's own words stand instead of the written ones
+		const d = createHypothesis(s.app.db, s.market.sqlite, { securityId: s.amat, direction: 'short', thesis: ' Заказы падают ' }, NOW);
+		expect(d).toMatchObject({ direction: 'short', thesis: 'Заказы падают', invalidation: 'К концу срока AMAT не отстала от своего бенчмарка' });
+	});
+
 	it('refuses missing fields, an unknown or inactive security, an index', () => {
 		const s = setup();
 		const errors = (over: Record<string, unknown>) => {
@@ -129,9 +142,10 @@ describe('createHypothesis', () => {
 				return (e as InputError).errors;
 			}
 		};
-		expect(Object.keys(errors({ thesis: '', securityId: null, signalType: null }))).toEqual(
-			expect.arrayContaining(['thesis', 'securityId', 'signalType'])
-		);
+		// 4.12.2026: only the security must be chosen; what is left empty is filled in
+		expect(Object.keys(errors({ thesis: '', securityId: null, signalType: null }))).toEqual(['securityId']);
+		expect(errors({ thesis: 'x'.repeat(301) }).thesis).toBeTruthy();
+		expect(errors({ signalType: 'rumour' }).signalType).toBeTruthy();
 		expect(errors({ securityId: 999 }).securityId).toBeTruthy();
 		expect(errors({ confidencePct: 120 }).confidencePct).toBeTruthy();
 		expect(errors({ confidencePct: '' })).toEqual({});

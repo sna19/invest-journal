@@ -15,7 +15,7 @@
 	let row: HTMLElement | undefined = $state();
 
 	function collect() {
-		const all = [...document.querySelectorAll<HTMLElement>('main section.fold')].filter((s) => !s.parentElement?.closest('section.fold'));
+		const all = [...document.querySelectorAll<HTMLElement>('main section.fold:not(.compact)')].filter((s) => !s.parentElement?.closest('section.fold'));
 		items = all
 			.map((el) => ({ el, label: (el.querySelector(':scope > .bar h2')?.textContent ?? '').split(' · ')[0].trim() }))
 			.filter((x) => x.label)

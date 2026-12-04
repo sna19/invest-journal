@@ -20,9 +20,16 @@
 		bare?: boolean;
 		/** T-019: the help topic whose «Напоминание» line stands under the title (a tap opens the topic) */
 		remind?: string;
+		/** 4.12.2026: one line while folded — the title and the summary beside it (a form's optional parts) */
+		compact?: boolean;
+		/** opened from outside whatever was remembered: a field inside needs the owner's eye */
+		force?: boolean;
 		children: Snippet;
 	}
-	let { key, title, open: start = true, aside, summary, bare = false, remind, children }: Props = $props();
+	let { key, title, open: start = true, aside, summary, bare = false, remind, compact = false, force = false, children }: Props = $props();
+	$effect(() => {
+		if (force) open = true;
+	});
 	$effect(() => {
 		if (remind) loadReminders();
 	});
@@ -48,16 +55,17 @@
 	const bodyId = `fold-${Math.random().toString(36).slice(2)}`;
 </script>
 
-<section class="fold" class:closed={!open} class:bare>
+<section class="fold" class:closed={!open} class:bare class:compact>
 	<div class="bar">
-		<button class="title" aria-expanded={open} aria-controls={bodyId} onclick={toggle}>
+		<button type="button" class="title" aria-expanded={open} aria-controls={bodyId} onclick={toggle}>
 			<span class="chev" class:open><ChevronDown size={18} /></span>
 			<h2>{title}</h2>
+			{#if compact && !open && summary}<span class="inline muted small">{summary}</span>{/if}
 		</button>
 		{#if aside}{@render aside()}{/if}
 	</div>
 	{#if remind && rem.show && rem.items[remind]}<div class="remind"><HelpIcon topicKey={remind} text={rem.items[remind]} /></div>{/if}
-	{#if !open && summary}<button class="sum muted small" onclick={toggle}>{summary}</button>{/if}
+	{#if !compact && !open && summary}<button type="button" class="sum muted small" onclick={toggle}>{summary}</button>{/if}
 	<div id={bodyId} hidden={!open}>
 		{@render children()}
 	</div>
@@ -96,6 +104,29 @@
 	h2 {
 		margin: 0;
 		font-size: var(--fs-l, 1.1rem);
+	}
+	.fold.compact {
+		margin: 0 0 var(--s2);
+		padding: 0 var(--s3);
+	}
+	.fold.compact:not(.closed) {
+		padding-bottom: var(--s3);
+	}
+	.compact h2 {
+		flex: none;
+		font-size: var(--fs-m, 1rem);
+		font-weight: 600;
+	}
+	.compact .title {
+		min-width: 0;
+	}
+	.inline {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		text-align: right;
 	}
 	.chev {
 		display: inline-flex;

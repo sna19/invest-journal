@@ -8,6 +8,7 @@ import {
 	parseTags,
 	toNumber,
 	validate,
+	withDefaults,
 	type Errors,
 	type HypothesisInput
 } from '../hypothesis.js';
@@ -111,8 +112,11 @@ export function createHypothesis(db: AppDb, market: Database.Database, input: Hy
 		if (period!.end! <= today) throw new InputError({ groupId: 'Срок этой группы уже закончился' } as Errors);
 		input = { ...input, horizon: 'date', horizonDate: period!.end! };
 	}
-	const errors = validate(input, today);
 	const found = input.securityId ? securityAndBenchmark(market, Number(input.securityId)) : null;
+	// 4.12.2026: only the security must be chosen — what was left empty is filled in (lib/hypothesis.ts, withDefaults)
+	const ownSource = db.select({ id: sources.id }).from(sources).where(eq(sources.kind, 'own')).get();
+	input = withDefaults(input, { ownSourceId: ownSource?.id ?? null, symbol: found?.s.symbol ?? null });
+	const errors = validate(input, today);
 	if (input.securityId && !found) errors.securityId = 'Такой бумаги нет в базе';
 	else if (found && !found.s.active) errors.securityId = 'Бумаги больше нет в списках биржи';
 	if (found && found.s.exchange_code === 'INDEX_US') errors.securityId = 'Индекс — это бенчмарк, выберите акцию или ETF';
