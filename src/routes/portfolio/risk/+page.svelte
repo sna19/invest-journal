@@ -313,7 +313,16 @@
 			{/each}
 		</svg>
 		{#if selected !== null && neighbours.length}
-			<p class="small">{tx('Сильнее всего связана', 'Most tied')} <b>{bySym(selected)}</b>: {#each neighbours as x, i (x.s.id)}{i ? ' · ' : ''}{x.s.symbol} {num(x.c, 2)}{/each}</p>
+			<!-- owner 4.12.2026: the company's name beside every ticker — «а то я не знаю, кто это» -->
+			<div class="ties">
+				<p><a href="/security/{selected}"><b>{bySym(selected)}</b></a> <span class="nm">{v.securities.find((x) => x.id === selected)?.name}</span></p>
+				<p class="muted">{tx('Сильнее всего связана с:', 'Most tied with:')}</p>
+				<ul>
+					{#each neighbours as x (x.s.id)}
+						<li><a href="/security/{x.s.id}"><b>{x.s.symbol}</b></a> <span class="nm">{x.s.name}</span> <span class="c">{num(x.c, 2)}</span></li>
+					{/each}
+				</ul>
+			</div>
 		{:else}
 			<p class="muted small">{tx('Близко — значит движутся вместе; линия — связь выше 0,7. Скопление кругов — одна ставка. Тап по кругу — его самые связанные соседи.', 'Close means they move together; a line — a tie above 0.7. A cluster of circles is one bet. Tap a circle — its most tied neighbours.')}{#if v.securities.some((s) => s.short)} {tx('* — меньше года истории.', '* — under a year of history.')}{/if}</p>
 		{/if}
@@ -456,6 +465,49 @@
 {/if}
 
 <style>
+	/* the circle tapped: who it is, and who moves with it — a ticker never stands without its name */
+	.ties {
+		margin: var(--s2) 0;
+		font-size: var(--fs-s);
+	}
+	.ties p {
+		display: flex;
+		align-items: baseline;
+		gap: 6px;
+		margin: 0;
+	}
+	.ties p.muted {
+		margin-top: 4px;
+		font-size: var(--fs-xs);
+	}
+	.ties ul {
+		display: grid;
+		gap: 2px;
+		margin: 2px 0 0;
+		padding: 0;
+		list-style: none;
+	}
+	.ties li {
+		display: flex;
+		align-items: baseline;
+		gap: 6px;
+	}
+	.ties a {
+		color: var(--link);
+		text-decoration: none;
+	}
+	.nm {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		color: var(--muted);
+	}
+	.c {
+		font-variant-numeric: tabular-nums;
+		font-weight: 600;
+	}
 	.pchips {
 		display: flex;
 		flex-wrap: wrap;

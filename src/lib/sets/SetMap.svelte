@@ -157,17 +157,26 @@
 		{/each}
 	</svg>
 	{#if selected !== null && neighbours.length}
-		<p class="small">{tx('Сильнее всего связана', 'Most tied')} <a href="/security/{selected}"><b>{itemOf(selected)?.symbol}</b></a>: {#each neighbours as x, k (x.id)}{k ? ' · ' : ''}{itemOf(x.id)?.symbol} {num(x.c, 2)}{/each}</p>
+		<!-- owner 4.12.2026: «добавь туда и имя компании, а то я не знаю, кто это» — the name beside every ticker -->
+		<div class="ties">
+			<p><a href="/security/{selected}"><b>{itemOf(selected)?.symbol}</b></a> <span class="nm">{itemOf(selected)?.name}</span></p>
+			<p class="muted">{tx('Сильнее всего связана с:', 'Most tied with:')}</p>
+			<ul>
+				{#each neighbours as x (x.id)}
+					<li><a href="/security/{x.id}"><b>{itemOf(x.id)?.symbol}</b></a> <span class="nm">{itemOf(x.id)?.name}</span> <span class="c">{num(x.c, 2)}</span></li>
+				{/each}
+			</ul>
+		</div>
 	{:else}
 		<p class="muted small">{tx('Близко — движутся вместе (недельные доходности за 2 года, в долларах); линия — связь выше 0,7. Тап по кругу — его самые связанные соседи.', 'Close — they move together (weekly returns over 2 years, in dollars); a line — a tie above 0.7. Tap a circle — its most tied neighbours.')}{#if map.weeks.some((w) => w < 52)} {tx('* — меньше года истории.', '* — under a year of history.')}{/if}{#if map.loading.length} {tx('Часть историй ещё загружается.', 'Some histories are still loading.')}{/if}</p>
 	{/if}
 	<div class="scroll">
 		<table class="heat">
-			<thead><tr><th></th>{#each map.ids as id (id)}<th>{itemOf(id)?.symbol}</th>{/each}</tr></thead>
+			<thead><tr><th></th>{#each map.ids as id (id)}<th title={itemOf(id)?.name}>{itemOf(id)?.symbol}</th>{/each}</tr></thead>
 			<tbody>
 				{#each map.ids as a, i (a)}
 					<tr>
-						<th>{itemOf(a)?.symbol}</th>
+						<th title={itemOf(a)?.name}>{itemOf(a)?.symbol}</th>
 						{#each map.ids as b, j (b)}<td style:background={i === j ? 'var(--bg)' : heat(map.corr[i][j])}>{i === j ? '' : num(map.corr[i][j], 1)}</td>{/each}
 					</tr>
 				{/each}
@@ -254,8 +263,48 @@
 	.small {
 		font-size: var(--fs-xs);
 	}
-	.small a {
+	/* the circle tapped: who it is, and who moves with it — a ticker never stands without its name */
+	.ties {
+		margin: var(--s2) 0;
+		font-size: var(--fs-s);
+	}
+	.ties p {
+		display: flex;
+		align-items: baseline;
+		gap: 6px;
+		margin: 0;
+	}
+	.ties p.muted {
+		margin-top: 4px;
+		font-size: var(--fs-xs);
+	}
+	.ties ul {
+		display: grid;
+		gap: 2px;
+		margin: 2px 0 0;
+		padding: 0;
+		list-style: none;
+	}
+	.ties li {
+		display: flex;
+		align-items: baseline;
+		gap: 6px;
+	}
+	.ties a {
 		color: var(--link);
+		text-decoration: none;
+	}
+	.nm {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		color: var(--muted);
+	}
+	.c {
+		font-variant-numeric: tabular-nums;
+		font-weight: 600;
 	}
 	.scroll {
 		overflow-x: auto;
