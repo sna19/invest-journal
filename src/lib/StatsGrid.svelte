@@ -169,6 +169,13 @@
 		padding: 2px 0;
 		border-bottom: 1px solid var(--line);
 	}
+	/* a long value («активно покупать») goes to a line of its own, at the end, instead of pushing the page wider than the screen */
+	button.r {
+		flex-wrap: wrap;
+	}
+	button.r > b {
+		margin-inline-start: auto;
+	}
 	button.r {
 		width: 100%;
 		background: none;

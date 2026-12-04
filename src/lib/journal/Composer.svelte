@@ -176,7 +176,7 @@
 		{#if error}<p class="err">{error}</p>{/if}
 		<div class="btns">
 			<button class="primary" disabled={saving || !body.replace(/<[^>]*>|&nbsp;/g, '').trim()} onclick={save}>{saving ? tx('Сохраняю…', 'Saving…') : tx('Записать', 'Save')}</button>
-			{#if !composer.parentId}<a class="ghost" href="/new" onclick={() => (composer.open = false)}>{tx('Новая гипотеза', 'New hypothesis')} →</a>{/if}
+			{#if !composer.parentId}<a class="ghost" href={links.find((l) => l.type === 'security') ? `/new?security=${links.find((l) => l.type === 'security')!.id}` : '/new'} onclick={() => (composer.open = false)}>{tx('Новая гипотеза', 'New hypothesis')} →</a>{/if}
 		</div>
 	</div>
 </Sheet>

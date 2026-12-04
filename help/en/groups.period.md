@@ -7,9 +7,10 @@
 **How to use it.**
 
 1. **Prepare.** «Hypotheses» → «New group»: a name, the start and the end. Or right in the hypothesis form: «Group → A new group…».
-2. **Fill it in one go.** In «Picked» choose several securities (or a whole list) → «Hypotheses». The form is filled once: the source, the thesis, the direction — and each security gets a hypothesis of its own in this group.
-3. **Wait for the start.** Until the start day the group is marked «in preparation» and the hypotheses wait for their entry price. On the start day the entry is fixed by itself.
-4. **Read the result.** On the end day the hypotheses close and the group shows the common result against the benchmark.
+2. **Add one security fast.** The menu on top of a security's card (or «⋯» by a security in a list) → «To hypotheses…» → the group. The form opens with this security and the fields of the group's latest hypothesis: the source, the kind, the direction, the thesis, «I am wrong if…». Check that the thesis holds for this security too, and save.
+3. **Fill it in one go.** In «Picked» choose several securities (or a whole list) → «Hypotheses». The form is filled once: the source, the thesis, the direction — and each security gets a hypothesis of its own in this group.
+4. **Wait for the start.** Until the start day the group is marked «in preparation» and the hypotheses wait for their entry price. On the start day the entry is fixed by itself.
+5. **Read the result.** On the end day the hypotheses close and the group shows the common result against the benchmark.
 
 **Reminder.** Was the period chosen before I saw the result?
 

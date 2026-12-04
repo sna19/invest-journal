@@ -200,9 +200,29 @@ export function groupPeriods(market: Database.Database, members: MemberRow[]): {
 }
 
 /** One group opened: the periods and who made the result */
+/**
+ * What the group's latest hypothesis said (4.12.2026: «мне нужно быстро добавлять акцию в гипотезы либо в группу
+ * гипотез»): the source, the kind of signal, the direction, the thesis and the «I am wrong if» — a new hypothesis of
+ * the same group starts from them, so adding one more security to a basket is a look and a tap, not a form again.
+ */
+export function groupTemplate(app: Database.Database, id: number) {
+	return (
+		(app
+			.prepare(
+				`select h.symbol, h.created_at as createdAt, a.source_id as sourceId, a.url, a.title as articleTitle, a.author, h.signal_type as signalType,
+				        h.direction, h.direction_source as directionSource, h.thesis, h.invalidation, h.mode, h.tags
+				   from hypotheses h join articles a on a.id = h.article_id
+				  where h.group_id = ? and h.status <> 'cancelled' order by h.id desc limit 1`
+			)
+			.get(id) as
+			| { symbol: string; createdAt: string; sourceId: number; url: string | null; articleTitle: string | null; author: string | null; signalType: string; direction: string; directionSource: string; thesis: string; invalidation: string; mode: string; tags: string | null }
+			| undefined) ?? null
+	);
+}
+
 export function groupDetail(app: Database.Database, market: Database.Database, id: number) {
 	const g = listGroups(app).find((x) => x.id === id);
 	if (!g) return null;
 	const members = app.prepare(`${MEMBERS} and group_id = ?`).all(id) as MemberRow[];
-	return { ...g, ...groupPeriods(market, members), parts: contributions(members) };
+	return { ...g, ...groupPeriods(market, members), parts: contributions(members), template: groupTemplate(app, id) };
 }

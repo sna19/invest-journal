@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { addMonths, horizonFor, israelDate, validate } from '../hypothesis.js';
 import { openApp, openMarket } from './db.js';
-import { createGroup, listGroups, updateGroup } from './groups.js';
+import { createGroup, groupTemplate, listGroups, updateGroup } from './groups.js';
 import {
 	cancelHypothesis,
 	createHypotheses,
@@ -261,6 +261,19 @@ describe('a group with a period, and one hypothesis for several securities (3.12
 		// the same days again, the name, the note — still free
 		updateGroup(app, g, { name: 'Год 2027', startDate: '2027-02-01', endDate: '2027-11-30', note: 'чипы' }, T);
 		expect(listGroups(app).find((x) => x.id === g)).toMatchObject({ name: 'Год 2027', note: 'чипы' });
+	});
+
+	it('the latest hypothesis of a group is what the next one starts from', () => {
+		const s = setup();
+		const app = s.app.sqlite;
+		const g = createGroup(app, { name: 'Чипы' }, T);
+		expect(groupTemplate(app, g)).toBeNull();
+		createHypothesis(s.app.db, s.market.sqlite, base(s, { groupId: g, thesis: 'первая' }), NOW);
+		const last = createHypothesis(s.app.db, s.market.sqlite, base(s, { groupId: g, securityId: s.lumi, thesis: 'вторая', direction: 'short', tags: 'Банки' }), NOW);
+		expect(groupTemplate(app, g)).toMatchObject({ symbol: 'LUMI', thesis: 'вторая', direction: 'short', signalType: 'recommendation', invalidation: 'Guidance cut next quarter', sourceId: s.src("Barron's"), url: 'https://www.barrons.com/articles/amat-buy-123', author: 'Morgan Stanley', mode: 'sim', tags: 'банки' });
+		// a cancelled one is not a pattern
+		cancelHypothesis(s.app.db, last.id, NOW);
+		expect(groupTemplate(app, g)).toMatchObject({ symbol: 'AMAT', thesis: 'первая' });
 	});
 
 	it('one form for several securities: each gets its own hypothesis, all in a new group with its period; all or none', () => {

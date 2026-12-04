@@ -15,6 +15,7 @@
 	import Sheet from './Sheet.svelte';
 	import { openComposer } from './journal/screen.svelte.js';
 	import { openListPicker, picked, setPicked, wantPicked } from './picked.svelte.js';
+	import { openHypAdd } from './hypAdd.svelte.js';
 	import { showToast } from './toast.svelte.js';
 	import { tradingViewUrl } from './tradingview.js';
 	import { tx } from './i18n.js';
@@ -107,12 +108,12 @@
 				<a href={card} onclick={() => (open = false)}><FileText size={20} /><span>{positionId ? tx('Карточка и позиция', 'The card and the position') : tx('Карточка бумаги', 'The security\'s card')}</span></a>
 				<button onclick={write}><PenLine size={20} /><span>{tx('Записать в дневник', 'Write to the diary')}</span></button>
 				<a href="/journal?scope=security:{id}" onclick={() => (open = false)}><BookOpen size={20} /><span>{tx('Дневник бумаги', 'The security\'s diary')}</span></a>
-				<a href="/new?security={id}" onclick={() => (open = false)}><Lightbulb size={20} /><span>{tx('Новая гипотеза о бумаге', 'A new hypothesis about it')}</span></a>
+				<button onclick={() => ((open = false), openHypAdd(id, symbol))}><Lightbulb size={20} /><span>{tx('В гипотезы…', 'To hypotheses…')}</span></button>
 				{#if strategy && positionId}
 					<button onclick={() => (view = 'strategy')}><Target size={20} /><span>{tx('Стратегия', 'Strategy')}: <b>{now}</b></span><ChevronRight size={18} class="go" /></button>
 				{/if}
 				<hr />
-				<button onclick={toList}><ListPlus size={20} /><span>{tx('В список…', 'To a list…')}{#if lists.length}{' '}<small>{lists.map((l) => l.name).join(', ')}</small>{/if}</span></button>
+				<button onclick={toList}><ListPlus size={20} /><span>{tx('В отмеченные: список…', 'To the picked: a list…')}{#if lists.length}{' '}<small>{lists.map((l) => l.name).join(', ')}</small>{/if}</span></button>
 				<button onclick={() => setPicked(id, !on, 'меню')}><Star size={20} fill={on ? 'currentColor' : 'none'} /><span>{on ? tx('Снять отметку', 'Unpick') : tx('Отметить', 'Pick')}</span></button>
 				<hr />
 				<a href="/tags?g=stocks&v=list" onclick={() => (open = false)}><Tags size={20} /><span>{tx('Теги бумаг', 'Tags of securities')}</span></a>

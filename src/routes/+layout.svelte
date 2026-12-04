@@ -5,6 +5,7 @@
 	import ActivityBar from '#lib/ActivityBar.svelte';
 	import Composer from '#lib/journal/Composer.svelte';
 	import ListPicker from '#lib/ListPicker.svelte';
+	import HypothesisAdd from '#lib/HypothesisAdd.svelte';
 	import { composer } from '#lib/journal/screen.svelte.js';
 	import { page } from '$app/state';
 	import type { LayoutProps } from './$types';
@@ -21,6 +22,7 @@
 {#if page.url.pathname !== '/login'}<ActivityBar />{/if}
 {#if composer.open}<Composer />{/if}
 <ListPicker />
+<HypothesisAdd />
 
 <style>
 	main {

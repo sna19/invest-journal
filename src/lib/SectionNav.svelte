@@ -2,6 +2,7 @@
 	import { onMount, tick } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
 	import { tx } from './i18n.js';
+	import { screen } from './journal/screen.svelte.js';
 
 	/**
 	 * Owner 28.11.2026: «навигация требует скроллинга — выставить наверху строчку линков к нужному параграфу». Under
@@ -17,7 +18,9 @@
 		const all = [...document.querySelectorAll<HTMLElement>('main section.fold')].filter((s) => !s.parentElement?.closest('section.fold'));
 		items = all
 			.map((el) => ({ el, label: (el.querySelector(':scope > .bar h2')?.textContent ?? '').split(' · ')[0].trim() }))
-			.filter((x) => x.label);
+			.filter((x) => x.label)
+			// as they stand on the screen: a screen may show its blocks in the owner's own order (4.12.2026)
+			.sort((a, b) => a.el.getBoundingClientRect().top - b.el.getBoundingClientRect().top);
 		tickN++;
 	}
 	let timer: ReturnType<typeof setTimeout>;
@@ -34,7 +37,7 @@
 		if (k !== current) {
 			current = k;
 			// keep the marked chip in sight in the row
-			const chip = row?.querySelectorAll<HTMLElement>('button')[k + 1];
+			const chip = row?.querySelectorAll<HTMLElement>('button.chip')[k];
 			if (row && chip) row.scrollTo({ left: Math.max(0, chip.offsetLeft - 48), behavior: 'smooth' });
 		}
 	}
@@ -63,9 +66,12 @@
 		// a block folded or unfolded by hand (its class) — the row's «fold all» follows
 		if (main) mo.observe(main, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
 		window.addEventListener('scroll', onScroll, { passive: true });
+		// the screen put its blocks in another order
+		window.addEventListener('sections:order', later);
 		return () => {
 			mo.disconnect();
 			window.removeEventListener('scroll', onScroll);
+			window.removeEventListener('sections:order', later);
 			clearTimeout(timer);
 		};
 	});
@@ -76,8 +82,9 @@
 	<nav class="sn" bind:this={row} aria-label={tx('Разделы экрана', 'The screen\'s sections')}>
 		<button class="up" aria-label={tx('Наверх', 'To the top')} onclick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>↑</button>
 		{#key tickN}<button class="fold" onclick={() => foldAll(!allClosed())}>{allClosed() ? tx('⊞ Развернуть всё', '⊞ Unfold all') : tx('⊟ Свернуть всё', '⊟ Fold all')}</button>{/key}
+		{#if screen.reorder}<button class="fold" onclick={() => screen.reorder?.()}>⇅ {tx('Порядок', 'Order')}</button>{/if}
 		{#each items as it, i (i)}
-			<button class:on={i === current} onclick={() => go(it)}>{it.label}</button>
+			<button class="chip" class:on={i === current} onclick={() => go(it)}>{it.label}</button>
 		{/each}
 	</nav>
 {/if}

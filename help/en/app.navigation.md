@@ -1,6 +1,6 @@
 # Navigation: the menu on top, the bar at the bottom, «⋯» by a security
 
-**What it is.** Three ways to get where you need in a tap or two. **The button with three lines** is fixed in the corner of every screen: it opens the actions for the open screen and every screen of the app. **The bar at the bottom** holds up to four screens of your choice and «More». **«⋯» by a security** in lists opens its card, its diary, a new entry, a new hypothesis, a list of the picked, its chart; by a position of a portfolio — its strategy too.
+**What it is.** Three ways to get where you need in a tap or two. **The button with three lines** is fixed in the corner of every screen: it opens the actions for the open screen and every screen of the app. **The bar at the bottom** holds up to four screens of your choice and «More». On a security's card the menu on top shows its actions too: «To the picked…» (a list or none), «To hypotheses…» (a group or none), «Watching», «Want to buy», «Bought», «Not buying», «Defer». **«⋯» by a security** in lists opens its card, its diary, a new entry, a new hypothesis, a list of the picked, its chart; by a position of a portfolio — its strategy too.
 
 **The idea.** A thought comes on the screen you are on: by a share, a strategy, a hypothesis. If the diary is five taps away, the entry is never written. The menu on top leads to an entry and to this place's diary right from here.
 

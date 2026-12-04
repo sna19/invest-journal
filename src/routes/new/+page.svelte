@@ -48,7 +48,7 @@
 	let targetPrice = $state('');
 	let amount = $state('');
 	// 30.11.2026: a hypothesis can go straight into a group; the choice stays for «add another»
-	let groups = $state<{ id: number; name: string; startDate?: string | null; endDate?: string | null }[]>([]);
+	let groups = $state<{ id: number; name: string; n?: number; startDate?: string | null; endDate?: string | null }[]>([]);
 	/**
 	 * 3.12.2026: the group is chosen before the term, because a group with a period gives the term («группа гипотез
 	 * на следующий год — определить её начало и конец; тогда группа повлияет на каждую гипотезу внутри неё»). A new
@@ -149,6 +149,14 @@
 			if (have) groupChoice = have.id;
 			else ((groupChoice = 'new'), (gName = gname));
 		}
+		// «В гипотезы» from a security's menu: ?group=<id> — into that group, with the words of its latest hypothesis;
+		// ?gnew=1 — into a new group made here
+		const gid = Number(page.url.searchParams.get('group'));
+		if (page.url.searchParams.get('gnew')) groupChoice = 'new';
+		else if (gid) {
+			await loaded;
+			if (groups.some((g) => g.id === gid)) ((groupChoice = gid), await useTemplate(gid));
+		}
 		// T-022: «Записать гипотезу» from a news item — the security and the type «Новость» come chosen
 		const secId = Number(page.url.searchParams.get('security'));
 		if (secId) {
@@ -240,6 +248,35 @@
 
 	// T-007: for a recommendation, a target or an opinion from an outside source the direction is «из статьи»
 	// by default; «моё толкование» stays a deliberate choice
+	/**
+	 * 4.12.2026: «быстро добавлять акцию в группу гипотез» — the form starts from what the group's latest hypothesis
+	 * said (the source and its article, the kind of signal, the direction, the thesis, «я неправ, если…»). It is a
+	 * start, not a copy: the words are checked against this security before saving.
+	 */
+	let template = $state<{ symbol: string; group: string } | null>(null);
+	async function useTemplate(id: number) {
+		const g = await fetch(`/api/hypothesis-groups/${id}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+		const t = g?.template;
+		if (!t) return;
+		if (sources.some((x) => x.id === t.sourceId)) pickSource(t.sourceId);
+		url = t.url ?? '';
+		articleTitle = t.articleTitle ?? '';
+		author = t.author ?? '';
+		signalType = t.signalType;
+		direction = t.direction;
+		directionSource = t.directionSource;
+		thesis = t.thesis;
+		invalidation = t.invalidation;
+		mode = t.mode === 'real' ? 'real' : 'sim';
+		tags = t.tags ?? '';
+		template = { symbol: t.symbol, group: g.name };
+	}
+	function clearTemplate() {
+		url = articleTitle = author = thesis = invalidation = tags = '';
+		signalType = direction = null;
+		directionSource = 'article';
+		template = null;
+	}
 	function setSignal(t: string) {
 		signalType = t;
 		directionSource = t === 'news' ? 'mine' : 'article';
@@ -329,6 +366,12 @@
 
 <TopBar title={tx('Новая гипотеза', 'New hypothesis')} back={{ href: '/', label: tx('Гипотезы', 'Hypotheses') }} />
 
+{#if template}
+	<p class="queue">
+		<span>{tx(`Поля взяты из последней гипотезы группы «${template.group}» (${template.symbol}). Проверь тезис и «я неправ, если…»: они должны быть верны и для этой бумаги.`, `The fields come from the latest hypothesis of the group «${template.group}» (${template.symbol}). Check the thesis and «I am wrong if…»: they have to hold for this security too.`)}</span>
+		<button type="button" onclick={clearTemplate}>{tx('Очистить', 'Clear')}</button>
+	</p>
+{/if}
 {#if bulk}
 	<p class="queue">{tx('Одна форма для нескольких бумаг: источник, тезис, направление и срок вписываются один раз. У каждой бумаги будет своя гипотеза и свой результат.', 'One form for several securities: the source, the thesis, the direction and the term are typed once. Each security gets a hypothesis and a result of its own.')}</p>
 {/if}
@@ -457,6 +500,9 @@
 			{#each groups as g (g.id)}<option value={g.id}>{g.name}{g.startDate && g.endDate ? ` · ${day(g.startDate)} – ${day(g.endDate)}` : ''}</option>{/each}
 			<option value="new">+ {tx('Новая группа…', 'A new group…')}</option>
 		</select>
+		{#if typeof groupChoice === 'number' && !template && (groups.find((g) => g.id === groupChoice)?.n ?? 0) > 0}
+			<button type="button" class="link" onclick={() => useTemplate(groupChoice as number)}>{tx('Заполнить как в последней гипотезе этой группы', 'Fill in as in this group\'s latest hypothesis')}</button>
+		{/if}
 		{#if groupChoice === 'new'}
 			<div class="gnew">
 				<input aria-label={tx('Название группы', 'The group\'s name')} maxlength="80" placeholder={tx('Название: «На 2027 год»', 'Name: «For 2027»')} bind:value={gName} />
@@ -565,6 +611,13 @@
 		border-radius: var(--r2);
 		background: var(--surface-2);
 		font-size: var(--fs-s);
+	}
+	.queue button {
+		border: none;
+		background: none;
+		color: var(--link);
+		font: inherit;
+		cursor: pointer;
 	}
 	.many {
 		display: grid;

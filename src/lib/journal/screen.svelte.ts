@@ -9,7 +9,29 @@ export interface ScreenLink {
 	id: string;
 	label: string;
 }
-export const screen = $state<{ links: ScreenLink[] }>({ links: [] });
+/**
+ * 4.12.2026: what can be done with the thing the open screen shows (owner: «все шесть кнопок снизу — наблюдаю, хочу
+ * купить… — могут размещаться в меню: им больше не нужно быть на экране»). A screen gives its actions while it is
+ * shown; the menu on top (three lines) lists them under the thing's name. `reorder` — the screen lets its blocks be
+ * put in the owner's own order: the row of sections shows «Порядок».
+ */
+export interface ScreenAction {
+	label: string;
+	/** a note beside the label: the state now («отмечена», «2 списка») */
+	hint?: string;
+	href?: string;
+	act?: () => void;
+}
+export const screen = $state<{ links: ScreenLink[]; title: string; actions: ScreenAction[]; reorder: (() => void) | null }>({ links: [], title: '', actions: [], reorder: null });
+
+export function setScreenActions(title: string, actions: ScreenAction[], reorder: (() => void) | null = null) {
+	screen.title = title;
+	screen.actions = actions;
+	screen.reorder = reorder;
+	return () => {
+		if (screen.actions === actions) ((screen.actions = []), (screen.title = ''), (screen.reorder = null));
+	};
+}
 
 export function setScreenLinks(links: ScreenLink[]) {
 	screen.links = links;

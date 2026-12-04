@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { longpress } from '#lib/longpress.js';
 	import { openListPicker, picked as pickedStore, setPicked as storePick } from '#lib/picked.svelte.js';
+	import { openHypAdd } from '#lib/hypAdd.svelte.js';
+	import { setScreenActions } from '#lib/journal/screen.svelte.js';
+	import OrderSheet from '#lib/OrderSheet.svelte';
 	import { tl, tx } from '#lib/i18n.js';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
@@ -279,6 +282,106 @@
 	const scroll = keepScroll(() => `security:${page.params.id}`);
 	// T-032 11б: «Не покупаю» / «Отложить»
 	let deciding = $state<'skip' | 'defer' | null>(null);
+
+	/**
+	 * Owner 4.12.2026: «в акции множество данных, но последовательность нельзя менять — хочу свернуть всё и перетащить
+	 * порядок: то, чем пользуюсь чаще, выше». The blocks of the card in the owner's order: kept on the device, one
+	 * order for the cards of all securities. A block the saved order does not know (a new one) keeps its usual place
+	 * after the known ones before it.
+	 */
+	const BLOCKS: [string, string, string][] = [
+		['score', 'Квант-оценка', 'Quant score'],
+		['protection', 'Защита', 'Protection'],
+		['positions', 'Моя позиция', 'My position'],
+		['model', 'Квартальная модель', 'Quarterly model'],
+		['price', 'Цена и ярлыки риска', 'Price and risk labels'],
+		['about', 'О компании / о фонде', 'About the company / the fund'],
+		['fund', 'Состав фонда', 'Fund composition'],
+		['path', 'Как набиралась прибыль', 'How the profit was made'],
+		['dividends', 'Дивиденды по годам', 'Dividends by year'],
+		['chart', 'График', 'Chart'],
+		['history', 'История', 'History'],
+		['journal', 'Дневник', 'Diary'],
+		['stats', 'Показатели', 'Ratios'],
+		['news', 'Почему двигается', 'Why it moves'],
+		['compare', 'С чем сравнить', 'Compare with'],
+		['lev', 'ETF с плечом и на падение', 'Leveraged and inverse ETFs'],
+		['hyps', 'Гипотезы', 'Hypotheses'],
+		['closed', 'Закрытые позиции', 'Closed positions']
+	];
+	const DEFAULT_ORDER = BLOCKS.map((b) => b[0]);
+	const ORDER_KEY = 'security-order';
+	let saved = $state<string[]>([]);
+	onMount(() => {
+		try {
+			const v = JSON.parse(localStorage.getItem(ORDER_KEY) ?? '[]');
+			if (Array.isArray(v)) saved = v.filter((k) => DEFAULT_ORDER.includes(k));
+		} catch {
+			/* private mode */
+		}
+	});
+	const order = $derived.by(() => {
+		if (!saved.length) return DEFAULT_ORDER;
+		// a block the saved order does not hold stands after its usual predecessor
+		const out = [...saved];
+		DEFAULT_ORDER.forEach((k, i) => {
+			if (out.includes(k)) return;
+			const prev = DEFAULT_ORDER.slice(0, i).reverse().find((x) => out.includes(x));
+			out.splice(prev ? out.indexOf(prev) + 1 : 0, 0, k);
+		});
+		return out;
+	});
+	const ord = $derived(Object.fromEntries(order.map((k, i) => [k, i + 1])) as Record<string, number>);
+	let ordering = $state(false);
+	/** the blocks the card shows now, in their order: an empty wrapper is not offered */
+	let shownBlocks = $state<{ key: string; label: string }[]>([]);
+	function readShown() {
+		const there = new Set([...document.querySelectorAll<HTMLElement>('.blocks > .blk')].filter((el) => el.offsetHeight > 0).map((el) => el.dataset.k));
+		shownBlocks = order.filter((k) => there.has(k)).map((k) => ({ key: k, label: tx(BLOCKS.find((b) => b[0] === k)![1], BLOCKS.find((b) => b[0] === k)![2]) }));
+	}
+	function setOrder(shown: string[]) {
+		// the blocks not on this card (a fund's composition on a share's card) keep their places among the others
+		const queue = [...shown];
+		saved = order.map((k) => (shown.includes(k) ? queue.shift()! : k));
+		try {
+			localStorage.setItem(ORDER_KEY, JSON.stringify(saved));
+		} catch {
+			/* private mode */
+		}
+		readShown();
+		window.dispatchEvent(new Event('sections:order'));
+	}
+	function resetOrder() {
+		saved = [];
+		try {
+			localStorage.removeItem(ORDER_KEY);
+		} catch {
+			/* private mode */
+		}
+		readShown();
+		window.dispatchEvent(new Event('sections:order'));
+	}
+	// what the menu on top offers for this security (4.12.2026): the picked and its lists, a hypothesis, the steps of
+	// a position that used to stand as six buttons at the bottom of the card
+	$effect(() => {
+		if (!c) return;
+		const id = c.security.id;
+		const sym = c.security.symbol;
+		const add = (kind: string) => `/portfolio?add=${id}&kind=${kind}${mq}`;
+		return setScreenActions(
+			sym,
+			[
+				{ label: tx('В отмеченные…', 'To the picked…'), hint: picked ? '★' : undefined, act: () => openListPicker([id], sym) },
+				{ label: tx('В гипотезы…', 'To hypotheses…'), act: () => openHypAdd(id, sym) },
+				{ label: tx('Наблюдаю', 'Watching'), href: add('watch') },
+				{ label: tx('Хочу купить', 'Want to buy'), href: add('plan_buy') },
+				{ label: tx('Купил', 'Bought'), href: add('buy') },
+				{ label: tx('Не покупаю', 'Not buying'), act: () => (deciding = 'skip') },
+				{ label: tx('Отложить', 'Defer'), act: () => (deciding = 'defer') }
+			],
+			() => (readShown(), (ordering = true))
+		);
+	});
 	// T-030: the positions of this security open here, «Моя позиция» on top — the one opened from first
 	const wanted = $derived(Number(page.url.searchParams.get('position')) || null);
 	// 4.12.2026: «К продаже» / «К покупке» of a signal — ?do=sell&qty=25&note=… opens that position's form filled in
@@ -405,17 +508,26 @@
 
 <RecentCards current={Number(page.params.id)} />
 
+<!-- owner 4.12.2026: the blocks of the card stand in his own order («Порядок» in the row of sections); the wrappers carry it -->
+<div class="blocks">
+<div class="blk" data-k="score" style:order={ord.score}>
 {#if c && c.security.type === 'stock'}<ScoreBar id={Number(page.params.id)} />{/if}
+</div>
 
+<div class="blk" data-k="protection" style:order={ord.protection}>
 <Protection securityId={Number(page.params.id)} version={protV} />
+</div>
 
+<div class="blk" data-k="positions" style:order={ord.positions}>
 {#each myIds as id (id)}
 	<section class="mypos">
 		<PositionCard positionId={id} compact start={id === wanted ? startStep : null} onchange={() => (protV++, load())} ondeleted={() => (protV++, load())} />
 	</section>
 {/each}
+</div>
 
 {#if c}
+<div class="blk" data-k="model" style:order={ord.model}>
 	{#if model}
 		<Fold key="sec-model" title={`${tx('Квартальная модель', 'Quarterly model')} · ${tx(...VARIANT_NAME[model.variant])} · Q${model.quarter} ${model.forYear}`} summary={model.rank ? tx(`Кандидат №${model.rank}`, `Candidate №${model.rank}`) : undefined} remind="model.quarterly">
 			{#snippet aside()}<HelpIcon topicKey="model.quarterly" label={tx('как считается', 'how it is computed')} />{/snippet}
@@ -460,7 +572,9 @@
 			</div>
 		</Fold>
 	{/if}
+</div>
 
+<div class="blk" data-k="price" style:order={ord.price}>
 	<div class="head">
 		<b class="price">{#if c.security.priceUnit === 'ILA'}{priceText((c.today?.price ?? c.last?.close ?? 0) / 100, 'ILS')}{:else}{priceText(c.today?.price ?? c.last?.close, c.security.priceUnit)}{/if}</b>
 		{#if c.security.priceUnit === 'ILA'}<span class="muted small">{priceText(c.today?.price ?? c.last?.close, 'ILA')}</span>{/if}
@@ -486,13 +600,17 @@
 			{#if c.profile.sector}<a class="seclink" href="/sector?sector={c.profile.sector}&country={c.security.exchange === 'TASE' ? 'IL' : 'US'}">{sectorName(c.profile.sector, tx)}</a>{/if}{#if c.profile.industry}{' · '}<a class="seclink" href="/sector?{c.profile.sector ? `sector=${c.profile.sector}&` : ''}industry={encodeURIComponent(c.profile.industry)}&country={c.security.exchange === 'TASE' ? 'IL' : 'US'}">{c.profile.industry}</a>{/if}{[c.profile.capUsd ? `${tx('капитализация', 'market cap')} ${capText(c.profile.capUsd)}` : '', c.profile.country ?? '', c.profile.expenseRatio != null ? `${tx('комиссия фонда', 'the fund\'s fee')} (ER) ${feeText(c.profile.expenseRatio)} ${tx('в год', 'a year')}` : ''].filter(Boolean).map((x, i) => (i || c?.profile?.sector || c?.profile?.industry ? ` · ${x}` : x)).join('')}
 		</p>
 	{/if}
+</div>
 
+<div class="blk" data-k="about" style:order={ord.about}>
 	<!-- what the company or the fund does (owner 26.11.2026) -->
 	<Fold key="sec-about" title={c.security.type === 'etf' ? tx('О фонде', 'About the fund') : tx('О компании', 'About the company')} remind="security.about">
 		{#snippet aside()}<HelpIcon topicKey="security.about" label={tx('о компании', 'about the company')} />{/snippet}
 		{#key page.params.id}<About securityId={Number(page.params.id)} />{/key}
 	</Fold>
+</div>
 
+<div class="blk" data-k="fund" style:order={ord.fund}>
 	{#if c.security.type === 'etf'}
 		<!-- T-016: what the fund is made of — sectors, countries, industries, top holdings; editable -->
 		<Fold key="sec-fund" title={tx('Состав фонда — из чего он', 'Fund composition — what it holds')} remind="portfolio.exposure">
@@ -500,9 +618,15 @@
 			{#key page.params.id}<FundComposition securityId={Number(page.params.id)} />{/key}
 		</Fold>
 	{/if}
+</div>
+<div class="blk" data-k="path" style:order={ord.path}>
 	<PathBlock securityId={Number(page.params.id)} positionId={myIds[0] ?? null} onmonth={showMonth} />
+</div>
+<div class="blk" data-k="dividends" style:order={ord.dividends}>
 	<!-- owner 28.11.2026: the dividends by year, growing or falling -->
 	{#key page.params.id}<SecurityDividends securityId={Number(page.params.id)} priceUnit={c.security.priceUnit} />{/key}
+</div>
+<div class="blk" data-k="chart" style:order={ord.chart}>
 	<div id="sec-chart-anchor"></div>
 	<Fold key="sec-chart" remind="security.chart" title={tx('График', 'Chart')} summary={PERIODS.find((p) => p[0] === period)?.[1]}>
 	<!-- owner 27.11.2026: one chart widget — here and in «Сохранённые графики» -->
@@ -536,13 +660,17 @@
 		</p>
 	{/if}
 	</Fold>
+</div>
 
+<div class="blk" data-k="history" style:order={ord.history}>
 	<!-- T-032 Д-20: the history — hypotheses, observations, decisions and conclusions on one line with the price -->
 	<Fold key="sec-history" title={tx('История', 'History')} open={false} remind="decision.history">
 		{#snippet aside()}<HelpIcon topicKey="decision.history" label={tx('история', 'history')} />{/snippet}
 		{#key page.params.id}<History securityId={Number(page.params.id)} />{/key}
 	</Fold>
+</div>
 
+<div class="blk" data-k="journal" style:order={ord.journal}>
 	<!-- T-032 Д-08: the diary of the security; an ETF or an index sees its shares' entries too -->
 	<Fold key="sec-journal" title={tx('Дневник', 'Diary')} remind="journal.inherit">
 		{#snippet aside()}<HelpIcon topicKey="journal.inherit" label={tx('дневник бумаги', 'the security\'s diary')} />{/snippet}
@@ -554,7 +682,9 @@
 			/>
 		{/key}
 	</Fold>
+</div>
 
+<div class="blk" data-k="stats" style:order={ord.stats}>
 	{#if statsLoaded}
 		<Fold key="sec-stats" title={tx('Показатели', 'Ratios')} summary={stats ? [stats.pe !== null && stats.pe !== undefined ? `P/E ${Number(stats.pe).toFixed(1)}` : '', stats.ps ? `P/S ${Number(stats.ps).toFixed(1)}` : '', stats.beta !== null && stats.beta !== undefined ? `${tx('бета', 'beta')} ${Number(stats.beta).toFixed(2)}` : ''].filter(Boolean).join(' · ') : tx('нет данных', 'no data')} remind="security.stats">
 			{#snippet aside()}<HelpIcon topicKey="security.stats" label={tx('показатели', 'ratios')} />{/snippet}
@@ -564,7 +694,9 @@
 			{:else}<p class="muted small">{tx('У провайдера нет показателей этой бумаги.', 'The provider has no ratios for this security.')}</p>{/if}
 		</Fold>
 	{/if}
+</div>
 
+<div class="blk" data-k="news" style:order={ord.news}>
 	{#if news}
 		{@const at = news.attribution}
 		<div id="news"></div>
@@ -637,7 +769,9 @@
 			<p class="muted small">{tx('Новость объясняет прошлое. Вопрос один: сломан ли мой тезис?', 'News explains the past. One question: is my thesis broken?')}</p>
 		</Fold>
 	{/if}
+</div>
 
+<div class="blk" data-k="compare" style:order={ord.compare}>
 	{#if cmp && cmp.refs.length}
 		<Fold key="sec-compare" remind="security.compare" title={tx('С чем сравнить', 'Compare with')} summary={cmp.refs.map((r) => r.symbol).join(' · ')}>
 			{#snippet aside()}<HelpIcon topicKey="security.compare" label={tx('сравнение', 'comparison')} />{/snippet}
@@ -676,7 +810,9 @@
 			</div>
 		</Fold>
 	{/if}
+</div>
 
+<div class="blk" data-k="lev" style:order={ord.lev}>
 	{#if lev && lev.length}
 		{@const ups = lev.filter((l) => l.dir === 'long')}
 		{@const downs = lev.filter((l) => l.dir === 'short')}
@@ -716,17 +852,12 @@
 			<p class="muted small">{tx('Плечо — дневное: за один день фонд движется как акция ×N (на падение — против неё). За недели и месяцы итог расходится с ×N, тем сильнее, чем сильнее колебания. Это инструменты для коротких сделок.', 'The leverage is daily: over one day the fund moves as the share ×N (inverse — against it). Over weeks and months the result drifts from ×N, the more so the stronger the swings. These are tools for short trades.')}</p>
 		</Fold>
 	{/if}
+</div>
 
-	<div class="buttons">
-		<a href="/portfolio?add={c.security.id}&kind=watch{mq}">{tx('Наблюдаю', 'Watching')}</a>
-		<a href="/portfolio?add={c.security.id}&kind=plan_buy{mq}">{tx('Хочу купить', 'Want to buy')}</a>
-		<a href="/portfolio?add={c.security.id}&kind=buy{mq}">{tx('Купил', 'Bought')}</a>
-		<a href="/new">{tx('Гипотеза', 'Hypothesis')}</a>
-		<button onclick={() => (deciding = 'skip')}>{tx('Не покупаю', 'Not buying')}</button>
-		<button onclick={() => (deciding = 'defer')}>{tx('Отложить', 'Defer')}</button>
-	</div>
+	{#if ordering}<OrderSheet items={shownBlocks} onchange={setOrder} onreset={resetOrder} onclose={() => (ordering = false)} />{/if}
 	{#if deciding}<DecisionForm securityId={c.security.id} symbol={c.security.symbol} type={deciding} onclose={() => (deciding = null)} />{/if}
 
+<div class="blk" data-k="hyps" style:order={ord.hyps}>
 	{#if c.hypotheses.length}
 		<Fold key="sec-hyps" remind="hypothesis.list" title={tx('Гипотезы', 'Hypotheses')} summary={String(c.hypotheses.length)}>
 		<ul class="list">
@@ -744,6 +875,8 @@
 		{#if c.hypotheses.length > 10 && !allHyps}<button class="more" onclick={() => (allHyps = true)}>{tx('Показать все', 'Show all')} — {c.hypotheses.length}</button>{/if}
 		</Fold>
 	{/if}
+</div>
+<div class="blk" data-k="closed" style:order={ord.closed}>
 	{#if pastPositions.length}
 		<Fold key="sec-positions" remind="security.position" title={tx('Закрытые позиции', 'Closed positions')} summary={pastPositions.map((p) => p.portfolio).join(' · ')}>
 		<ul class="list">
@@ -755,10 +888,12 @@
 		</ul>
 		</Fold>
 	{/if}
-	{#if loadMs !== null}<p class="muted tiny">{tx('данные графика', 'chart data')} — {loadMs} {tx('мс', 'ms')}</p>{/if}
+</div>
+	{#if loadMs !== null}<p class="muted tiny" style:order={999}>{tx('данные графика', 'chart data')} — {loadMs} {tx('мс', 'ms')}</p>{/if}
 {:else if !problem}
 	<div class="skeleton"></div>
 {/if}
+</div>
 
 <style>
 	.mypos {
@@ -1154,27 +1289,13 @@
 	.down {
 		color: var(--down);
 	}
-	.buttons {
-		display: grid;
-		grid-template-columns: repeat(3, 1fr);
-		gap: var(--s2);
-		margin: var(--s3) 0;
-	}
-	.buttons a,
-	.buttons button {
+	/* the blocks in the owner's order: each wrapper carries its place */
+	.blocks {
 		display: flex;
-		align-items: center;
-		justify-content: center;
-		min-height: var(--tap);
-		border: 1px solid var(--line);
-		border-radius: var(--r2);
-		background: var(--surface);
-		color: var(--text);
-		font-weight: 600;
-		text-decoration: none;
-		font-family: inherit;
-		font-size: inherit;
-		cursor: pointer;
+		flex-direction: column;
+	}
+	.blk {
+		min-width: 0;
 	}
 	.list {
 		list-style: none;

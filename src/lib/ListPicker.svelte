@@ -4,7 +4,8 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import Sheet from './Sheet.svelte';
 	import { tx } from './i18n.js';
-	import { createList, listPicker, picked, setInList } from './picked.svelte.js';
+	import Star from '@lucide/svelte/icons/star';
+	import { createList, listPicker, picked, setInList, setPicked } from './picked.svelte.js';
 	import { showToast } from './toast.svelte.js';
 
 	/**
@@ -26,6 +27,14 @@
 		busy = false;
 		if (e) showToast(e);
 	}
+	// «без списка»: the star itself — picked, on no list (4.12.2026: «при добавлении выбери список или без»)
+	const starred = $derived(ids.filter((x) => picked.ids.has(x)).length);
+	async function star() {
+		busy = true;
+		const on = starred !== ids.length;
+		for (const id of ids) if (picked.ids.has(id) !== on) await setPicked(id, on, 'меню');
+		busy = false;
+	}
 	async function make() {
 		if (!name.trim()) return;
 		busy = true;
@@ -43,7 +52,15 @@
 </script>
 
 {#if listPicker.open}
-	<Sheet title="{tx('В список', 'To a list')}: {listPicker.label}" onclose={close}>
+	<Sheet title="{tx('В отмеченные', 'To the picked')}: {listPicker.label}" onclose={close}>
+		<ul>
+			<li class="first">
+				<button role="checkbox" aria-checked={starred === ids.length ? 'true' : starred ? 'mixed' : 'false'} disabled={busy} onclick={star}>
+					<span class="box" class:on={starred > 0}>{#if starred === ids.length}<Check size={16} />{:else if starred}<Minus size={16} />{/if}</span>
+					<span class="name"><Star size={16} /> {tx('Отмеченные — без списка', 'Picked — on no list')}</span>
+				</button>
+			</li>
+		</ul>
 		{#if !picked.lists.length && !adding}
 			<p class="muted">{tx('Списков пока нет. Список — именованная часть «Отмеченных»: например, «Чипы для ИИ» или «Кандидаты на январь».', 'No lists yet. A list is a named part of «Picked»: say, «AI chips» or «Candidates for January».')}</p>
 		{/if}
@@ -119,6 +136,13 @@
 	.box.on {
 		border-color: var(--accent);
 		background: var(--accent);
+	}
+	.first {
+		border-bottom: 1px solid var(--line);
+	}
+	.name :global(svg) {
+		vertical-align: -2px;
+		color: var(--warn-text, #b8860b);
 	}
 	.name {
 		flex: 1;

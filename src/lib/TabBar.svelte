@@ -156,6 +156,19 @@
 			{#if subject}<a role="menuitem" href="/journal?scope={subject.type}:{encodeURIComponent(subject.id)}" onclick={() => (top = false)}><BookOpen size={18} /><span>{tx('Дневник', 'The diary of')}: {subject.label}</span></a>{/if}
 			<a role="menuitem" href="/journal" onclick={() => (top = false)}><BookOpen size={18} /><span>{tx('Весь дневник', 'The whole diary')}</span></a>
 		</div>
+		{#if screen.actions.length}
+			<!-- what the screen offers for its thing: a security's «в отмеченные», «в гипотезы», «наблюдаю», «купил»… -->
+			<p class="cap">{screen.title}</p>
+			<div class="acts two">
+				{#each screen.actions as a (a.label)}
+					{#if a.href}
+						<a role="menuitem" href={a.href} onclick={() => (top = false)}><span>{a.label}{#if a.hint}<small>{a.hint}</small>{/if}</span></a>
+					{:else}
+						<button role="menuitem" onclick={() => ((top = false), a.act?.())}><span>{a.label}{#if a.hint}<small>{a.hint}</small>{/if}</span></button>
+					{/if}
+				{/each}
+			</div>
+		{/if}
 		<p class="cap">{tx('Перейти', 'Go to')}</p>
 		<div class="tiles">
 			{#each NAV_ITEMS as m (m.href)}
@@ -265,6 +278,20 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+	/* the thing's own actions: short words, two in a row */
+	.acts.two {
+		grid-template-columns: 1fr 1fr;
+		gap: 4px;
+	}
+	.acts.two a,
+	.acts.two button {
+		min-height: 42px;
+	}
+	.acts small {
+		margin-inline-start: 6px;
+		color: var(--muted);
+		font-size: 11px;
 	}
 	@keyframes drop {
 		from {
