@@ -17,6 +17,7 @@
 	import RecentCards, { rememberCard } from '#lib/RecentCards.svelte';
 	import StatsGrid from '#lib/StatsGrid.svelte';
 	import ChartWidget from '#lib/charts/ChartWidget.svelte';
+	import TrendLine from '#lib/TrendLine.svelte';
 	import SecurityDividends from '#lib/SecurityDividends.svelte';
 	import Sheet from '#lib/Sheet.svelte';
 	import TickerSearch, { type Security } from '#lib/TickerSearch.svelte';
@@ -79,7 +80,7 @@
 		security: { id: number; symbol: string; name: string; exchange: string; currency: string; priceUnit: string; type?: string };
 		benchmark: { id: number; label: string } | null;
 		points: { date: string; value: number }[];
-		sma: Record<"20" | "50" | "200" | "e20" | "e50", { date: string; value: number }[]> | null;
+		sma: Record<"20" | "50" | "200" | "e20" | "e50" | "e200", { date: string; value: number }[]> | null;
 		bench: { date: string; value: number }[];
 		markers: { id: string; date: string; price: number; kind: Mark['kind']; label: string; sourceId?: number; hypothesisId?: number; positionId?: number; direction?: string }[];
 		change: number | null;
@@ -653,6 +654,8 @@
 <div class="blk" data-key="chart" style:order={ord.chart}>{@render obar('chart')}
 	<div id="sec-chart-anchor"></div>
 	<Fold key="sec-chart" remind="security.chart" title={tx('График', 'Chart')} summary={PERIODS.find((p) => p[0] === period)?.[1]}>
+	<!-- 4.12.2026: where the price stands against the lines the trend rules judge by -->
+	<TrendLine securityId={c.security.id} />
 	<!-- owner 27.11.2026: one chart widget — here and in «Сохранённые графики» -->
 	{#key page.params.id}
 		<ChartWidget

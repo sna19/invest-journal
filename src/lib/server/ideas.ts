@@ -17,6 +17,7 @@ import { planOf } from './discipline.js';
 import { marketView, portfolioView, setAuto } from './portfolio.js';
 import { dipSignals } from './dips.js';
 import { takeSignals, takeWatcher } from './takes.js';
+import { trendSignals, trendWatcher } from './trends.js';
 
 /**
  * T-035 «Сигналы» (owner, 27.11.2026: «превратить это в систему… сигналы покупки или продажи… начнём с единиц»). The
@@ -380,6 +381,9 @@ export function dayList(app: Database.Database, market: Database.Database, today
 	const takes = takeSignals(app, market, today);
 	const taken = new Set(takes.map((t) => t.positionId));
 	const watched = takeWatcher(app, market);
+	// 4.12.2026: «смена тренда» — what a strategy's trend rule says about what is held for it
+	const trends = trendSignals(app, market, today);
+	const trendWatched = trendWatcher(app, market);
 	// a target reached is said once: where the tactic names the quantity, the bare «цель достигнута» is silent
 	const review = live.filter((s) => (s.kind === 'target' && !taken.has(s.positionId)) || s.kind === 'review' || s.kind === 'path' || s.kind === 'no_stop');
 	const snoozed = new Map((app.prepare('select key, until from signal_snoozes').all() as { key: string; until: string }[]).map((x) => [x.key, x.until]));
@@ -400,7 +404,8 @@ export function dayList(app: Database.Database, market: Database.Database, today
 				soft.push({ kind, key, positionId: it.position!.id, securityId: it.securityId, symbol: it.symbol, portfolio: port.name, detail });
 			};
 			if (sc?.market && sc.color === 'red') add('score_red', `квант-оценка ${Math.round((sc.total ?? 0) * 100)}`);
-			if (sc?.trend && !sc.trend.above && crossedDown(market, it.securityId)) add('below_sma', `цена ${sc.trend.price.toFixed(2)} ушла ниже SMA200 ${sc.trend.sma200} за последние 10 дней`);
+			// where the strategy watches the trend itself (by the EMAs, with its own advice) the bare line is silent
+			if (sc?.trend && !sc.trend.above && !trendWatched(it.position.id) && crossedDown(market, it.securityId)) add('below_sma', `цена ${sc.trend.price.toFixed(2)} ушла ниже SMA200 ${sc.trend.sma200} за последние 10 дней`);
 			if (it.status === 'unprotected' || (it.order && it.order.type === 'fixed' && !it.order.takeProfit && it.recommended === 'fixed')) protect.push(it);
 		}
 	}
@@ -435,7 +440,7 @@ export function dayList(app: Database.Database, market: Database.Database, today
 			}
 	}
 	// 3.12.2026: «докупить на падении» — what is held for a strategy with that tactic and has fallen a step
-	return { sell, review, soft, protect, takes, dips: dipSignals(app, market, today), want: wantList(app, market, live, today), settings: st };
+	return { sell, review, soft, protect, takes, trends, dips: dipSignals(app, market, today), want: wantList(app, market, live, today), settings: st };
 }
 
 /**

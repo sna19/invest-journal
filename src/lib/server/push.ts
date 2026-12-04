@@ -7,6 +7,7 @@ import { signals, type Signal, type SignalKind } from './discipline.js';
 import { InputError } from './journal.js';
 import { dipMessage, dipSignals } from './dips.js';
 import { takeMessage, takeSignals } from './takes.js';
+import { trendMessage, trendSignals } from './trends.js';
 import { decemberTax, ensureTaxReminder } from './taxYear.js';
 import type { Errors } from '../hypothesis.js';
 
@@ -18,12 +19,12 @@ import type { Errors } from '../hypothesis.js';
  */
 
 const SUBJECT = process.env.PUSH_SUBJECT ?? 'https://github.com/sna19/invest-journal';
-export type PushKind = SignalKind | 'reminder' | 'ideas' | 'dip' | 'take' | 'tax';
+export type PushKind = SignalKind | 'reminder' | 'ideas' | 'dip' | 'take' | 'trend' | 'tax';
 /** «reminder» — the diary's reminders (T-032 Д-32: off by default) */
-export const PUSH_KINDS: PushKind[] = ['stop', 'no_stop', 'target', 'review', 'model_end', 'path', 'entry', 'reminder', 'ideas', 'dip', 'take', 'tax'];
+export const PUSH_KINDS: PushKind[] = ['stop', 'no_stop', 'target', 'review', 'model_end', 'path', 'entry', 'reminder', 'ideas', 'dip', 'take', 'trend', 'tax'];
 /** owner 26.11.2026: only «стоп пробит» is on until the others are turned on in the settings */
 /** 3.12.2026: «докупка на падении» is on from the start — it exists because the owner does not watch */
-export const PUSH_DEFAULT: PushKind[] = ['stop', 'no_stop', 'ideas', 'dip', 'take', 'tax'];
+export const PUSH_DEFAULT: PushKind[] = ['stop', 'no_stop', 'ideas', 'dip', 'take', 'trend', 'tax'];
 
 let keys: { publicKey: string; privateKey: string } | null = null;
 export function vapid(dir = dataDir) {
@@ -177,6 +178,8 @@ export async function sendSignals(app: Database.Database, market: Database.Datab
 	if (kinds.has('dip')) for (const d of dipSignals(app, market, today)) if (d.status !== 'blocked' && (await notifyOnce(app, d.key, dipMessage(d), send))) n++;
 	// a gain to take: each step of a ladder, a target, a strategy over its budget (a quarter) — once
 	if (kinds.has('take')) for (const t of takeSignals(app, market, today)) if (await notifyOnce(app, t.key, takeMessage(t), send)) n++;
+	// a turn of the trend: each of its stages once (the key carries the stage)
+	if (kinds.has('trend')) for (const t of trendSignals(app, market, today)) if (await notifyOnce(app, t.key, trendMessage(t), send)) n++;
 	// December's tax steps (owner 3.12.2026: «мне нужно напоминание в последний месяц»): on the month's first days and again from the 15th
 	if (kinds.has('tax')) {
 		const d = decemberTax(app, market, today);

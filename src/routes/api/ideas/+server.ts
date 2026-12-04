@@ -4,6 +4,7 @@ import { dayList, findIdeas, keepPosition, lastIdeas, markIdea, readSignalSettin
 import { body, fail } from '#lib/server/respond.js';
 import { skipDip } from '#lib/server/dips.js';
 import { skipTake } from '#lib/server/takes.js';
+import { skipTrend } from '#lib/server/trends.js';
 import { queueSecurities } from '#lib/server/jobs.js';
 
 /** T-035 «Сигналы»: GET — the week's ideas and the day's list (sell, review, place at the broker) with the settings */
@@ -33,6 +34,8 @@ export async function POST({ request }) {
 		if (b.action === 'keep') return json({ until: keepPosition(app, m, b.key, b.reason) });
 		if (b.action === 'skipDip') return skipDip(app, m, b.key, b.reason), json({ ok: true });
 		if (b.action === 'skipTake') return skipTake(app, m, b.key, b.reason), json({ ok: true });
+		// a stage of a trend's turn answered without a trade, with the reason
+		if (b.action === 'skipTrend') return skipTrend(app, m, b.key, b.reason), json({ ok: true });
 		if (b.action === 'settings') return json({ settings: writeSignalSettings(app, b) });
 		if (b.action === 'run') {
 			const r = runIdeas(getApp().db, app, m);

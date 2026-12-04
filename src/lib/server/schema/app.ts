@@ -312,6 +312,8 @@ export const strategies = sqliteTable('strategies', {
 	dipOn: integer().notNull().default(0),
 	/** 3.12.2026: the tactic «забирать прибыль» — ladder | swing | rebalance | null (lib/server/takes.ts) */
 	takeKind: text(),
+	/** 4.12.2026: the tactic «смена тренда» — long (EMA50/200: add on a turn up) | swing (EMA20/50: leave on a turn down) | null (lib/trend.ts) */
+	trendKind: text(),
 	sortOrder: integer().notNull().default(0),
 	archivedAt: text(),
 	createdAt: now()

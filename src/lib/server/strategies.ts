@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3';
 import { israelDate } from '../hypothesis.js';
 import { effective, fifo, trades, unitFactor } from '../portfolio.js';
 import { NO_STRATEGY, PERIODS, chartDays, dayBefore, fillOf, heldByStrategy, sleeveBook, sleeveLine, sleeveResult, splitByStrategy, type PeriodKey, type SleevePosition } from '../strategies.js';
+import { isTrendSpeed, type TrendSpeed } from '../trend.js';
 import { InputError } from './journal.js';
 import { benchmarkId, listPortfolios, marketView } from './portfolio.js';
 import { limits, setLimits } from './portfolioRisk.js';
@@ -23,10 +24,12 @@ export interface Strategy {
 	dipOn: boolean;
 	/** the tactic «забирать прибыль»: a ladder of gains, a half at the target, or a rebalance to the budget */
 	takeKind: TakeKind | null;
+	/** the tactic «смена тренда»: by which lines the turn is judged and what it means for what is held */
+	trendKind: TrendSpeed | null;
 	archived: boolean;
 }
 
-const COLS = `id, name, plan_kind as planKind, target_pct as targetPct, target_kind as targetKind, color, note, dip_on as dipOn, take_kind as takeKind, archived_at as archivedAt`;
+const COLS = `id, name, plan_kind as planKind, target_pct as targetPct, target_kind as targetKind, color, note, dip_on as dipOn, take_kind as takeKind, trend_kind as trendKind, archived_at as archivedAt`;
 
 /** The speculation strategy's ceiling is the speculation budget the app already keeps (rule 3): one number, one place */
 export function listStrategies(app: Database.Database, withArchived = false): Strategy[] {
@@ -48,6 +51,10 @@ export function saveStrategy(app: Database.Database, b: Record<string, unknown>)
 	if (b.takeKind !== undefined) {
 		if (b.takeKind !== null && b.takeKind !== '' && !(TAKE_KINDS as readonly unknown[]).includes(b.takeKind)) throw new InputError({ form: 'Нет такой тактики выхода' });
 		set.take_kind = b.takeKind || null;
+	}
+	if (b.trendKind !== undefined) {
+		if (b.trendKind !== null && b.trendKind !== '' && !isTrendSpeed(b.trendKind)) throw new InputError({ form: 'Нет такого правила тренда' });
+		set.trend_kind = b.trendKind || null;
 	}
 	if (b.targetKind !== undefined) {
 		if (b.targetKind !== 'target' && b.targetKind !== 'max') throw new InputError({ form: 'Бюджет — доля или потолок' });
@@ -130,6 +137,7 @@ export interface StrategyRow {
 	/** the tactic «докупать на падениях» is on (absent on the row of purchases without a strategy) */
 	dipOn?: boolean;
 	takeKind?: TakeKind | null;
+	trendKind?: TrendSpeed | null;
 	color: string | null;
 	planKind: string | null;
 	targetPct: number | null;

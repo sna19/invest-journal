@@ -1,6 +1,7 @@
 import { readProfiles } from './market/profiles.js';
 import type Database from 'better-sqlite3';
 import { adjustRows } from './market/splits.js';
+import { emaSeries } from '../trend.js';
 import { israelDate } from '../hypothesis.js';
 import { cashFlow, effective, splitFactor, valueOn } from '../portfolio.js';
 import { benchmarkId, book, marketView, security } from './portfolio.js';
@@ -37,13 +38,13 @@ export interface Marker {
 	direction?: string;
 }
 
-/** the moving averages of the daily closes from `from` on — simple and exponential (the 200 days before are read for the start) */
+/** the moving averages of the daily closes from `from` on — simple and exponential (the 400 days before are read: the slow exponential line needs them to forget how it was started) */
 function smaLines(market: Database.Database, id: number, from: string) {
-	const before = adjustRows(market, id, (market.prepare('select date, close from market_prices_daily where security_id = ? and date < ? order by date desc limit 199').all(id, from) as { date: string; close: number }[]).reverse());
+	const before = adjustRows(market, id, (market.prepare('select date, close from market_prices_daily where security_id = ? and date < ? order by date desc limit 400').all(id, from) as { date: string; close: number }[]).reverse());
 	const after = adjustRows(market, id, market.prepare('select date, close from market_prices_daily where security_id = ? and date >= ? order by date').all(id, from) as { date: string; close: number }[]);
 	const closes = [...before.map((r) => r.close), ...after.map((r) => r.close)];
 	const offset = before.length;
-	const out: Record<'20' | '50' | '200' | 'e20' | 'e50', { date: string; value: number }[]> = { '20': [], '50': [], '200': [], e20: [], e50: [] };
+	const out: Record<'20' | '50' | '200' | 'e20' | 'e50' | 'e200', { date: string; value: number }[]> = { '20': [], '50': [], '200': [], e20: [], e50: [], e200: [] };
 	for (const n of [20, 50, 200] as const) {
 		let sum = 0;
 		for (let i = 0; i < closes.length; i++) {
@@ -52,16 +53,11 @@ function smaLines(market: Database.Database, id: number, from: string) {
 			if (i >= n - 1 && i >= offset) out[String(n) as '20' | '50' | '200'].push({ date: after[i - offset].date, value: Math.round((sum / n) * 10000) / 10000 });
 		}
 	}
-	// 4.12.2026: the exponential averages of 20 and 50 days — the last days weigh more, so a turn shows earlier than
-	// on the simple ones (the timing of a swing trade). Started from the simple average of the first n closes.
-	for (const n of [20, 50] as const) {
-		const k = 2 / (n + 1);
-		let ema = 0;
-		for (let i = 0; i < closes.length; i++) {
-			if (i < n) ema += closes[i] / n;
-			else ema = closes[i] * k + ema * (1 - k);
-			if (i >= n - 1 && i >= offset) out[`e${n}`].push({ date: after[i - offset].date, value: Math.round(ema * 10000) / 10000 });
-		}
+	// 4.12.2026: the exponential averages — the last days weigh more, so a turn shows earlier than on the simple
+	// ones. The same lines the trend rules judge by (lib/trend.ts): 20/50 — a swing trade, 50/200 — what is held for long.
+	for (const n of [20, 50, 200] as const) {
+		const e = emaSeries(closes, n);
+		for (let i = Math.max(n - 1, offset); i < closes.length; i++) out[`e${n}`].push({ date: after[i - offset].date, value: Math.round(e[i]! * 10000) / 10000 });
 	}
 	return out;
 }

@@ -1,14 +1,12 @@
 import type Database from 'better-sqlite3';
 import { israelDate, type Errors } from '../hypothesis.js';
-import { unitFactor } from '../portfolio.js';
+import { addGuard } from './addGuard.js';
 import { addEntry } from './diary.js';
-import { signals } from './discipline.js';
 import { InputError } from './journal.js';
 import { readSignalSettings } from './ideas.js';
 import { portfolioView } from './portfolio.js';
 import { barsOf } from './protection.js';
 import { realPortfolios } from './risk.js';
-import { scoresOf } from './score.js';
 import { listStrategies, strategiesFor } from './strategies.js';
 
 /**
@@ -102,7 +100,7 @@ export function dipSignals(app: Database.Database, market: Database.Database, to
 	);
 	const secQ = market.prepare('select type, exchange_code as exchange from ref_securities where id = ?');
 	const out: DipSignal[] = [];
-	let hard: Set<number> | null = null;
+	const guard = addGuard(app, market, st, today);
 	for (const port of realPortfolios(app)) {
 		const v = portfolioView(app, market, port.id, today);
 		if (!v) continue;
@@ -125,33 +123,9 @@ export function dipSignals(app: Database.Database, market: Database.Database, to
 			const since = top.after.find((b) => b.close <= top.peak * (1 - step / 100))?.date ?? today;
 			const lastBuy = (boughtQ.get(p.id) as { d: string | null }).d;
 			if ((lastBuy && lastBuy >= since) || skipped.has(`dip|${p.id}|${step}|${top.peakDate}`)) continue;
-			const f = unitFactor(p.priceUnit);
-			const unit = p.lastPrice * f; // a share's price in the currency
 			const addPct = addPctOf(step, fund);
-			const cash = v.summary.balances.find((b) => b.currency === p.currency)?.amount ?? 0;
 			const wantedQty = Math.max(1, Math.round((p.qty * addPct) / 100));
-			let qty = wantedQty;
-			const cut: DipSignal['cut'] = [];
-			let status: DipSignal['status'] = 'buy';
-			let why: DipSignal['why'] = null;
-			// a single share must not grow over its ceiling in the portfolio; a broad fund may be the portfolio's core
-			if (!fund && p.weight > 0 && p.valuePc > 0) {
-				const room = (st.maxWeightPct / p.weight - 1) * p.qty; // shares to the ceiling at today's price
-				if (room < 1) ((status = 'blocked'), (why = 'weight'));
-				else if (qty > room) ((qty = Math.floor(room)), cut.push('weight'));
-			}
-			if (status === 'buy') {
-				hard ??= new Set(signals(app, market, today).filter((s) => s.kind === 'stop' || s.kind === 'model_end').map((s) => s.positionId));
-				if (hard.has(p.id)) ((status = 'blocked'), (why = 'sell'));
-				else if (!fund && scoresOf(market, [p.securityId])[0]?.color === 'red') ((status = 'blocked'), (why = 'score'));
-			}
-			if (status === 'buy' && qty * unit > cash) {
-				qty = Math.floor(cash / unit);
-				cut.push('cash');
-				if (qty < 1) status = 'nocash';
-			}
-			if (status !== 'buy') qty = status === 'nocash' ? 0 : wantedQty;
-			const amount = qty * unit;
+			const { qty, amount, status, why, cut, cash, wanted } = guard(v, p, wantedQty, fund);
 			out.push({
 				key: `dip|${p.id}|${step}|${top.peakDate}`,
 				positionId: p.id,
@@ -176,14 +150,14 @@ export function dipSignals(app: Database.Database, market: Database.Database, to
 				avgPrice: p.avgPrice,
 				addPct,
 				qty,
-				amount: Math.round(amount * 100) / 100,
+				amount,
 				newAvg: p.avgPrice !== null && qty > 0 ? (p.avgPrice * p.qty + p.lastPrice * qty) / (p.qty + qty) : null,
 				status,
 				why,
 				caution: !fund && p.avgPrice !== null && p.avgPrice > 0 && p.lastPrice / p.avgPrice - 1 <= -0.2 ? 'loss' : null,
 				cut,
-				cash: Math.round(cash * 100) / 100,
-				wanted: Math.round(wantedQty * unit * 100) / 100
+				cash,
+				wanted
 			});
 		}
 	}

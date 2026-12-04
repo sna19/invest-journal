@@ -7,7 +7,7 @@
 	 * T-015, «Настройки» → «Уведомления»: this device subscribes to the signals of the trade discipline (Web Push).
 	 * On an iPhone it works in the app added to the home screen (iOS 16.4+), not in a Safari tab.
 	 */
-	type Kind = 'stop' | 'no_stop' | 'target' | 'review' | 'model_end' | 'path' | 'entry' | 'reminder' | 'ideas' | 'dip' | 'take' | 'tax';
+	type Kind = 'stop' | 'no_stop' | 'target' | 'review' | 'model_end' | 'path' | 'entry' | 'reminder' | 'ideas' | 'dip' | 'take' | 'trend' | 'tax';
 	const KINDS: [Kind, string, string][] = [
 		['stop', 'Стоп пробит', 'Stop broken'],
 		['no_stop', 'Куплено без стопа (через сутки)', 'Bought without a stop (a day later)'],
@@ -20,6 +20,7 @@
 		['ideas', 'Сводка сигналов недели', 'The week\'s signals digest'],
 		['dip', 'Докупка на падении (ступень достигнута)', 'A dip to buy (a step is reached)'],
 		['take', 'Забрать прибыль (ступень, цель, ребаланс)', 'A gain to take (a step, a target, a rebalance)'],
+		['trend', 'Смена тренда (разворот по EMA у бумаг стратегии)', 'A turn of the trend (by the EMAs, for a strategy\'s holdings)'],
 		['tax', 'Налоги: шаги декабря', 'Taxes: the steps of December']
 	];
 	let mode = $state<'loading' | 'unsupported' | 'ios-tab' | 'denied' | 'off' | 'on'>('loading');

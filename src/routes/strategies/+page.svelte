@@ -217,13 +217,32 @@
 	}
 
 	// ── a strategy itself ─────────────────────────────────────────────────────────────────────────────────
-	let editing = $state<{ id: number | null; name: string; targetPct: string; targetKind: 'target' | 'max'; color: string; note: string; spec: boolean; dip: boolean; take: '' | 'ladder' | 'swing' | 'rebalance'; holds: boolean; glyph: string | null; glyph0: string | null } | null>(null);
+	let editing = $state<{ id: number | null; name: string; targetPct: string; targetKind: 'target' | 'max'; color: string; note: string; spec: boolean; dip: boolean; take: '' | 'ladder' | 'swing' | 'rebalance'; trend: '' | 'long' | 'swing'; holds: boolean; glyph: string | null; glyph0: string | null } | null>(null);
 	let error = $state<string | null>(null);
 	// «Разбор»: the strategy whose review is open
 	let reviewing = $state<StrategyRow | null>(null);
 	const todayIso = new Date().toLocaleDateString('sv-SE');
 	const VERDICT: Record<string, [string, string]> = { bad: ['нужно действие', 'needs action'], warn: ['есть на что посмотреть', 'worth a look'], good: ['работает', 'it works'], info: ['вердикт рано', 'too early'] };
 	// «забирать прибыль»: the way a strategy turns a paper gain into money
+	// 4.12.2026: «смена тренда» — by which lines a turn is judged and what it means for what is held (lib/trend.ts)
+	const TREND: Record<'long' | 'swing', { name: [string, string]; chip: [string, string]; what: [string, string] }> = {
+		long: {
+			name: ['Долгосрочная — EMA50 и EMA200', 'Long-term — EMA50 and EMA200'],
+			chip: ['тренд: докупать на развороте вверх', 'trend: add on a turn up'],
+			what: [
+				'Разворот вверх (цена три дня подряд закрывается выше EMA200, затем EMA50 пересекает EMA200) — сигнал докупить пятую часть позиции. Разворот вниз — не продажа, а вопрос: цел ли тезис.',
+				'A turn up (the price closes over EMA200 three days in a row, then EMA50 crosses EMA200) — a signal to add a fifth of the position. A turn down is not a sale but a question: is the thesis whole.'
+			]
+		},
+		swing: {
+			name: ['Свинг — EMA20 и EMA50', 'Swing — EMA20 and EMA50'],
+			chip: ['тренд: выход на развороте вниз', 'trend: leave on a turn down'],
+			what: [
+				'Разворот вниз (цена два дня подряд закрывается ниже EMA50, затем EMA20 уходит под EMA50) — сигнал выйти из сделки, уже на раннем этапе. Вход ждёт разворота вверх.',
+				'A turn down (the price closes under EMA50 two days in a row, then EMA20 goes under EMA50) — a signal to leave the trade, at the early stage already. An entry waits for a turn up.'
+			]
+		}
+	};
 	const TAKE: Record<'ladder' | 'swing' | 'rebalance', { name: [string, string]; chip: [string, string]; what: [string, string] }> = {
 		ladder: {
 			name: ['Лестница — долгосрочные акции', 'A ladder — shares held for long'],
@@ -244,16 +263,16 @@
 	function edit(r: StrategyRow | null) {
 		error = null;
 		editing = r
-			? { id: r.id, name: r.name, targetPct: r.targetPct === null ? '' : String(r.targetPct), targetKind: r.targetKind, color: r.color ?? 'slate', note: r.note ?? '', spec: r.planKind === 'spec', dip: !!r.dipOn, take: r.takeKind ?? '', holds: r.holdings.length > 0, glyph: marks.defs[`strategy:${r.id}`]?.glyph ?? null, glyph0: marks.defs[`strategy:${r.id}`]?.glyph ?? null }
-			: { id: null, name: '', targetPct: '', targetKind: 'target', color: Object.keys(COLORS).find((c) => c !== 'slate' && !v?.strategies.some((s) => s.color === c)) ?? 'slate', note: '', spec: false, dip: false, take: '', holds: false, glyph: null, glyph0: null };
+			? { id: r.id, name: r.name, targetPct: r.targetPct === null ? '' : String(r.targetPct), targetKind: r.targetKind, color: r.color ?? 'slate', note: r.note ?? '', spec: r.planKind === 'spec', dip: !!r.dipOn, take: r.takeKind ?? '', trend: r.trendKind ?? '', holds: r.holdings.length > 0, glyph: marks.defs[`strategy:${r.id}`]?.glyph ?? null, glyph0: marks.defs[`strategy:${r.id}`]?.glyph ?? null }
+			: { id: null, name: '', targetPct: '', targetKind: 'target', color: Object.keys(COLORS).find((c) => c !== 'slate' && !v?.strategies.some((s) => s.color === c)) ?? 'slate', note: '', spec: false, dip: false, take: '', trend: '', holds: false, glyph: null, glyph0: null };
 	}
 	async function save(archived?: boolean) {
 		if (!editing) return;
-		const { id, name, targetPct, targetKind, color, note, dip, take } = editing;
+		const { id, name, targetPct, targetKind, color, note, dip, take, trend } = editing;
 		const r = await fetch('/api/strategies', {
 			method: id === null ? 'POST' : 'PUT',
 			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ ...(id === null ? {} : { id }), name, targetPct: targetPct.trim() === '' ? null : targetPct, targetKind, color, note, dipOn: dip, takeKind: take || null, ...(archived ? { archived: true } : {}) })
+			body: JSON.stringify({ ...(id === null ? {} : { id }), name, targetPct: targetPct.trim() === '' ? null : targetPct, targetKind, color, note, dipOn: dip, takeKind: take || null, trendKind: trend || null, ...(archived ? { archived: true } : {}) })
 		});
 		if (!r.ok) return void (error = tl((await r.json().catch(() => ({}))).message) || tx('Не сохранилось', 'Not saved'));
 		// the sign lives in the bank of marks, next to the portfolios' and the groups'
@@ -374,7 +393,7 @@
 			<header>
 				<div class="name">
 					<h2>{#if r.id !== 0}<Mark def={markOf(r.id, r.name, r.color)} size={22} />{:else}<i></i>{/if}{r.name}</h2>
-					<p class="worth"><b>{money(r.value, v.currency)}</b> <span class="muted">· {pct(r.sharePct)}</span>{#if r.dipOn}<a class="dipchip" href="/signals" title={tx('Докупать на падениях: включено', 'Add on dips: on')}>{tx('докупка на падениях', 'adds on dips')}</a>{/if}{#if r.takeKind}<a class="dipchip" href="/signals" title={tx(...TAKE[r.takeKind].name)}>{tx(...TAKE[r.takeKind].chip)}</a>{/if}</p>
+					<p class="worth"><b>{money(r.value, v.currency)}</b> <span class="muted">· {pct(r.sharePct)}</span>{#if r.dipOn}<a class="dipchip" href="/signals" title={tx('Докупать на падениях: включено', 'Add on dips: on')}>{tx('докупка на падениях', 'adds on dips')}</a>{/if}{#if r.takeKind}<a class="dipchip" href="/signals" title={tx(...TAKE[r.takeKind].name)}>{tx(...TAKE[r.takeKind].chip)}</a>{/if}{#if r.trendKind}<a class="dipchip" href="/signals" title={tx(...TREND[r.trendKind].name)}>{tx(...TREND[r.trendKind].chip)}</a>{/if}</p>
 				</div>
 				{#if r.id !== 0}
 					<button class="budget" class:warn={state === 'over'} onclick={() => edit(r)} aria-label="{tx('Бюджет', 'Budget')}: {budgetText(r)}">
@@ -548,6 +567,13 @@
 			{#each Object.entries(TAKE) as [k, t] (k)}<option value={k}>{tx(...t.name)}</option>{/each}
 		</select>
 		<p class="muted small">{e.take ? tx(...TAKE[e.take].what) : tx('Без тактики выхода прибыль остаётся на бумаге, пока не вспомнишь о ней сам. Выбери способ — и «Сигналы» скажут, когда и сколько продать.', 'Without an exit tactic a gain stays on paper until you remember it yourself. Choose a way — and «Signals» say when and how much to sell.')}{#if e.take === 'rebalance' && (e.targetKind !== 'target' || !e.targetPct.trim())}{' '}<b class="warnt">{tx('Сейчас бюджет не задан как доля — сигнала не будет.', 'The budget is not set as a share now — there will be no signal.')}</b>{/if}</p>
+
+		<label class="muted small cap" for="strend">{tx('Смена тренда', 'A turn of the trend')} <HelpIcon topicKey="signals.trend" label={tx('смена тренда', 'a turn of the trend')} /></label>
+		<select id="strend" class="in" bind:value={e.trend}>
+			<option value="">{tx('Не следить', 'Do not watch')}</option>
+			{#each Object.entries(TREND) as [k, t] (k)}<option value={k}>{tx(...t.name)}</option>{/each}
+		</select>
+		<p class="muted small">{e.trend ? tx(...TREND[e.trend].what) : tx('Разворот тренда у бумаг стратегии проходит молча. Выбери правило — и «Сигналы» скажут о развороте в тот же день после закрытия: что случилось и что с этим делать.', 'A turn of the trend of the strategy\'s holdings passes in silence. Choose a rule — and «Signals» tell of a turn the same day after the close: what happened and what to do about it.')}</p>
 
 		<p class="muted small cap">{tx('Цвет', 'Colour')}</p>
 		<div class="colors">

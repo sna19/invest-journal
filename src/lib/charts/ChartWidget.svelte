@@ -12,7 +12,7 @@
 		benchmark: { id: number; label: string } | null;
 		points: { date: string; value: number }[];
 		/** the moving averages: simple of 20, 50 and 200 days, exponential («e…») of 20 and 50 */
-		sma: Record<'20' | '50' | '200' | 'e20' | 'e50', { date: string; value: number }[]> | null;
+		sma: Record<'20' | '50' | '200' | 'e20' | 'e50' | 'e200', { date: string; value: number }[]> | null;
 		bench: { date: string; value: number }[];
 	}
 	export interface CmpRef {
@@ -176,8 +176,8 @@
 		else void loadOwn();
 	}
 	// the simple averages, then the exponential ones (4.12.2026): each a switch, all off until chosen
-	const MA = ['20', '50', '200', 'e20', 'e50'] as const;
-	const MA_COLOR: Record<(typeof MA)[number], string> = { '20': '--series-5', '50': '--series-6', '200': '--series-7', e20: '--series-2', e50: '--series-8' };
+	const MA = ['20', '50', '200', 'e20', 'e50', 'e200'] as const;
+	const MA_COLOR: Record<(typeof MA)[number], string> = { '20': '--series-5', '50': '--series-6', '200': '--series-7', e20: '--series-2', e50: '--series-8', e200: '--series-4' };
 	const maLabel = (n: string) => (n.startsWith('e') ? `EMA ${n.slice(1)}` : `SMA ${n}`);
 	function toggleSma(n: string) {
 		smaOn = smaOn.includes(n) ? smaOn.filter((x) => x !== n) : [...smaOn, n];
