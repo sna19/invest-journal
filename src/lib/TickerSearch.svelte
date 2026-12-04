@@ -326,7 +326,7 @@
 		{:else if query.length < 2}<p class="caption">{tx('Недавние', 'Recent')}</p>{/if}
 		<ul id="{inputId}-list" role="listbox" aria-label={tx('Бумаги', 'Securities')}>
 			{#each shown as s, i (s.id)}
-				<li role="option" aria-selected={i === active} class:active={i === active} class:withmenu={menu}>
+				<li data-notes-host role="option" aria-selected={i === active} class:active={i === active} class:withmenu={menu}>
 					<button onclick={() => choose(s)}>
 						<span class="sym">{s.symbol}</span>{#if s.type === 'stock'}<ScoreDot id={s.id} /><Marks id={s.id} />{/if}
 						<span class="name">

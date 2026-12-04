@@ -21,6 +21,8 @@
 		stepDoneAt?: string | null;
 		createdAt: string;
 		updatedAt: string;
+		/** the thread's last word: its own time, or its latest answer's */
+		lastAt?: string;
 		kind: string;
 		body: string;
 		html: string;
@@ -46,6 +48,14 @@
 	import Snapshot from './Snapshot.svelte';
 	import type { SnapshotDraft } from './screen.svelte.js';
 	import AlarmClock from '@lucide/svelte/icons/alarm-clock';
+	import Reply from '@lucide/svelte/icons/reply';
+	import Pencil from '@lucide/svelte/icons/pencil';
+	import Footprints from '@lucide/svelte/icons/footprints';
+	import Lightbulb from '@lucide/svelte/icons/lightbulb';
+	import Archive from '@lucide/svelte/icons/archive';
+	import Undo2 from '@lucide/svelte/icons/undo-2';
+	import Trash from '@lucide/svelte/icons/trash';
+	import MessagesSquare from '@lucide/svelte/icons/messages-square';
 	import HelpIcon from '../HelpIcon.svelte';
 	import { loc, tl, tx } from '../i18n.js';
 	import { priceText, money } from '../portfolio.js';
@@ -56,12 +66,25 @@
 	 * One entry of a feed: its kind, time, links and tags, the text, «тогда → сейчас» for each linked security and
 	 * portfolio (Д-05), its answers folded (Д-06), an edit as a new revision with the history (Д-33), the archive (Д-35).
 	 */
-	let { e, onchange }: { e: EntryData; onchange: () => void } = $props();
+	/**
+	 * 4.12.2026 — a thread (owner: «правки в дневнике — абсолютный победитель: я могу ту же тему расписывать… сделаем
+	 * из этого полноценный thread»): the answers stand under the entry as a conversation, the oldest first, always in
+	 * sight (a long one shows its last words and unfolds); «продолжить» adds the next word; the thread has an address
+	 * of its own. `reply` — the entry is an answer inside a thread: lighter, with its date.
+	 * The controls are icons (owner: «кнопки управления — графические иконки: сэкономит место и уменьшит нагрузку»).
+	 */
+	let { e, onchange, reply = false, whole = false }: { e: EntryData; onchange: () => void; reply?: boolean; whole?: boolean } = $props();
+	let allAnswers = $state(false);
+	const KEEP = 2;
+	const shownAnswers = $derived(whole || allAnswers || e.answers.length <= KEEP + 1 ? e.answers : e.answers.slice(-KEEP));
+	const continueThread = () => openComposer({ parentId: e.id, links: e.links.filter((l) => l.type !== 'event'), kind: 'observation' });
+	/** «4 дек.» — the year only when it is not this one */
+	const shortDay = (s: string) => new Date(s).toLocaleDateString(loc(), { day: 'numeric', month: 'short', ...(new Date(s).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) }).replace(/\s?г\.$/, '');
+	const sameDay = (a: string, b: string) => new Date(a).toDateString() === new Date(b).toDateString();
 	let editing = $state(false);
 	let text = $state('');
 	let showRevs = $state(false);
 	let revs = $state<{ id: number; html: string; createdAt: string }[]>([]);
-	let showAnswers = $state(false);
 	let showCtx = $state(false);
 	let deleting = $state(false);
 	let reminding = $state(false);
@@ -118,11 +141,12 @@
 	}
 </script>
 
-<article class="entry" class:archived={e.status === 'archived'}>
+<article class="entry" class:archived={e.status === 'archived'} class:reply>
 	<header>
 		<span class="kind k-{e.kind}">{kindText(e.kind)}</span>
 		{#if e.step}<button class="stepb" class:done={!!e.stepDoneAt} title={e.stepDoneAt ? tx('Вернуть в открытые шаги', 'Open the step again') : tx('Отметить сделанным', 'Mark as done')} onclick={() => setStep(e.stepDoneAt ? 'open' : 'done')}>{e.stepDoneAt ? tx('✓ шаг сделан', '✓ step done') : tx('☐ следующий шаг', '☐ next step')}</button>{/if}
-		<span class="muted small">{time(e.createdAt)}</span>
+		<span class="muted small">{#if reply || (e.lastAt && !sameDay(e.createdAt, e.lastAt))}{shortDay(e.createdAt)}, {/if}{time(e.createdAt)}</span>
+		{#if !reply && e.answers.length}<a class="thread" href="/journal/thread/{e.id}" title={tx('Открыть тему целиком', 'Open the whole thread')}><MessagesSquare size={14} /> {tx('тема', 'thread')} · {e.answers.length + 1}</a>{/if}
 		{#if e.assessment}<span class="assess a-{e.assessment}">{e.assessment === 'strengthening' ? tx('тезис усиливается', 'thesis strengthening') : e.assessment === 'weakening' ? tx('тезис ослабевает', 'thesis weakening') : tx('без изменений', 'unchanged')}</span>{/if}
 		{#if e.via}<span class="via">{tx('через', 'via')} {e.via}</span>{/if}
 		{#if e.revisions > 1}<button class="lnk small" onclick={loadRevs}>{tx('правок', 'edits')}: {e.revisions - 1}</button>{/if}
@@ -151,7 +175,7 @@
 		</ol>
 	{/if}
 
-	{#if e.links.length || e.tags.length}
+	{#if (e.links.length || e.tags.length) && !reply}
 		<div class="chips">
 			{#each e.links.filter((l) => l.type !== 'event') as l (l.type + l.id)}
 				{@const h = hrefOf(l.type, l.id)}
@@ -162,7 +186,7 @@
 		</div>
 	{/if}
 
-	{#if e.context.length}
+	{#if e.context.length && !reply}
 		<button class="lnk small ctxbtn" onclick={() => (showCtx = !showCtx)}>{showCtx ? '▾' : '▸'} {tx('тогда → сейчас', 'then → now')}</button>
 		{#if showCtx}
 			<div class="ctx">
@@ -211,17 +235,18 @@
 	{#if reminding}<ReminderForm entryId={e.id} links={e.links} onclose={() => ((reminding = false), onchange())} />{/if}
 	<footer>
 		{#if e.status === 'archived'}
-			<button class="lnk small" onclick={() => archive(false)}>{tx('Вернуть из архива', 'Restore')}</button>
-			<button class="lnk small danger" onclick={() => (deleting = !deleting)}>{tx('Удалить навсегда', 'Delete for good')}</button>
+			<button class="ib" aria-label={tx('Вернуть из архива', 'Restore')} title={tx('Вернуть из архива', 'Restore')} onclick={() => archive(false)}><Undo2 size={18} /></button>
+			<button class="ib danger" aria-label={tx('Удалить навсегда', 'Delete for good')} title={tx('Удалить навсегда', 'Delete for good')} onclick={() => (deleting = !deleting)}><Trash size={18} /></button>
 		{:else}
-			{#if !e.step}<button class="lnk small" onclick={() => setStep('open')}>{tx('Сделать шагом', 'Make it a step')}</button>{/if}
-			<button class="lnk small" onclick={() => openComposer({ parentId: e.id, links: e.links.filter((l) => l.type !== 'event'), kind: 'observation' })}>{tx('Ответить', 'Reply')}</button>
-			<button class="lnk small" onclick={() => ((text = e.html), (editing = true))}>{tx('Править', 'Edit')}</button>
-			<button class="lnk small" onclick={() => (reminding = true)}>{tx('Напомнить', 'Remind')}</button>
-			{#if !e.links.some((l) => l.type === 'hypothesis')}<a class="lnk small" href="/new?entry={e.id}">→ {tx('Гипотеза', 'Hypothesis')}</a>{/if}
-			<button class="lnk small" onclick={() => archive(true)}>{tx('В архив', 'Archive')}</button>
+			{#if !reply}<button class="ib" aria-label={tx('Продолжить тему: ответить', 'Continue the thread: reply')} title={tx('Продолжить тему', 'Continue the thread')} onclick={continueThread}><Reply size={18} /></button>{/if}
+			<button class="ib" aria-label={tx('Править', 'Edit')} title={tx('Править', 'Edit')} onclick={() => ((text = e.html), (editing = true))}><Pencil size={18} /></button>
+			{#if !reply}
+				{#if !e.step}<button class="ib" aria-label={tx('Сделать следующим шагом', 'Make it a next step')} title={tx('Сделать следующим шагом', 'Make it a next step')} onclick={() => setStep('open')}><Footprints size={18} /></button>{/if}
+				<button class="ib" aria-label={tx('Напомнить', 'Remind')} title={tx('Напомнить', 'Remind')} onclick={() => (reminding = true)}><AlarmClock size={18} /></button>
+				{#if !e.links.some((l) => l.type === 'hypothesis')}<a class="ib" aria-label={tx('Сделать гипотезой', 'Make a hypothesis of it')} title={tx('Сделать гипотезой', 'Make a hypothesis of it')} href="/new?entry={e.id}"><Lightbulb size={18} /></a>{/if}
+			{/if}
+			<button class="ib" aria-label={tx('В архив', 'Archive')} title={tx('В архив', 'Archive')} onclick={() => archive(true)}><Archive size={18} /></button>
 		{/if}
-		{#if e.answers.length}<button class="lnk small" onclick={() => (showAnswers = !showAnswers)}>{showAnswers ? '▾' : '▸'} {tx('ответов', 'replies')}: {e.answers.length}</button>{/if}
 	</footer>
 	{#if deleting}
 		<div class="del">
@@ -230,9 +255,11 @@
 			<button class="danger-btn" disabled={word.trim().toUpperCase() !== 'УДАЛИТЬ'} onclick={remove}>{tx('Удалить', 'Delete')}</button>
 		</div>
 	{/if}
-	{#if showAnswers}
+	{#if e.answers.length && !reply}
 		<div class="answers">
-			{#each e.answers as a (a.id)}<Self e={a} {onchange} />{/each}
+			{#if shownAnswers.length < e.answers.length}<button class="lnk small" onclick={() => (allAnswers = true)}>{tx(`Показать ещё ${e.answers.length - shownAnswers.length} раньше`, `Show ${e.answers.length - shownAnswers.length} earlier`)}</button>{/if}
+			{#each shownAnswers as a (a.id)}<Self e={a} {onchange} reply />{/each}
+			{#if e.status !== 'archived'}<button class="cont" onclick={continueThread}><Reply size={16} /> {tx('Продолжить тему…', 'Continue the thread…')}</button>{/if}
 		</div>
 	{/if}
 </article>
@@ -382,6 +409,65 @@
 		font-size: var(--fs-s);
 		color: var(--c);
 	}
+	/* the controls of an entry: icons, each named for a screen reader and by a hint */
+	.ib {
+		display: inline-grid;
+		place-items: center;
+		width: 34px;
+		height: 32px;
+		padding: 0;
+		border: none;
+		border-radius: var(--r1);
+		background: none;
+		color: var(--muted);
+		cursor: pointer;
+	}
+	.ib:hover,
+	.ib:active {
+		background: var(--surface-2);
+		color: var(--text);
+	}
+	.ib.danger {
+		color: var(--down);
+	}
+	footer {
+		gap: 2px !important;
+		margin-inline-start: -8px;
+	}
+	.thread {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		padding: 1px 8px;
+		border: 1px solid var(--line);
+		border-radius: var(--r-pill);
+		color: var(--muted);
+		font-size: var(--fs-xs);
+		text-decoration: none;
+	}
+	/* an answer inside a thread: no card of its own, a line on the left ties it to the thread */
+	.entry.reply {
+		padding: var(--s2) 0 var(--s2) var(--s3);
+		border-radius: 0;
+		background: none;
+		box-shadow: inset 2px 0 0 var(--line);
+		gap: 4px;
+	}
+	.cont {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		align-self: flex-start;
+		min-height: 34px;
+		padding: 0 12px;
+		border: 1px dashed var(--line);
+		border-radius: var(--r-pill);
+		background: none;
+		color: var(--muted);
+		font: inherit;
+		font-size: var(--fs-s);
+		cursor: pointer;
+	}
 	.lnk {
 		border: none;
 		background: none;
@@ -466,8 +552,6 @@
 		gap: var(--s2);
 	}
 	.answers {
-		padding-left: var(--s3);
-		border-left: 2px solid var(--line);
 		display: flex;
 		flex-direction: column;
 		gap: var(--s2);

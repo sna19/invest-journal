@@ -201,7 +201,7 @@ export function skipDip(app: Database.Database, market: Database.Database, key: 
 	const pos = app.prepare('select security_id as sid, symbol from positions where id = ?').get(Number(m[1])) as { sid: number; symbol: string } | undefined;
 	if (!pos) throw new InputError({ key: 'Нет такой позиции' } as Errors);
 	app.prepare('insert into dip_skips (key, reason) values (?, ?) on conflict(key) do update set reason = excluded.reason').run(k, why);
-	addEntry(app, market, { kind: 'observation', body: `<p>Не докупил ${pos.symbol} на падении −${m[2]}%: ${why.replace(/</g, '&lt;')}</p>`, format: 'html', links: [{ type: 'position', id: m[1], primary: true }, { type: 'security', id: String(pos.sid) }], tags: ['докупка на падении'] });
+	addEntry(app, market, { kind: 'observation', body: `<p>Не докупил ${pos.symbol} на падении −${m[2]}%: ${why.replace(/</g, '&lt;')}</p>`, format: 'html', links: [{ type: 'position', id: m[1], primary: true }, { type: 'security', id: String(pos.sid) }], tags: ['докупка на падении'] }, { origin: `skip:${k}` });
 }
 
 const num = (x: number) => x.toLocaleString('ru-RU', { maximumFractionDigits: 2 });

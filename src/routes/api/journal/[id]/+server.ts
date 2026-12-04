@@ -2,11 +2,16 @@ import { json } from '@sveltejs/kit';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { backupDir, getApp } from '#lib/server/db.js';
-import { deleteEntry, editEntry, entryForHypothesis, linkEntry, setArchived, setStep } from '#lib/server/diary.js';
+import { deleteEntry, editEntry, entryForHypothesis, getThread, linkEntry, setArchived, setStep } from '#lib/server/diary.js';
+import { getMarket } from '#lib/server/db.js';
 import { body, fail } from '#lib/server/respond.js';
 
-/** Д-39: the entry's words and security for a hypothesis made from it */
-export function GET({ params }) {
+/** Д-39: the entry's words and security for a hypothesis made from it; ?thread=1 — the whole thread the entry belongs to */
+export function GET({ params, url }) {
+	if (url.searchParams.has('thread')) {
+		const t = getThread(getApp().sqlite, getMarket().sqlite, Number(params.id));
+		return t ? json(t) : json({ message: 'Нет такой записи' }, { status: 404 });
+	}
 	const e = entryForHypothesis(getApp().sqlite, Number(params.id));
 	return e ? json(e) : json({ message: 'Нет такой записи' }, { status: 404 });
 }

@@ -14,6 +14,7 @@
 	import FileJson from '@lucide/svelte/icons/file-json';
 	import TopBar from '#lib/TopBar.svelte';
 	import GoalStrip from '#lib/GoalStrip.svelte';
+	import SecurityNotes from '#lib/SecurityNotes.svelte';
 	import Allocation from '#lib/portfolio/Allocation.svelte';
 	import Dividends from '#lib/portfolio/Dividends.svelte';
 	import TvLink from '#lib/TvLink.svelte';
@@ -721,7 +722,8 @@
 				<ul class="list">
 					<!-- the row stands in the plain list and under a strategy: declared inside the list, whose styles it wears -->
 					{#snippet posRow(p: Pos, part: number | null)}
-									<li>
+									<li data-notes-host>
+										<div class="rowbox">
 										<!-- owner 3.12.2026: no jump from the row — it opens the menu, and the way goes through it -->
 										<button aria-haspopup="menu" onclick={() => (menuPos = p.id)}>
 											<span class="top">
@@ -751,8 +753,9 @@
 											{#if p.plan?.note && st !== 'closed' && st !== 'holding'}<span class="note">{p.plan.note}</span>{/if}
 											{#if part !== null && p.valuePc > 0 && part < p.valuePc * 0.99}<span class="note part">{tx('под эту стратегию', 'for this strategy')}: {money(part, v!.summary.currency)} · {Math.round((part / p.valuePc) * 100)}%</span>{/if}
 										</button>
-										<span class="dotpos"><SecurityMenu id={p.securityId} symbol={p.symbol} exchange={p.exchange} positionId={p.id} strategy={canGroup} onchanged={() => void load()} bind:open={() => menuPos === p.id, (o) => (menuPos = o ? p.id : menuPos === p.id ? null : menuPos)} /></span>
-										<span class="tvpos"><TvLink exchange={p.exchange} symbol={p.symbol} /></span>
+										<span class="dotpos"><SecurityMenu notes={false} id={p.securityId} symbol={p.symbol} exchange={p.exchange} positionId={p.id} strategy={canGroup} onchanged={() => void load()} bind:open={() => menuPos === p.id, (o) => (menuPos = o ? p.id : menuPos === p.id ? null : menuPos)} /></span>
+										<span class="tvpos"><SecurityNotes id={p.securityId} symbol={p.symbol} /><TvLink exchange={p.exchange} symbol={p.symbol} /></span>
+										</div>
 									</li>
 					{/snippet}
 					{#if groupBy === 'strategy' && strat && (st === 'holding' || st === 'plan_sell')}
@@ -1488,7 +1491,8 @@ cash ILS 5290.91 · cash USD 663.15 · tax 2881.45`)}</pre>
 		text-align: left;
 		cursor: pointer;
 	}
-	.list li {
+	/* the row with its corner marks; the owner's notes about the security unfold under it, inside the same item */
+	.rowbox {
 		position: relative;
 	}
 	/* «⋯» where the chevron stood: the row's way out is its menu */
@@ -1532,6 +1536,10 @@ cash ILS 5290.91 · cash USD 663.15 · tax 2881.45`)}</pre>
 	.note {
 		font-size: var(--fs-s);
 		color: var(--muted);
+	}
+	/* the row's bottom line leaves room for the notes button and the chart link in the corner */
+	.rowbox .mid {
+		padding-inline-end: 44px;
 	}
 	.note {
 		font-style: italic;

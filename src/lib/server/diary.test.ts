@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { openApp, openMarket } from './db.js';
 import { addEvent, createPortfolio } from './portfolio.js';
-import { addEntry, deleteEntry, editEntry, labelOf, listEntries, openSteps, render, revisions, setArchived, setStep, syncJournal, tagCloud } from './diary.js';
+import { addEntry, deleteEntry, editEntry, getThread, labelOf, listEntries, noteCounts, openSteps, render, revisions, setArchived, setStep, syncJournal, tagCloud } from './diary.js';
 import { assignStrategy, listStrategies } from './strategies.js';
 
 const NOW = new Date('2026-05-04T09:00:00Z');
@@ -160,6 +160,52 @@ describe('a strategy is a place of the diary (4.12.2026)', () => {
 		expect(listEntries(s.app, s.market, { scope: { type: 'strategy', id: String(long.id) }, inherit: false }).items.map((e) => e.id)).toEqual([about]);
 		// the strategy's name is a system tag of the group «стратегии»
 		expect(tagCloud(s.app, s.market, null).filter((t) => t.grp === 'strategies').map((t) => t.name.toLowerCase())).toContain('долгосрочные etf');
+	});
+});
+
+describe('threads and the owner\'s own entries (4.12.2026)', () => {
+	it('a thread stands where its last word is; it opens whole from any of its entries', () => {
+		const s = setup();
+		const sec = [{ type: 'security', id: String(s.aapl) }];
+		const old = addEntry(s.app, s.market, { kind: 'note', body: 'тема: маржа', links: sec }, { at: '2026-05-01T08:00:00Z' })!;
+		const mid = addEntry(s.app, s.market, { kind: 'note', body: 'другая мысль', links: sec }, { at: '2026-05-02T08:00:00Z' })!;
+		expect(listEntries(s.app, s.market, {}).items.map((e) => e.id)).toEqual([mid, old]);
+		// the old thread is continued: it comes first, with its last word's time
+		const reply = addEntry(s.app, s.market, { kind: 'observation', body: 'маржа выросла ещё', parentId: old, links: sec }, { at: '2026-05-03T09:00:00Z' })!;
+		const feed = listEntries(s.app, s.market, {}).items;
+		expect(feed.map((e) => [e.id, e.lastAt?.slice(0, 10), e.answers.length])).toEqual([
+			[old, '2026-05-03', 1],
+			[mid, '2026-05-02', 0]
+		]);
+		// the cursor goes by the last word too
+		const first = listEntries(s.app, s.market, { limit: 1 });
+		expect(first.items.map((e) => e.id)).toEqual([old]);
+		expect(listEntries(s.app, s.market, { limit: 1, before: first.next }).items.map((e) => e.id)).toEqual([mid]);
+		// the whole thread, asked by the answer or by the first entry
+		expect(getThread(s.app, s.market, reply)).toMatchObject({ id: old, answers: [{ id: reply }] });
+		expect(getThread(s.app, s.market, old)?.answers.map((a) => a.id)).toEqual([reply]);
+		expect(getThread(s.app, s.market, 99999)).toBeNull();
+		// an answer put away no longer holds the thread on top
+		setArchived(s.app, reply, true);
+		expect(listEntries(s.app, s.market, {}).items.map((e) => e.id)).toEqual([mid, old]);
+	});
+
+	it('his own threads about a security are counted; what the app wrote for him is not his', () => {
+		const s = setup();
+		const about = (id: number) => [{ type: 'security', id: String(id) }];
+		const mine = addEntry(s.app, s.market, { kind: 'note', body: 'моя заметка', links: about(s.aapl) })!;
+		addEntry(s.app, s.market, { kind: 'observation', body: 'ответ в той же теме', parentId: mine, links: about(s.aapl) });
+		addEntry(s.app, s.market, { kind: 'note', body: 'перенесённая заметка к сделке', links: about(s.aapl) }, { origin: 'event:1' });
+		addEntry(s.app, s.market, { kind: 'observation', body: 'Держу AAPL (глубокая просадка): жду отчёта', links: about(s.aapl) }, { origin: 'keep:deep_loss|1|0:2026-05-04' });
+		addEntry(s.app, s.market, { kind: 'observation', body: 'Не докупил AAPL на падении −15%: нет денег', links: about(s.aapl) }, { origin: 'skip:dip|1|15|2026-01-01' });
+		addEntry(s.app, s.market, { kind: 'note', body: 'про другую', links: about(s.msft) });
+		// two threads of his own about AAPL (a thread counts once, however many answers), one about MSFT, none about XOM
+		expect(noteCounts(s.app, [s.aapl, s.msft, s.xom, 'x'])).toEqual({ [s.aapl]: 2, [s.msft]: 1 });
+		expect(noteCounts(s.app, [])).toEqual({});
+		const scope = { type: 'security' as const, id: String(s.aapl) };
+		expect(listEntries(s.app, s.market, { scope, inherit: false }).items).toHaveLength(4);
+		expect(listEntries(s.app, s.market, { scope, inherit: false, own: true }).items.map((e) => e.body).sort()).toEqual(['моя заметка', 'перенесённая заметка к сделке']);
+		expect(listEntries(s.app, s.market, { scope, inherit: false, own: true }).items).toHaveLength(2);
 	});
 });
 

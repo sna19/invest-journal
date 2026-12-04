@@ -215,7 +215,7 @@
 {:else}
 	<a class="asset" href="/charts/picked">{tx('Открыть как набор: график · карта связей · сравнение →', 'Open as a set: chart · map of ties · comparison →')}</a>
 		{#snippet rowOf(it: SetItem)}
-				<li class:picked={selecting && sel.includes(it.id)}>
+				<li data-notes-host class:picked={selecting && sel.includes(it.id)}>
 					{#if selecting}<button class="cb" role="checkbox" aria-checked={sel.includes(it.id)} aria-label="{tx('Выбрать', 'Choose')} {it.symbol}" onclick={() => toggleSel(it.id)}>{#if sel.includes(it.id)}<Check size={16} />{/if}</button>{/if}
 					<a class="row" href="/security/{it.id}" onclick={(e) => selecting && (e.preventDefault(), toggleSel(it.id))}>
 						<span class="who"><b>{it.symbol}</b><ScoreDot id={it.id} /><Marks id={it.id} /> <span class="muted small">{it.name}</span><span class="muted small block">{it.sector ? sectorName(it.sector, tx) : ''}{it.origin ? ` · ${it.origin}` : ''}</span></span>
@@ -623,6 +623,8 @@
 	}
 	.list li {
 		display: flex;
+		/* the owner's notes about the security unfold under the row, as wide as the row */
+		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--s2);
 		border-bottom: 1px solid var(--line);

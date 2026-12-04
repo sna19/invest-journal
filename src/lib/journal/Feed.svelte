@@ -143,7 +143,8 @@
 	const days = $derived.by(() => {
 		const out: { day: string; items: EntryData[] }[] = [];
 		for (const e of items) {
-			const d = dayOf(e.createdAt);
+			// a thread stands on the day of its last word
+			const d = dayOf(e.lastAt ?? e.createdAt);
 			if (out.at(-1)?.day === d) out.at(-1)!.items.push(e);
 			else out.push({ day: d, items: [e] });
 		}

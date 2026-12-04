@@ -15,6 +15,7 @@
 	import Waypoints from '@lucide/svelte/icons/waypoints';
 	import ChartSpline from '@lucide/svelte/icons/chart-spline';
 	import Sheet from './Sheet.svelte';
+	import SecurityNotes from './SecurityNotes.svelte';
 	import { openComposer } from './journal/screen.svelte.js';
 	import { openListPicker, picked, setPicked, wantPicked } from './picked.svelte.js';
 	import { openHypAdd } from './hypAdd.svelte.js';
@@ -42,8 +43,10 @@
 		open?: boolean;
 		/** a small button without a frame: for a table's rows and next to other marks */
 		compact?: boolean;
+		/** the button of the owner's notes about the security beside the dots (off where the notes are the screen itself) */
+		notes?: boolean;
 	}
-	let { id, symbol, exchange = null, positionId = null, strategy = false, onchanged, open = $bindable(false), compact = false }: Props = $props();
+	let { id, symbol, exchange = null, positionId = null, strategy = false, onchanged, open = $bindable(false), compact = false, notes = true }: Props = $props();
 	const card = $derived(positionId ? `/security/${id}?position=${positionId}` : `/security/${id}`);
 	const on = $derived(picked.ids.has(id));
 	const lists = $derived(picked.lists.filter((l) => l.ids.includes(id)));
@@ -92,6 +95,8 @@
 	}
 </script>
 
+<!-- the owner's own notes about the security, where there are any: every list that has the menu has them -->
+{#if notes}<SecurityNotes {id} {symbol} />{/if}
 <button class="dots" class:compact aria-haspopup="menu" aria-label="{symbol}: {tx('меню', 'menu')}" title={tx('Меню бумаги', 'The security\'s menu')} onclick={show}><Ellipsis size={18} /></button>
 {#if open}
 	<Sheet title={view === 'strategy' ? `${symbol}: ${tx('стратегия', 'strategy')}` : symbol} onclose={() => (open = false)}>

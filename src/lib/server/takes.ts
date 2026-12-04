@@ -270,7 +270,7 @@ export function skipTake(app: Database.Database, market: Database.Database, key:
 		const s = app.prepare('select name from strategies where id = ?').get(Number(m[4])) as { name: string } | undefined;
 		if (!s) throw new InputError({ key: 'Стратегии нет' } as Errors);
 		put.run(k, why);
-		addEntry(app, market, { kind: 'observation', body: `<p>Не привёл стратегию «${s.name.replace(/</g, '&lt;')}» к бюджету в этом квартале: ${esc}</p>`, format: 'html', tags: ['забрать прибыль'] });
+		addEntry(app, market, { kind: 'observation', body: `<p>Не привёл стратегию «${s.name.replace(/</g, '&lt;')}» к бюджету в этом квартале: ${esc}</p>`, format: 'html', tags: ['забрать прибыль'] }, { origin: `skip:${k}` });
 		return;
 	}
 	const pos = app.prepare('select security_id as sid, symbol from positions where id = ?').get(Number(m[1])) as { sid: number; symbol: string } | undefined;
@@ -279,7 +279,7 @@ export function skipTake(app: Database.Database, market: Database.Database, key:
 	const steps = m[2] === 't' ? [] : readSignalSettings(app).takeSteps.filter((x) => x < Number(m[2]));
 	for (const x of [k, ...steps.map((x) => `take|${m[1]}|${x}|${m[3]}`)]) put.run(x, why);
 	const what = m[2] === 't' ? 'на цели' : `на +${m[2]}%`;
-	addEntry(app, market, { kind: 'observation', body: `<p>Не забрал прибыль ${pos.symbol} ${what}: ${esc}</p>`, format: 'html', links: [{ type: 'position', id: m[1], primary: true }, { type: 'security', id: String(pos.sid) }], tags: ['забрать прибыль'] });
+	addEntry(app, market, { kind: 'observation', body: `<p>Не забрал прибыль ${pos.symbol} ${what}: ${esc}</p>`, format: 'html', links: [{ type: 'position', id: m[1], primary: true }, { type: 'security', id: String(pos.sid) }], tags: ['забрать прибыль'] }, { origin: `skip:${k}` });
 }
 
 const num = (x: number) => x.toLocaleString('ru-RU', { maximumFractionDigits: 2 });

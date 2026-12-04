@@ -4,7 +4,7 @@
 
 **The idea.** A thought written at the moment of a decision is more honest than an explanation in hindsight. A month later you see what you thought then and what came after — that is how you learn.
 
-**How to use it.** «+» at the bottom or «Write» in a feed. Search by words (Russian, English, Hebrew). The filters are folded: the button with sliders by the search opens the kind of entry, tags (several — all at once), period and hypotheses; the number on the button says how many filters are on, «Show all» takes them off. The filter stays in the page's address. «Personal» — entries not tied to decisions. What you do not need — «Archive», it can always come back.
+**How to use it.** «+» at the bottom or «Write» in a feed. Search by words (Russian, English, Hebrew). The filters are folded: the button with sliders by the search opens the kind of entry, tags (several — all at once), period and hypotheses; the number on the button says how many filters are on, «Show all» takes them off. The filter stays in the page's address. «Personal» — entries not tied to decisions. Under an entry — icons: reply (continue the thread), edit, make it a step, remind, make a hypothesis, archive; an archived entry can always come back. An entry with answers is a thread: it stands in the feed where its latest answer is.
 
 **Reminder.** Written before the decision — checked after it.
 

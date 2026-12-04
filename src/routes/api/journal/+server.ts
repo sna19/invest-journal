@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { getApp, getMarket } from '#lib/server/db.js';
-import { addEntry, labelOf, listEntries, openSteps, scopeOf } from '#lib/server/diary.js';
+import { addEntry, labelOf, listEntries, noteCounts, openSteps, scopeOf } from '#lib/server/diary.js';
 import { addSnapshot } from '#lib/server/snapshots.js';
 import { body, fail } from '#lib/server/respond.js';
 
@@ -12,6 +12,8 @@ export function GET({ url }) {
 	const p = url.searchParams;
 	// ?steps=1 — the open next steps: where the owner stopped
 	if (p.get('steps') === '1') return json({ items: openSteps(getApp().sqlite, getMarket().sqlite) });
+	// ?counts=1,2,3 — how many threads of his own the owner has about each of these securities
+	if (p.has('counts')) return json({ counts: noteCounts(getApp().sqlite, (p.get('counts') ?? '').split(',')) });
 	const scope = scopeOf(p.get('scope'));
 	return json({
 		// the place the feed is narrowed to, by its name: the «Дневник» screen says whose diary it shows
@@ -28,6 +30,7 @@ export function GET({ url }) {
 			q: p.get('q'),
 			archived: p.get('archived') === '1',
 			remind: p.get('remind') === '1',
+			own: p.get('own') === '1',
 			before: Number(p.get('before')) || null,
 			limit: Number(p.get('limit')) || 30
 		})

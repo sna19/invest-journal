@@ -452,7 +452,20 @@ export interface Filters {
 	/** the cursor: entries older than this one */
 	before?: number | null;
 	limit?: number;
+	/** 4.12.2026: only what the owner wrote himself — not the entries the app writes for him (tax steps, «держу», skips) */
+	own?: boolean;
 }
+
+/**
+ * The owner's own words: an entry the app wrote by itself carries an origin of its own («tax:», «keep:», «skip:»);
+ * his notes moved in from trades, plans and hypotheses («event:», «plan:», «hyp-note:») are his.
+ */
+const OWN = `(e.origin is null or (e.origin not like 'tax:%' and e.origin not like 'keep:%' and e.origin not like 'skip:%'))`;
+/**
+ * A thread lives by its last word (owner 4.12.2026: «я могу ту же тему расписывать… сделаем из этого полноценный
+ * thread»): an entry with answers stands in the feed where its latest answer is, not where it began.
+ */
+const LAST = `max(e.created_at, coalesce((select max(k.created_at) from journal_entries k where k.parent_entry_id = e.id and k.status = 'active'), e.created_at))`;
 
 /** turns words into an FTS5 query: each word as a prefix, all of them required */
 function ftsQuery(q: string) {
@@ -482,13 +495,18 @@ export function listEntries(app: Database.Database, market: Database.Database, f
 	if (f.hyp === 'all') where.push(`exists (select 1 from entry_links l where l.entry_id = e.id and l.object_type = 'hypothesis')`);
 	else if (f.hyp) (where.push(`exists (select 1 from entry_links l where l.entry_id = e.id and l.object_type = 'hypothesis' and l.object_id = ?)`), args.push(String(f.hyp)));
 	if (f.remind) where.push(`exists (select 1 from reminders r where r.entry_id = e.id and r.state <> 'closed')`);
+	if (f.own) where.push(OWN);
 	if (f.q && ftsQuery(f.q)) (where.push('e.id in (select rowid from journal_fts where journal_fts match ?)'), args.push(ftsQuery(f.q)));
-	if (f.before) (where.push('(e.created_at, e.id) < (select created_at, id from journal_entries where id = ?)'), args.push(f.before));
+	if (f.before) {
+		const at = (app.prepare(`select ${LAST} as la from journal_entries e where e.id = ?`).get(f.before) as { la: string } | undefined)?.la;
+		if (at) (where.push(`(${LAST}, e.id) < (?, ?)`), args.push(at, f.before));
+	}
 	const limit = Math.min(Math.max(f.limit ?? 30, 1), 100);
 	const rows = app
 		.prepare(
-			`select e.id, e.created_at as createdAt, e.updated_at as updatedAt, e.kind, e.body, e.format, e.assessment, e.parent_entry_id as parentId, e.status, e.origin, e.step, e.step_done_at as stepDoneAt
-			   from journal_entries e where ${where.join(' and ')} order by e.created_at desc, e.id desc limit ?`
+			`select e.id, e.created_at as createdAt, e.updated_at as updatedAt, e.kind, e.body, e.format, e.assessment, e.parent_entry_id as parentId, e.status, e.origin, e.step, e.step_done_at as stepDoneAt,
+			        ${LAST} as lastAt
+			   from journal_entries e where ${where.join(' and ')} order by lastAt desc, e.id desc limit ?`
 		)
 		.all(...args, limit + 1) as Row[];
 	const more = rows.length > limit;
@@ -509,6 +527,8 @@ interface Row {
 	origin: string | null;
 	step?: number;
 	stepDoneAt?: string | null;
+	/** the thread's last word: its own time, or its latest answer's */
+	lastAt?: string;
 }
 
 export interface EntryView extends Row {
@@ -659,3 +679,34 @@ export function syncJournal(app: Database.Database, market: Database.Database) {
 	}
 	return n;
 }
+
+/**
+ * A thread whole (4.12.2026): the entry that began it with every answer, whichever of them is asked for — so a
+ * thread has an address of its own and opens from anywhere.
+ */
+export function getThread(app: Database.Database, market: Database.Database, id: number): EntryView | null {
+	const top = app.prepare('select coalesce(parent_entry_id, id) as id from journal_entries where id = ?').get(id) as { id: number } | undefined;
+	if (!top) return null;
+	const row = app
+		.prepare(
+			`select e.id, e.created_at as createdAt, e.updated_at as updatedAt, e.kind, e.body, e.format, e.assessment, e.parent_entry_id as parentId, e.status, e.origin, e.step, e.step_done_at as stepDoneAt,
+			        ${LAST} as lastAt from journal_entries e where e.id = ?`
+		)
+		.get(top.id) as Row | undefined;
+	return row ? describe(app, market, [row], new Map())[0] : null;
+}
+
+/** How many threads of his own the owner has about each security: the lists show a way to them where there are any */
+export function noteCounts(app: Database.Database, ids: unknown): Record<number, number> {
+	const list = [...new Set((Array.isArray(ids) ? ids : []).map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 400);
+	if (!list.length) return {};
+	const rows = app
+		.prepare(
+			`select cast(l.object_id as integer) as id, count(*) as n from entry_links l join journal_entries e on e.id = l.entry_id
+			  where l.object_type = 'security' and l.object_id in (${list.map(() => '?').join(',')}) and e.status = 'active' and e.parent_entry_id is null and ${OWN}
+			  group by l.object_id`
+		)
+		.all(...list.map(String)) as { id: number; n: number }[];
+	return Object.fromEntries(rows.map((r) => [r.id, r.n]));
+}
+
