@@ -4,8 +4,10 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import Sheet from './Sheet.svelte';
 	import { tx } from './i18n.js';
-	import Star from '@lucide/svelte/icons/star';
-	import { createList, listPicker, picked, setInList, setPicked } from './picked.svelte.js';
+	import Flag from '@lucide/svelte/icons/flag';
+	import { FLAGS, flagColorName, flagHex } from './flags.js';
+	import { lang } from './i18n.js';
+	import { createList, listPicker, nameFlag, picked, setFlag, setInList, setPicked } from './picked.svelte.js';
 	import { showToast } from './toast.svelte.js';
 
 	/**
@@ -27,13 +29,29 @@
 		busy = false;
 		if (e) showToast(e);
 	}
-	// «без списка»: the star itself — picked, on no list (4.12.2026: «при добавлении выбери список или без»)
+	// the mark itself (4.12.2026): a plain star or a flag of a colour — choosing one picks; «Снять отметку» unpicks
 	const starred = $derived(ids.filter((x) => picked.ids.has(x)).length);
-	async function star() {
+	/** the flag all of them carry; undefined — none, or different ones */
+	const flagOf = $derived.by(() => {
+		const all = ids.map((x) => picked.flags[x]);
+		return all.length && all[0] && all.every((f) => f === all[0]) ? all[0] : undefined;
+	});
+	let naming = $state(false);
+	let meaning = $state('');
+	async function choose(flag: string | null) {
 		busy = true;
-		const on = starred !== ids.length;
-		for (const id of ids) if (picked.ids.has(id) !== on) await setPicked(id, on, 'меню');
+		await setFlag(ids, flag);
 		busy = false;
+		naming = false;
+	}
+	async function saveMeaning() {
+		if (flagOf && (await nameFlag(flagOf, meaning))) naming = false;
+	}
+	async function unpickAll() {
+		busy = true;
+		for (const id of ids) if (picked.ids.has(id)) await setPicked(id, false, '');
+		busy = false;
+		close();
 	}
 	async function make() {
 		if (!name.trim()) return;
@@ -53,14 +71,28 @@
 
 {#if listPicker.open}
 	<Sheet title="{tx('В отмеченные', 'To the picked')}: {listPicker.label}" onclose={close}>
-		<ul>
-			<li class="first">
-				<button role="checkbox" aria-checked={starred === ids.length ? 'true' : starred ? 'mixed' : 'false'} disabled={busy} onclick={star}>
-					<span class="box" class:on={starred > 0}>{#if starred === ids.length}<Check size={16} />{:else if starred}<Minus size={16} />{/if}</span>
-					<span class="name"><Star size={16} /> {tx('Отмеченные — без списка', 'Picked — on no list')}</span>
-				</button>
-			</li>
-		</ul>
+		<!-- the mark itself: a plain star, or a flag of a colour that means what the owner decided -->
+		<div class="flags" role="radiogroup" aria-label={tx('Отметка', 'The mark')}>
+			<button role="radio" aria-checked={starred === ids.length && !flagOf} class:on={starred === ids.length && !flagOf} disabled={busy} title={tx('Звёздочка без флажка', 'A star without a flag')} onclick={() => choose(null)}><span class="plain">★</span></button>
+			{#each FLAGS as f (f)}
+				<button role="radio" aria-checked={flagOf === f} class:on={flagOf === f} disabled={busy} title={picked.flagNames[f] ?? flagColorName(f, lang() === 'en')} style:--c={flagHex(f)} onclick={() => choose(f)}><Flag size={20} fill="currentColor" /></button>
+			{/each}
+			<!-- the mark taken off stands with the marks: «отмена — незакрашенная звёздочка» -->
+			{#if starred}<button class="none" disabled={busy} aria-label={tx('Снять отметку', 'Unpick')} title={tx('Снять отметку: бумага уйдёт из отмеченных и из списков', 'Unpick: the security leaves the picked and its lists')} onclick={unpickAll}><span class="plain off">☆</span><small>{tx('снять', 'unpick')}</small></button>{/if}
+		</div>
+		{#if flagOf}
+			<p class="fname">
+				{#if naming}
+					<!-- svelte-ignore a11y_autofocus -->
+					<input bind:value={meaning} maxlength="40" autofocus placeholder={tx('Что значит этот флажок', 'What this flag means')} aria-label={tx('Что значит этот флажок', 'What this flag means')} onkeydown={(e) => e.key === 'Enter' && saveMeaning()} />
+					<button class="mini" onclick={saveMeaning}>{tx('Сохранить', 'Save')}</button>
+				{:else}
+					<span style:color={flagHex(flagOf)}><Flag size={14} fill="currentColor" /></span>
+					<span>{picked.flagNames[flagOf] ?? tx(`${flagColorName(flagOf, false)} флажок — без названия`, `the ${flagColorName(flagOf, true)} flag — unnamed`)}</span>
+					<button class="mini" onclick={() => ((meaning = picked.flagNames[flagOf!] ?? ''), (naming = true))}>{tx('Назвать', 'Name it')}</button>
+				{/if}
+			</p>
+		{/if}
 		{#if !picked.lists.length && !adding}
 			<p class="muted">{tx('Списков пока нет. Список — именованная часть «Отмеченных»: например, «Чипы для ИИ» или «Кандидаты на январь».', 'No lists yet. A list is a named part of «Picked»: say, «AI chips» or «Candidates for January».')}</p>
 		{/if}
@@ -137,12 +169,79 @@
 		border-color: var(--accent);
 		background: var(--accent);
 	}
-	.first {
-		border-bottom: 1px solid var(--line);
+	/* the star, six flags and «снять» — eight equal cells in one line, whatever the width */
+	.flags {
+		display: grid;
+		grid-template-columns: repeat(8, minmax(0, 1fr));
+		gap: 6px;
+		margin-bottom: var(--s2);
 	}
-	.name :global(svg) {
-		vertical-align: -2px;
+	.flags button {
+		display: grid;
+		place-items: center;
+		width: 100%;
+		height: 44px;
+		padding: 0;
+		border: 2px solid transparent;
+		border-radius: var(--r2);
+		background: var(--surface-2);
+		color: var(--c, var(--muted));
+		cursor: pointer;
+	}
+	.flags button.on {
+		border-color: var(--text);
+		background: var(--surface);
+	}
+	.plain {
+		font-size: 1.3rem;
 		color: var(--warn-text, #b8860b);
+	}
+	.fname {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		margin: 0 0 var(--s3);
+		padding-bottom: var(--s2);
+		border-bottom: 1px solid var(--line);
+		font-size: var(--fs-s);
+	}
+	.fname span:nth-child(2) {
+		flex: 1;
+		min-width: 0;
+	}
+	.fname input {
+		min-height: 36px;
+	}
+	.mini {
+		min-height: 32px;
+		padding: 0 10px;
+		border: 1px solid var(--line);
+		border-radius: var(--r1);
+		background: none;
+		color: var(--link);
+		font: inherit;
+		font-size: var(--fs-xs);
+		cursor: pointer;
+	}
+	.flags .none {
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		align-items: center;
+		grid-column: 8;
+		padding: 0;
+		background: none;
+		border: 1px dashed var(--line);
+		color: var(--muted);
+	}
+	.flags .none small {
+		font-size: 10px;
+		line-height: 1;
+	}
+	.plain.off {
+		color: var(--muted);
+		font-size: 1.1rem;
+		line-height: 1;
 	}
 	.name {
 		flex: 1;

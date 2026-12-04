@@ -11,7 +11,15 @@ export interface PickList {
 	ids: number[];
 }
 /** `version` grows on every change made here: a screen that shows the picked reloads on it */
-export const picked = $state<{ ids: Set<number>; lists: PickList[]; loaded: boolean; version: number }>({ ids: new Set(), lists: [], loaded: false, version: 0 });
+export const picked = $state<{ ids: Set<number>; lists: PickList[]; flags: Record<number, string>; flagNames: Record<string, string>; loaded: boolean; version: number }>({
+	ids: new Set(),
+	lists: [],
+	// 4.12.2026: the star's colour — a flag of one of six colours, and what each colour means to the owner
+	flags: {},
+	flagNames: {},
+	loaded: false,
+	version: 0
+});
 let asking: Promise<void> | null = null;
 
 export function wantPicked(again = false) {
@@ -22,6 +30,8 @@ export function wantPicked(again = false) {
 			if (!j) return;
 			picked.ids = new Set(((j.items ?? []) as { id: number }[]).map((x) => x.id));
 			picked.lists = j.lists ?? [];
+			picked.flags = Object.fromEntries(((j.items ?? []) as { id: number; flag?: string | null }[]).filter((x) => x.flag).map((x) => [x.id, x.flag!]));
+			picked.flagNames = j.flagNames ?? {};
 			picked.loaded = true;
 		})
 		.catch(() => {})
@@ -33,8 +43,11 @@ export async function setPicked(id: number, on: boolean, origin: string) {
 	if (on) next.add(id);
 	else next.delete(id);
 	picked.ids = next;
-	// an unpicked security leaves its lists
-	if (!on) picked.lists = picked.lists.map((l) => (l.ids.includes(id) ? { ...l, ids: l.ids.filter((x) => x !== id) } : l));
+	// an unpicked security leaves its lists, and its flag goes with the star
+	if (!on) {
+		picked.lists = picked.lists.map((l) => (l.ids.includes(id) ? { ...l, ids: l.ids.filter((x) => x !== id) } : l));
+		if (picked.flags[id]) picked.flags = Object.fromEntries(Object.entries(picked.flags).filter(([k]) => Number(k) !== id));
+	}
 	await fetch('/api/shortlist', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ securityId: id, on, origin }) }).catch(() => null);
 	picked.version++;
 }
@@ -71,3 +84,33 @@ export function openListPicker(ids: number[], label: string) {
 	listPicker.label = label;
 	listPicker.open = true;
 }
+
+// ── flags ────────────────────────────────────────────────────────────────────────────────────────────────
+/** a flag of that colour for each of the securities (each becomes picked); null — a plain star */
+export async function setFlag(ids: number[], flag: string | null) {
+	const next = { ...picked.flags };
+	for (const id of ids) {
+		if (flag) next[id] = flag;
+		else delete next[id];
+	}
+	picked.flags = next;
+	picked.ids = new Set([...picked.ids, ...ids]);
+	for (const id of ids) await fetch('/api/shortlist', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ securityId: id, flag }) }).catch(() => null);
+	picked.version++;
+}
+export async function nameFlag(flag: string, name: string) {
+	const r = await fetch('/api/shortlist', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ flag, name }) }).catch(() => null);
+	const j = await r?.json().catch(() => null);
+	if (r?.ok) ((picked.flagNames = j.flagNames ?? {}), picked.version++);
+	return r?.ok ?? false;
+}
+
+/**
+ * A tap on a security's star, the same everywhere: an unpicked one is picked; a picked one opens the choice — a flag
+ * of a colour, a list, or the mark taken off — so a single tap never throws away a flag and the lists by accident.
+ */
+export function tapStar(id: number, symbol: string, origin: string) {
+	if (picked.ids.has(id)) openListPicker([id], symbol);
+	else void setPicked(id, true, origin);
+}
+

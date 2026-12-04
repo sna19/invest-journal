@@ -437,7 +437,14 @@ export const shortlist = sqliteTable('shortlist', {
 	securityId: integer().primaryKey(),
 	/** where it was picked: «модель A Q1», «карточка» */
 	origin: text(),
-	addedAt: now()
+	addedAt: now(),
+	/**
+	 * 4.12.2026: a flag instead of the plain star — one of six colours (lib/flags.ts), each meaning what the owner
+	 * decides («ждёт SMA200», «готова к покупке»). Null — a plain star. `flagAt` — since when it flies: the list
+	 * shows what the price has done since.
+	 */
+	flag: text(),
+	flagAt: text()
 });
 
 /**

@@ -1,42 +1,41 @@
 <script lang="ts">
 	import { tx } from './i18n.js';
 	import { longpress } from './longpress.js';
-	import { openListPicker, picked, setPicked, wantPicked } from './picked.svelte.js';
+	import PickGlyph from './PickGlyph.svelte';
+	import { openListPicker, picked, tapStar, wantPicked } from './picked.svelte.js';
 
 	/**
-	 * ☆ / ★ — pick a security right from a list (owner 27.11.2026); a long press (or the right button) asks which
-	 * list to put it on (3.12.2026)
+	 * ☆ / ★ / a flag — a security's mark right in a list (owner 27.11.2026). A tap picks an unpicked security; on a
+	 * picked one it opens the choice: a flag of a colour, a list, or the mark taken off (4.12.2026 — flags, and no
+	 * unpicking by a stray tap). A long press (or the right button) opens the same choice at once.
 	 */
 	let { id, origin = 'список', symbol = '' }: { id: number; origin?: string; symbol?: string } = $props();
 	$effect(() => wantPicked());
 	const on = $derived(picked.ids.has(id));
+	const name = $derived(symbol || tx('бумага', 'security'));
 </script>
 
 <button
 	type="button"
 	class="star"
-	class:on
 	aria-pressed={on}
-	title={tx('Нажми — отметить; подержи — выбрать список', 'Tap to pick; hold to choose a list')}
-	use:longpress={() => openListPicker([id], symbol || tx('бумага', 'security'))}
-	aria-label={on ? tx(`Снять отметку ${symbol}`, `Unpick ${symbol}`) : tx(`Отметить ${symbol}`, `Pick ${symbol}`)}
-	onclick={(e) => (e.preventDefault(), e.stopPropagation(), void setPicked(id, !on, origin))}>{on ? '★' : '☆'}</button
+	title={on ? tx('Флажок, список или снять отметку', 'A flag, a list, or unpick') : tx('Нажми — отметить; подержи — флажок и список', 'Tap to pick; hold for a flag and a list')}
+	use:longpress={() => openListPicker([id], name)}
+	aria-label={on ? tx(`${symbol}: отмечена — флажок, список, снять`, `${symbol}: picked — a flag, a list, unpick`) : tx(`Отметить ${symbol}`, `Pick ${symbol}`)}
+	onclick={(e) => (e.preventDefault(), e.stopPropagation(), tapStar(id, name, origin))}><PickGlyph {id} /></button
 >
 
 <style>
 	.star {
+		display: inline-grid;
+		place-items: center;
 		flex: none;
 		min-width: 32px;
 		min-height: 32px;
+		padding: 0;
 		border: none;
 		background: none;
-		font-size: 1.15rem;
-		line-height: 1;
-		color: var(--muted);
 		cursor: pointer;
 		-webkit-tap-highlight-color: transparent;
-	}
-	.star.on {
-		color: var(--warn-text, #b8860b);
 	}
 </style>

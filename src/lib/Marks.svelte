@@ -4,6 +4,8 @@
 	import { showToast } from './toast.svelte.js';
 	import { markText } from './marks.js';
 	import { lang, loc, tx } from './i18n.js';
+	import PickGlyph from './PickGlyph.svelte';
+	import { picked, wantPicked } from './picked.svelte.js';
 
 	/**
 	 * The marks of a security, wherever it is listed: the portfolios that hold or plan it, the hypotheses it is in.
@@ -13,6 +15,8 @@
 	$effect(() => {
 		loadMarks();
 		wantTraits(id);
+		// 4.12.2026: the owner's flag stands beside the name wherever the security is listed
+		wantPicked();
 	});
 	// a high dividend yield: the security's own mark, with the figure in its hint
 	const dy = $derived(marks.defs[DIVIDEND]?.show && !not.includes('dividend') ? traits[id]?.dy : undefined);
@@ -31,6 +35,7 @@
 	}
 </script>
 
+{#if picked.flags[id] && !not.includes('flag')}<span class="pf" title={picked.flagNames[picked.flags[id]] ?? tx('Флажок', 'A flag')}><PickGlyph {id} size={15} flagOnly /></span>{/if}
 {#if list.length || dy !== undefined}
 	<span class="marks">
 		{#if dy !== undefined}<Mark def={marks.defs[DIVIDEND]} say={dyText} />{/if}
@@ -41,6 +46,11 @@
 {/if}
 
 <style>
+	.pf {
+		display: inline-flex;
+		margin-inline: 2px;
+		vertical-align: -2px;
+	}
 	.marks {
 		display: inline-flex;
 		flex: none;

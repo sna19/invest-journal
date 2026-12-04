@@ -880,6 +880,12 @@
 
 {#if adding && current !== null && v}
 	<Sheet title={adding.kind === 'buy' ? tx('Купил', 'Bought') : adding.kind === 'plan_buy' ? tx('Хочу купить', 'Want to buy') : tx('Наблюдаю', 'Watching')} onclose={() => (adding = null)}>
+		<!-- owner 4.12.2026: «я плохо понимаю назначение „Хочу купить“… проясни» — what the step is and what follows it, said where it is taken -->
+		{#if adding.kind === 'plan_buy'}
+			<p class="whatis">{tx('Это план покупки, а не сделка. Бумага встанет в раздел «Хочу купить» этого портфеля с желаемой ценой, стопом и целью. Дойдёт цена до желаемой — придёт сигнал «пора покупать»; уйдёт под стоп ещё до покупки — «передумай». Если нужно просто следить без плана — поставь бумаге флажок (звёздочка → цвет).', 'This is a plan of a purchase, not a trade. The security goes to «Want to buy» of this portfolio with the wanted price, a stop and a target. When the price comes to the wanted one a signal «time to buy» arrives; when it falls under the stop before the purchase — «think again». To just watch it without a plan — give the security a flag (the star → a colour).')} <HelpIcon topicKey="portfolio.want" label={tx('хочу купить', 'want to buy')} /></p>
+		{:else if adding.kind === 'watch'}
+			<p class="whatis">{tx('Бумага встанет в портфель без денег и без плана — в раздел «Наблюдаю»: её цена и день будут видны рядом с твоими позициями. Для пометки «ждёт / готова к покупке» удобнее флажок: он виден у бумаги на всех экранах.', 'The security goes to the portfolio without money and without a plan — to «Watching»: its price and its day show beside your positions. For a mark «waiting / ready to buy» a flag serves better: it shows by the security on every screen.')}</p>
+		{/if}
 		<EventForm
 			portfolioId={current}
 			kind={adding.kind}
@@ -1490,6 +1496,14 @@ cash ILS 5290.91 · cash USD 663.15 · tax 2881.45`)}</pre>
 		background: var(--surface);
 		text-align: left;
 		cursor: pointer;
+	}
+	.whatis {
+		margin: 0 0 var(--s3);
+		padding: var(--s2) var(--s3);
+		border-radius: var(--r2);
+		background: var(--surface-2);
+		font-size: var(--fs-s);
+		color: var(--muted);
 	}
 	/* the row with its corner marks; the owner's notes about the security unfold under it, inside the same item */
 	.rowbox {

@@ -19,8 +19,10 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import Check from '@lucide/svelte/icons/check';
 	import { openComposer } from '#lib/journal/screen.svelte.js';
-	import { longpress } from '#lib/longpress.js';
-	import { createList, deleteList, openListPicker, picked, renameList, setInList, setPicked } from '#lib/picked.svelte.js';
+	import Flag from '@lucide/svelte/icons/flag';
+	import { FLAGS, flagColorName, flagHex } from '#lib/flags.js';
+	import StarToggle from '#lib/StarToggle.svelte';
+	import { createList, deleteList, nameFlag, openListPicker, picked, renameList, setInList, setPicked } from '#lib/picked.svelte.js';
 	import { showToast } from '#lib/toast.svelte.js';
 	import TopBar from '#lib/TopBar.svelte';
 	import Fold from '#lib/Fold.svelte';
@@ -58,11 +60,11 @@
 		seen = picked.version;
 		untrack(() => {
 			if (!items) return;
-			if ([...picked.ids].some((id) => !items!.some((x) => x.id === id))) void load();
-			else items = items.filter((x) => picked.ids.has(x.id));
+			// what left goes at once; the rest is read again — a flag raised brings its day and «с флажка»
+			items = items.filter((x) => picked.ids.has(x.id));
+			void load();
 		});
 	});
-	const unpick = (id: number) => setPicked(id, false, '');
 	/** «1 бумага», «2 бумаги», «5 бумаг» */
 	const papers = (n: number) => tx(`${n} ${n % 10 === 1 && n % 100 !== 11 ? 'бумага' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'бумаги' : 'бумаг'}`, `${n} ${n === 1 ? 'security' : 'securities'}`);
 
@@ -71,6 +73,19 @@
 	 * из списка легче создать гипотезу; весь список — в запись дневника») and a choice of several («выбрать несколько
 	 * акций и добавить их сразу все в запись дневника, в гипотезу и т. д.»).
 	 */
+	/**
+	 * Flags (owner 4.12.2026: «флажки — это списки по цветам… так я смогу визуально видеть состояние акции — готова
+	 * ли она к покупке»): the star's colour narrows the screen like a list does; a colour's meaning is named here.
+	 */
+	let flag = $state('');
+	const flagLabel = (f: string) => picked.flagNames[f] ?? tx(`${flagColorName(f, false)} флажок`, `the ${flagColorName(f, true)} flag`);
+	const flagCounts = $derived(Object.fromEntries(FLAGS.map((f) => [f, (items ?? []).filter((x) => picked.flags[x.id] === f).length])) as Record<string, number>);
+	let flagNaming = $state(false);
+	let flagMeaning = $state('');
+	async function saveFlagName() {
+		if (await nameFlag(flag, flagMeaning)) flagNaming = false;
+		else showToast(tx('Не сохранилось', 'Not saved'));
+	}
 	let listId = $state(0);
 	const curList = $derived(picked.lists.find((l) => l.id === listId) ?? null);
 	let naming = $state<'new' | 'rename' | null>(null);
@@ -139,7 +154,7 @@
 	 * portfolio that holds it, by exchange, by the groups of its hypotheses. A security bought for two strategies
 	 * stands under both. The comparison and the map below take the same narrowed list.
 	 */
-	type By = '' | 'list' | 'strategy' | 'portfolio' | 'exchange' | 'hyp';
+	type By = '' | 'flag' | 'list' | 'strategy' | 'portfolio' | 'exchange' | 'hyp';
 	let q = $state('');
 	let kind = $state('');
 	let by = $state<By>('');
@@ -148,7 +163,8 @@
 		try {
 			const v = JSON.parse(localStorage.getItem('shortlist-view') ?? '{}');
 			if (typeof v.kind === 'string') kind = v.kind;
-			if (['', 'list', 'strategy', 'portfolio', 'exchange', 'hyp'].includes(v.by)) by = v.by;
+			if (['', 'flag', 'list', 'strategy', 'portfolio', 'exchange', 'hyp'].includes(v.by)) by = v.by;
+			if (typeof v.flag === 'string') flag = v.flag;
 			if (Number.isInteger(v.list)) listId = v.list;
 		} catch {
 			/* private mode */
@@ -157,7 +173,7 @@
 	function keep() {
 		shut = [];
 		try {
-			localStorage.setItem('shortlist-view', JSON.stringify({ kind, by, list: listId }));
+			localStorage.setItem('shortlist-view', JSON.stringify({ kind, by, list: listId, flag }));
 		} catch {
 			/* private mode */
 		}
@@ -167,11 +183,11 @@
 	const found = $derived.by(() => {
 		const words = q.trim().toLowerCase();
 		const k = kinds.some((x) => x.k === kind) ? kind : '';
-		return (items ?? []).filter((x) => (!curList || curList.ids.includes(x.id)) && (!k || x.facets?.kind === k) && (!words || x.symbol.toLowerCase().includes(words) || x.name.toLowerCase().includes(words)));
+		return (items ?? []).filter((x) => (!curList || curList.ids.includes(x.id)) && (!flag || (flag === 'none' ? !picked.flags[x.id] : picked.flags[x.id] === flag)) && (!k || x.facets?.kind === k) && (!words || x.symbol.toLowerCase().includes(words) || x.name.toLowerCase().includes(words)));
 	});
 	const chosen = $derived(found.filter((x) => sel.includes(x.id)));
 	const allChosen = $derived(found.length > 0 && chosen.length === found.length);
-	const REST: Record<string, [string, string]> = { list: ['Вне списков', 'On no list'], strategy: ['Без стратегии', 'No strategy'], portfolio: ['Не куплено', 'Not held'], hyp: ['Без открытых гипотез', 'No open hypotheses'] };
+	const REST: Record<string, [string, string]> = { flag: ['Без флажка', 'No flag'], list: ['Вне списков', 'On no list'], strategy: ['Без стратегии', 'No strategy'], portfolio: ['Не куплено', 'Not held'], hyp: ['Без открытых гипотез', 'No open hypotheses'] };
 	const groups = $derived.by(() => {
 		if (!by) return null;
 		const map = new Map<string, { key: string; name: string; rest: boolean; items: SetItem[] }>();
@@ -183,6 +199,12 @@
 		for (const it of found) {
 			if (by === 'exchange') {
 				put(it.exchange, it.exchange.replace(/_/g, ' '), it);
+				continue;
+			}
+			if (by === 'flag') {
+				const f = picked.flags[it.id];
+				if (!f) put('~', tx(...REST.flag), it, true);
+				else put(f, flagLabel(f), it);
 				continue;
 			}
 			if (by === 'list') {
@@ -218,10 +240,10 @@
 				<li data-notes-host class:picked={selecting && sel.includes(it.id)}>
 					{#if selecting}<button class="cb" role="checkbox" aria-checked={sel.includes(it.id)} aria-label="{tx('Выбрать', 'Choose')} {it.symbol}" onclick={() => toggleSel(it.id)}>{#if sel.includes(it.id)}<Check size={16} />{/if}</button>{/if}
 					<a class="row" href="/security/{it.id}" onclick={(e) => selecting && (e.preventDefault(), toggleSel(it.id))}>
-						<span class="who"><b>{it.symbol}</b><ScoreDot id={it.id} /><Marks id={it.id} /> <span class="muted small">{it.name}</span><span class="muted small block">{it.sector ? sectorName(it.sector, tx) : ''}{it.origin ? ` · ${it.origin}` : ''}</span></span>
-						<span class="vals"><b>{price(it)}</b><span class="small" class:up={(it.dayPct ?? 0) > 0} class:down={(it.dayPct ?? 0) < 0}>{pct(it.dayPct)}</span></span>
+						<span class="who"><b>{it.symbol}</b><ScoreDot id={it.id} /><Marks id={it.id} not={['flag']} /> <span class="muted small">{it.name}</span><span class="muted small block">{it.sector ? sectorName(it.sector, tx) : ''}{it.origin ? ` · ${it.origin}` : ''}</span></span>
+						<span class="vals"><b>{price(it)}</b><span class="small" class:up={(it.dayPct ?? 0) > 0} class:down={(it.dayPct ?? 0) < 0}>{pct(it.dayPct)}</span>{#if it.flag && it.sinceFlagPct !== null && it.sinceFlagPct !== undefined}<span class="small muted" title={tx('С того дня, как поднят флажок', 'Since the day the flag was raised')}>{tx('с флажка', 'since the flag')} {pct(it.sinceFlagPct)}</span>{/if}</span>
 					</a>
-					{#if !selecting}<span class="side"><SecurityMenu id={it.id} symbol={it.symbol} exchange={it.exchange} /><TvLink exchange={it.exchange} symbol={it.symbol} /><button class="unpick" aria-label={tx('Снять отметку', 'Unpick')} title={tx('Нажми — снять отметку; подержи — выбрать список', 'Tap to unpick; hold to choose a list')} use:longpress={() => openListPicker([it.id], it.symbol)} onclick={() => unpick(it.id)}>★</button></span>{/if}
+					{#if !selecting}<span class="side"><SecurityMenu id={it.id} symbol={it.symbol} exchange={it.exchange} /><TvLink exchange={it.exchange} symbol={it.symbol} /><StarToggle id={it.id} symbol={it.symbol} /></span>{/if}
 				</li>
 		{/snippet}
 	<Fold key="short-list" remind="shortlist.screen" title={found.length === items.length ? tx(`Отмеченные · ${items.length}`, `Picked · ${items.length}`) : tx(`Отмеченные · ${found.length} из ${items.length}`, `Picked · ${found.length} of ${items.length}`)} summary={found.map((x) => x.symbol).join(' · ')}>
@@ -232,6 +254,7 @@
 				<span>{tx('Разложить', 'Group')}</span>
 				<select bind:value={by} onchange={keep}>
 					<option value="">{tx('одним списком', 'one list')}</option>
+					<option value="flag">{tx('по флажкам', 'by flags')}</option>
 					<option value="list">{tx('по моим спискам', 'by my lists')}</option>
 					<option value="strategy">{tx('по стратегиям', 'by strategy')}</option>
 					<option value="portfolio">{tx('по портфелям (куплено)', 'by portfolio (held)')}</option>
@@ -246,6 +269,28 @@
 						<button class:on={kind === x.k} aria-pressed={kind === x.k} onclick={() => ((kind = kind === x.k ? '' : x.k), keep())}>{tx(...KIND[x.k])} <small>{x.n}</small></button>
 					{/each}
 				</div>
+			{/if}
+			{#if Object.keys(picked.flags).length}
+				<div class="chips flags" role="group" aria-label={tx('Флажки', 'Flags')}>
+					<span class="lbl">{tx('Флажки', 'Flags')} <HelpIcon topicKey="shortlist.flags" label={tx('флажки', 'flags')} /></span>
+					<button class:on={!flag} aria-pressed={!flag} onclick={() => ((flag = ''), (flagNaming = false), keep())}>{tx('Все', 'All')}</button>
+					{#each FLAGS.filter((f) => flagCounts[f]) as f (f)}
+						<button class:on={flag === f} aria-pressed={flag === f} title={flagLabel(f)} onclick={() => ((flag = flag === f ? '' : f), (flagNaming = false), keep())}><span style:color={flagHex(f)}><Flag size={14} fill="currentColor" /></span>{#if picked.flagNames[f]}{picked.flagNames[f]}{/if} <small>{flagCounts[f]}</small></button>
+					{/each}
+					<button class:on={flag === 'none'} aria-pressed={flag === 'none'} onclick={() => ((flag = flag === 'none' ? '' : 'none'), keep())}>{tx('без флажка', 'no flag')}</button>
+				</div>
+				{#if flag && flag !== 'none'}
+					{#if flagNaming}
+						<form class="namer" onsubmit={(e) => (e.preventDefault(), saveFlagName())}>
+							<!-- svelte-ignore a11y_autofocus -->
+							<input bind:value={flagMeaning} maxlength="40" autofocus placeholder={tx('Что значит этот флажок: «ждёт SMA200»', 'What this flag means: «waits for SMA200»')} aria-label={tx('Что значит этот флажок', 'What this flag means')} />
+							<button class="primary">{tx('Сохранить', 'Save')}</button>
+							<button type="button" class="ghost" onclick={() => (flagNaming = false)}>{tx('Отмена', 'Cancel')}</button>
+						</form>
+					{:else}
+						<div class="tools"><span class="muted small">{flagLabel(flag)}</span><button onclick={() => ((flagMeaning = picked.flagNames[flag] ?? ''), (flagNaming = true))}><Pencil size={16} /> {tx('Что значит флажок', 'What the flag means')}</button></div>
+					{/if}
+				{/if}
 			{/if}
 			<div class="chips lists" role="group" aria-label={tx('Мои списки', 'My lists')}>
 				<span class="lbl">{tx('Списки', 'Lists')} <HelpIcon topicKey="shortlist.lists" label={tx('списки отмеченных', 'lists of the picked')} /></span>
@@ -630,7 +675,8 @@
 		border-bottom: 1px solid var(--line);
 	}
 	.row {
-		flex: 1;
+		/* on a phone the row takes the line and its controls stand under it, at the end; on a wide screen — beside it */
+		flex: 1 1 230px;
 		display: flex;
 		justify-content: space-between;
 		gap: var(--s2);
@@ -659,12 +705,15 @@
 		display: flex;
 		align-items: center;
 		gap: 4px;
+		margin-inline-start: auto;
+		padding-bottom: 4px;
 	}
-	.unpick {
-		border: none;
-		background: none;
-		font-size: 1.2rem;
-		color: var(--warn-text, #b8860b);
-		cursor: pointer;
+	.flags {
+		align-items: center;
+		padding-top: var(--s2);
+		border-top: 1px solid var(--line);
+	}
+	.flags button span {
+		display: inline-grid;
 	}
 </style>

@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { longpress } from '#lib/longpress.js';
-	import { openListPicker, picked as pickedStore } from '#lib/picked.svelte.js';
+	import { picked as pickedStore } from '#lib/picked.svelte.js';
+	import StarToggle from '#lib/StarToggle.svelte';
 	import SortHead from '#lib/SortHead.svelte';
 	import { TableSort } from '#lib/tablesort.svelte.js';
 	const walkSort = new TableSort<'year' | 'picked' | 'pickedMean' | 'allMean'>();
@@ -630,7 +630,7 @@
 						<span class="who"><b>{c.symbol}</b>{#if pool === 'stocks'}<ScoreDot id={c.id} /><Marks id={c.id} />{/if}{#if c.extra}<span class="xmark">{c.extra === 'capped' ? tx('сверх ограничения сектора', 'beyond the sector cap') : isScored(variant) ? tx('балл ниже 2', 'score under 2') : tx(`не прошла K: ${c.up} из ${res.years.length}`, `short of K: ${c.up} of ${res.years.length}`)}</span>{/if}{#if pathFlags[c.id]} <FlagChips flags={pathFlags[c.id]} />{/if}<span class="muted small block name">{c.name}</span><span class="muted small block">{c.market === 'US' ? tx('США', 'US') : tx('Израиль', 'Israel')} {' · '}{c.sector ? sectorName(c.sector, tx) : tx('сектор неизвестен', 'sector unknown')}{#if c.capUsd}{' · '}{capText(c.capUsd)}, {capName(c.capGroup)}{/if}{' · '}{c.up}/{res.years.length}</span><span class="muted small block">{tx('по месяцам', 'by month')} {c.months.map((m) => pct(m)).join(' · ')}{#if c.sma10 !== null}{' · '}{c.sma10 >= 0 ? tx('над', 'above') : tx('под', 'below')} SMA10 {pct(c.sma10)}{/if}</span>{#if c.reasons.earnings || c.reasons.dividend || c.reasons.sector}<span class="reasons">{#if c.reasons.earnings}<i>{tx('отчёт', 'report')}</i>{/if}{#if c.reasons.dividend}<i>{tx('дивиденд', 'dividend')}</i>{/if}{#if c.reasons.sector}<i>{tx('сектор сезонен', 'sector seasonal')}</i>{/if}</span>{/if}{#if c.own.mean !== null && variant !== 'D'}<span class="muted small block" class:warnline={Math.abs(c.own.mean) < 1 || c.own.up < 6}>{tx('к обычному кварталу', 'vs usual quarter')} {pct(c.own.mean)} · {tx('выше в', 'above in')} {c.own.up}/{c.own.years}</span>{/if}</span>
 						<span class="nums">{#if c.score !== null}<span class="score">{tx('балл', 'score')} {c.score.toFixed(1)}</span>{/if}<b class:up={c.mean > 0}>{pct(c.mean)}</b><span class="muted small block">{tx('мед.', 'med.')} {pct(c.median)}</span><span class="muted small block">{tx('худш.', 'worst')} {pct(c.worst)}</span></span>
 					</button>
-					<button class="pick" class:on={pickedSet.has(c.id)} aria-pressed={pickedSet.has(c.id)} aria-label={pickedSet.has(c.id) ? tx('Снять отметку', 'Unpick') : tx('Отметить', 'Pick')} title={tx('Нажми — отметить; подержи — выбрать список', 'Tap to pick; hold to choose a list')} use:longpress={() => openListPicker([c.id], c.symbol)} onclick={() => togglePick(c.id, !pickedSet.has(c.id))}>{pickedSet.has(c.id) ? '★' : '☆'}</button>
+					<span class="pick"><StarToggle id={c.id} symbol={c.symbol} origin={`модель ${variant} Q${data?.result?.quarter ?? ''}`} /></span>
 					<span class="tvpos">{#if riskLabels[c.id]}<RiskLabel small label={riskLabels[c.id].label} twin={riskLabels[c.id].twin} />{/if}<SecurityMenu compact id={c.id} symbol={c.symbol} exchange={c.exchange} /><TvLink exchange={c.exchange} symbol={c.symbol} /></span>
 				</li>
 			{/each}

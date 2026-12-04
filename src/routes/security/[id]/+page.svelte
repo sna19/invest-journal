@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { longpress } from '#lib/longpress.js';
 	import { openListPicker, picked as pickedStore, setPicked as storePick } from '#lib/picked.svelte.js';
+	import StarToggle from '#lib/StarToggle.svelte';
 	import { openHypAdd } from '#lib/hypAdd.svelte.js';
 	import { setScreenActions } from '#lib/journal/screen.svelte.js';
 	import GripVertical from '@lucide/svelte/icons/grip-vertical';
@@ -601,7 +601,7 @@
 		<b class="price">{#if c.security.priceUnit === 'ILA'}{priceText((c.today?.price ?? c.last?.close ?? 0) / 100, 'ILS')}{:else}{priceText(c.today?.price ?? c.last?.close, c.security.priceUnit)}{/if}</b>
 		{#if c.security.priceUnit === 'ILA'}<span class="muted small">{priceText(c.today?.price ?? c.last?.close, 'ILA')}</span>{/if}
 		<TvLink exchange={c.security.exchange} symbol={c.security.symbol} />
-		<button class="star" class:on={picked} aria-pressed={picked} aria-label={picked ? tx('Снять отметку', 'Unpick') : tx('Отметить', 'Pick')} title={tx('Отмеченные — первыми в модели и в сравнении. Подержи — выбрать список', 'Picked — first in the model and in the comparison. Hold to choose a list')} use:longpress={() => openListPicker([Number(page.params.id)], c?.security.symbol ?? '')} onclick={() => setPicked(!picked)}>{picked ? '★' : '☆'}</button>
+		<StarToggle id={Number(page.params.id)} symbol={c.security.symbol} origin="карточка" />
 		{#if c.today}<span class="day"><Pct value={c.today.dayPct} /> <span class="muted small">{c.today.date >= new Date().toISOString().slice(0, 10) ? tx('за день', 'today') : `${tx('за', 'on')} ${short(c.today.date, true)}`}</span></span>
 		{:else if c.last}<span class="muted small">{tx('закрытие', 'close')} {short(c.last.date, true)}</span>{/if}
 		<span class="grow"></span>
@@ -1079,18 +1079,6 @@
 	}
 	.trendwarn {
 		color: var(--down);
-	}
-	.star {
-		border: none;
-		background: none;
-		font-size: 1.4rem;
-		line-height: 1;
-		color: var(--muted);
-		cursor: pointer;
-		padding: 0 4px;
-	}
-	.star.on {
-		color: var(--warn-text, #b8860b);
 	}
 	.risks {
 		display: flex;

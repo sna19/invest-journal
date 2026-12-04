@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3';
+import { isFlag } from '../flags.js';
 import { InputError } from './journal.js';
 
 /**
@@ -87,3 +88,35 @@ export function unpick(app: Database.Database, securityId: number) {
 		app.prepare('delete from shortlist where security_id = ?').run(securityId);
 	})();
 }
+
+// ── flags: the star's colour ─────────────────────────────────────────────────────────────────────────────
+
+/** a flag for a security (it becomes picked by that); null — back to a plain star */
+export function setFlag(app: Database.Database, securityId: number, flag: unknown, today = new Date().toISOString().slice(0, 10)) {
+	if (flag !== null && !isFlag(flag)) throw new InputError({ form: 'Нет такого флажка' });
+	if (!Number.isInteger(securityId) || securityId <= 0) throw new InputError({ form: 'Нет такой бумаги' });
+	app.transaction(() => {
+		app.prepare(`insert or ignore into shortlist (security_id, origin) values (?, 'флажок')`).run(securityId);
+		// the day stays while the colour stays: «с флажка» counts from the day this colour was raised
+		app.prepare(`update shortlist set flag_at = case when ? is null then null when flag is ? then flag_at else ? end, flag = ? where security_id = ?`).run(flag, flag, today, flag, securityId);
+	})();
+}
+
+/** what each colour means to the owner: { red: 'ждёт SMA200' } */
+export function flagNames(app: Database.Database): Record<string, string> {
+	try {
+		const v = JSON.parse((app.prepare(`select value from user_settings where key = 'flag_names'`).get() as { value: string } | undefined)?.value ?? '{}');
+		return Object.fromEntries(Object.entries(v).filter(([k, x]) => isFlag(k) && typeof x === 'string' && x)) as Record<string, string>;
+	} catch {
+		return {};
+	}
+}
+export function nameFlag(app: Database.Database, flag: unknown, name: unknown) {
+	if (!isFlag(flag)) throw new InputError({ form: 'Нет такого флажка' });
+	const n = typeof name === 'string' ? name.trim().replace(/\s+/g, ' ').slice(0, 40) : '';
+	const all = flagNames(app);
+	if (n) all[flag] = n;
+	else delete all[flag];
+	app.prepare(`insert into user_settings (key, value, updated_at) values ('flag_names', ?, ?) on conflict (key) do update set value = excluded.value, updated_at = excluded.updated_at`).run(JSON.stringify(all), new Date().toISOString());
+}
+
