@@ -10,6 +10,7 @@
 - **Look at a list.** «Picked» → the row «Lists»: press a name — only its securities stay on the screen (the comparison and the map of ties follow). «Group → by my lists» shows all the lists as a tree.
 - **The whole list — to work.** Under the name of the list chosen: «An entry about the list» opens a diary entry linked to all its securities; «Hypotheses by the list» opens one hypothesis form for all its securities: the source, the thesis and the term are typed once, each security gets a hypothesis of its own in a group named after the list (the group can be given its start and end right there).
 - **Several securities at once.** «Choose» turns on ticks by the rows. Tick the ones you need — and the bar above the list offers: to a diary entry, to hypotheses, «What if?» (a map of ties among the chosen alone), to a list, off the list, unpick.
+- **«⋯» over a group.** When the picked are laid out («Group» — by lists, strategies, portfolios, exchanges, hypotheses), every group has three dots on its right: «What if?», «Show on the chart», a diary entry about all, hypotheses in one form, to a list, unpick — for the whole content of the group at once.
 - **Keep order.** «+ List» makes a new one; «Rename» and «Delete the list» stand under the name of the list chosen. Deleting a list unpicks nothing.
 
 **Reminder.** What joins the securities of this list — and what am I going to do with them?

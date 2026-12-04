@@ -10,6 +10,7 @@
 - **Send here from another screen.** «⋯» by any security → «What if?» — the security is added to the set. Into an empty set it comes with all the real portfolios: that is the question «what if I buy it».
 - **Among the picked alone.** «Picked» → «Choose» → tick several → «What if?» — a new set of exactly these, without portfolios. The same for a whole list. Portfolios can be attached here afterwards.
 - **Read the answer.** «Independent bets: 3.2 of 8» — eight securities behave as three. The pairs with a tie above 0.7 are named. Tap a circle on the map to see its most tied neighbours.
+- **Take to the chart.** The link under the buttons: the same securities and portfolios as lines on the «Chart» screen; «Take to „What if?“» there leads back.
 - **The set is kept on the device** until you clear it or send a new choice from «Picked».
 
 **Reminder.** Is it a new bet — or the same one under another ticker?

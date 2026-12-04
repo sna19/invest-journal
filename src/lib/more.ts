@@ -11,6 +11,7 @@ import Filter from '@lucide/svelte/icons/filter';
 import Earth from '@lucide/svelte/icons/earth';
 import ChartLine from '@lucide/svelte/icons/chart-line';
 import Waypoints from '@lucide/svelte/icons/waypoints';
+import ChartSpline from '@lucide/svelte/icons/chart-spline';
 import Star from '@lucide/svelte/icons/star';
 import Database from '@lucide/svelte/icons/database';
 import Shapes from '@lucide/svelte/icons/shapes';
@@ -47,6 +48,8 @@ export const MORE_ITEMS: MoreItem[] = [
 	{ href: '/countries', icon: Earth, label: () => tx('Страны (ETF)', 'Countries (ETF)') },
 	// 4.12.2026: «Что если?» — a screen of its own: any securities and portfolios on one map of ties
 	{ href: '/whatif', icon: Waypoints, label: () => tx('Что если?', 'What if?') },
+	// the free chart: anything with prices on one scale
+	{ href: '/chart', icon: ChartSpline, label: () => tx('График', 'Chart') },
 	{ href: '/charts', icon: ChartLine, label: () => tx('Наборы и графики', 'Sets and charts') },
 	{ href: '/shortlist', icon: Star, label: () => tx('Отмеченные', 'Picked') },
 	{ href: '/tickers', icon: Database, label: () => t('more.tickers') },

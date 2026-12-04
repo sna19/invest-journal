@@ -13,6 +13,7 @@
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import Check from '@lucide/svelte/icons/check';
 	import Waypoints from '@lucide/svelte/icons/waypoints';
+	import ChartSpline from '@lucide/svelte/icons/chart-spline';
 	import Sheet from './Sheet.svelte';
 	import { openComposer } from './journal/screen.svelte.js';
 	import { openListPicker, picked, setPicked, wantPicked } from './picked.svelte.js';
@@ -119,6 +120,7 @@
 				<hr />
 				<!-- owner 4.12.2026: «в любой акции, в любом окне я могу послать её в „Что если?“» — into the working set of that screen -->
 				<a href="/whatif?add={id}" onclick={() => (open = false)}><Waypoints size={20} /><span>{tx('Что если? — на карту связей', 'What if? — onto the map of ties')}</span></a>
+				<a href="/chart?add={id}" onclick={() => (open = false)}><ChartSpline size={20} /><span>{tx('На график — сравнить', 'Onto the chart — to compare')}</span></a>
 				<a href="/tags?g=stocks&v=list" onclick={() => (open = false)}><Tags size={20} /><span>{tx('Теги бумаг', 'Tags of securities')}</span></a>
 				<a href={tradingViewUrl(exchange, symbol)} target="_blank" rel="noopener noreferrer" onclick={() => (open = false)}><ChartCandlestick size={20} /><span>{tx('График на TradingView', 'The chart on TradingView')}</span></a>
 			</nav>

@@ -11,6 +11,8 @@
 	import PenLine from '@lucide/svelte/icons/pen-line';
 	import Lightbulb from '@lucide/svelte/icons/lightbulb';
 	import Waypoints from '@lucide/svelte/icons/waypoints';
+	import ChartSpline from '@lucide/svelte/icons/chart-spline';
+	import SetMenu from '#lib/SetMenu.svelte';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import StarOff from '@lucide/svelte/icons/star-off';
@@ -114,6 +116,10 @@
 	function whatIf(list: SetItem[]) {
 		if (list.length < 2) return;
 		void goto(`/whatif?ids=${list.slice(0, 30).map((x) => x.id).join(',')}`);
+	}
+	/** the same on the free chart: a new chart of exactly these */
+	function toChart(list: SetItem[]) {
+		if (list.length) void goto(`/chart?ids=${list.slice(0, 12).map((x) => x.id).join(',')}`);
 	}
 	async function offList(list: SetItem[]) {
 		if (!curList || !list.length) return;
@@ -263,6 +269,7 @@
 					<button disabled={!found.length} onclick={() => writeAbout(found)}><PenLine size={16} /> {tx('Запись о списке', 'An entry about the list')}</button>
 					<button disabled={!found.length} onclick={() => hypotheses(found, curList!.name)}><Lightbulb size={16} /> {tx('Гипотезы по списку', 'Hypotheses by the list')}</button>
 					<button disabled={found.length < 2} onclick={() => whatIf(found)}><Waypoints size={16} /> {tx('Что если?', 'What if?')}</button>
+					<button disabled={!found.length} onclick={() => toChart(found)}><ChartSpline size={16} /> {tx('График', 'Chart')}</button>
 					<button onclick={() => ((naming = 'rename'), (listName = curList!.name))}><Pencil size={16} /> {tx('Переименовать', 'Rename')}</button>
 					<button class="danger" onclick={dropList}><Trash2 size={16} /> {tx('Удалить список', 'Delete the list')}</button>
 				</div>
@@ -274,6 +281,7 @@
 					<button disabled={!chosen.length} title={tx('Запись дневника обо всех выбранных', 'A diary entry about all the chosen')} onclick={() => writeAbout(chosen)}><PenLine size={16} /> {tx('Запись', 'Entry')}</button>
 					<button disabled={!chosen.length} title={tx('Одна форма — гипотеза для каждой выбранной', 'One form — a hypothesis for each of the chosen')} onclick={() => hypotheses(chosen, curList?.name ?? '')}><Lightbulb size={16} /> {tx('Гипотезы', 'Hypotheses')}</button>
 					<button disabled={chosen.length < 2} title={tx('Карта связей только между выбранными; портфели прикрепляются там же', 'A map of ties among the chosen alone; portfolios are attached there')} onclick={() => whatIf(chosen)}><Waypoints size={16} /> {tx('Что если?', 'What if?')}</button>
+					<button disabled={!chosen.length} title={tx('Выбранные — линиями на одном графике', 'The chosen as lines on one chart')} onclick={() => toChart(chosen)}><ChartSpline size={16} /> {tx('График', 'Chart')}</button>
 					<button disabled={!chosen.length} onclick={() => openListPicker(chosen.map((x) => x.id), papers(chosen.length))}><ListPlus size={16} /> {tx('В список…', 'To a list…')}</button>
 					{#if curList}<button disabled={!chosen.length} onclick={() => offList(chosen)}><ListX size={16} /> {tx('Из списка', 'Off the list')}</button>{/if}
 					<button class="danger" disabled={!chosen.length} onclick={() => unpickMany(chosen)}><StarOff size={16} /> {tx('Снять отметки', 'Unpick')}</button>
@@ -285,9 +293,13 @@
 		{:else if groups}
 			{#each groups as g (g.key)}
 				{@const open = !shut.includes(g.key)}
-				<button class="gh" class:rest={g.rest} aria-expanded={open} onclick={() => toggle(g.key)}>
-					<ChevronDown size={16} /><span>{g.name}</span><small>{g.items.length}</small>
-				</button>
+				<!-- owner 4.12.2026: «над группами — три точки: операции для всего содержания группы» -->
+				<div class="ghrow" class:rest={g.rest}>
+					<button class="gh" class:rest={g.rest} aria-expanded={open} onclick={() => toggle(g.key)}>
+						<ChevronDown size={16} /><span>{g.name}</span><small>{g.items.length}</small>
+					</button>
+					<SetMenu label={g.name} items={g.items} unpick />
+				</div>
 				{#if open}
 					<ul class="list tree">
 						{#each g.items as it (it.id)}{@render rowOf(it)}{/each}
@@ -551,16 +563,22 @@
 		background: color-mix(in srgb, var(--accent) 8%, transparent);
 	}
 	/* a branch of the tree: its name, how many stand under it; a tap folds it */
+	.ghrow {
+		display: flex;
+		align-items: center;
+		gap: var(--s2);
+		margin-top: var(--s2);
+		border-bottom: 2px solid var(--line);
+	}
 	.gh {
 		display: flex;
 		align-items: center;
 		gap: 6px;
-		width: 100%;
+		flex: 1;
+		min-width: 0;
 		min-height: 38px;
-		margin-top: var(--s2);
 		padding: 0;
 		border: none;
-		border-bottom: 2px solid var(--line);
 		background: none;
 		color: var(--text);
 		font-size: var(--fs-s);

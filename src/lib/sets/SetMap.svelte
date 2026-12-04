@@ -66,6 +66,8 @@
 		for (const a of added) if (!out.some((x) => x.id === a.id)) out.push(a);
 		return out.filter((x) => !hidden.includes(x.id)).slice(0, 30);
 	});
+	/** the securities put on the map themselves — not those a portfolio brought: a portfolio goes on as a portfolio */
+	const own = $derived(items.filter((x) => base.some((b) => b.id === x.id) || extra.includes(x.id)).map((x) => x.id));
 	const togglePort = (id: number) => ((portsOn = portsOn.includes(id) ? portsOn.filter((x) => x !== id) : [...portsOn, id]), remember());
 	const addShare = (id: number) => ((hidden = hidden.filter((x) => x !== id)), base.some((x) => x.id === id) || extra.includes(id) || (extra = [...extra, id]), remember());
 	const takeOff = (id: number) => (extra.includes(id) ? (extra = extra.filter((x) => x !== id)) : (hidden = [...hidden, id]), remember());
@@ -148,6 +150,13 @@
 	<button class="add" onclick={() => (picking = true)}>+ {tx('акция', 'share')}</button>
 	{#if clearable && (items.length || portsOn.length)}<button class="clear" onclick={clearAll}>{tx('Очистить', 'Clear')}</button>{/if}
 </div>
+<!-- the widget's common pair (owner 4.12.2026): «открыть отдельно» — on the screen «Что если?»; and the same set as a chart -->
+{#if own.length || portsOn.length}
+	<p class="go">
+		{#if storeKey !== 'whatif'}<a href="/whatif?ids={own.join(',')}{portsOn.length ? `&p=${portsOn.join(',')}` : ''}" title={tx('Эта карта — на экране «Что если?»: добавлять и убирать бумаги и портфели', 'This map on the «What if?» screen: to add and take off securities and portfolios')}>↗ {tx('Открыть отдельно', 'Open separately')}</a>{/if}
+		<a href="/chart?ids={own.slice(0, 12).join(',')}{portsOn.length ? `&p=${portsOn.join(',')}` : ''}" title={tx('Те же бумаги и портфели — линиями на графике', 'The same securities and portfolios — as lines on the chart')}>{tx('Взять на график', 'Take to the chart')} →</a>
+	</p>
+{/if}
 <div class="members">
 	{#each items as it (it.id)}
 		<span class="m" title={portOf(it.id).join(', ')}>{it.symbol}{#if portOf(it.id).length && !base.some((x) => x.id === it.id)}<small> · {portOf(it.id).join(', ')}</small>{/if}<button aria-label={tx(`Убрать ${it.symbol} с карты`, `Take ${it.symbol} off the map`)} onclick={() => takeOff(it.id)}>×</button></span>
@@ -343,6 +352,17 @@
 		gap: 6px;
 	}
 	.answer a {
+		color: var(--link);
+		text-decoration: none;
+	}
+	.go {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px var(--s4);
+		margin: 0 0 var(--s2);
+		font-size: var(--fs-s);
+	}
+	.go a {
 		color: var(--link);
 		text-decoration: none;
 	}
