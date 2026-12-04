@@ -9,7 +9,7 @@
 1. Open «Strategies» and press «Review» by a strategy. A red or yellow frame of the button means there is something to look at.
 2. Read the verdict and the numbers: the return of the strategy and of its index over the same days, the result in money, how much of the money it takes and what part of the common result it gives.
 3. For each finding — the steps and the blue button of the next step: open the security, choose an exit tactic, write the decision into the diary. «In full — in the guide» leads to the chapter on that case.
-4. Repeat once a quarter. A review ends in one diary entry marked «a next step».
+4. Repeat once a quarter. A review ends in one entry of the strategy's diary marked «a next step»: the button «Write the conclusion into the strategy's diary» at the bottom of the review. Every strategy on the screen has «Write» and «Diary» — its entries and those of the securities held for it.
 
 **What the review can find.** Too early to judge (under three months); a loss together with the market; a loss of the rule itself; one security dragging it back; one security making all the gain; lagging the index; a half of the money in one security; over or under the budget; a gain only on paper with no exit tactic.
 

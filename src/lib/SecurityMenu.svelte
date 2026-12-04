@@ -37,8 +37,10 @@
 		onchanged?: () => void;
 		/** the row itself may open the menu */
 		open?: boolean;
+		/** a small button without a frame: for a table's rows and next to other marks */
+		compact?: boolean;
 	}
-	let { id, symbol, exchange = null, positionId = null, strategy = false, onchanged, open = $bindable(false) }: Props = $props();
+	let { id, symbol, exchange = null, positionId = null, strategy = false, onchanged, open = $bindable(false), compact = false }: Props = $props();
 	const card = $derived(positionId ? `/security/${id}?position=${positionId}` : `/security/${id}`);
 	const on = $derived(picked.ids.has(id));
 	const lists = $derived(picked.lists.filter((l) => l.ids.includes(id)));
@@ -87,7 +89,7 @@
 	}
 </script>
 
-<button class="dots" aria-haspopup="menu" aria-label="{symbol}: {tx('меню', 'menu')}" title={tx('Меню бумаги', 'The security\'s menu')} onclick={show}><Ellipsis size={18} /></button>
+<button class="dots" class:compact aria-haspopup="menu" aria-label="{symbol}: {tx('меню', 'menu')}" title={tx('Меню бумаги', 'The security\'s menu')} onclick={show}><Ellipsis size={18} /></button>
 {#if open}
 	<Sheet title={view === 'strategy' ? `${symbol}: ${tx('стратегия', 'strategy')}` : symbol} onclose={() => (open = false)}>
 		{#if view === 'strategy'}
@@ -132,6 +134,12 @@
 		background: var(--surface);
 		color: var(--muted);
 		cursor: pointer;
+	}
+	.dots.compact {
+		width: 28px;
+		height: 26px;
+		border: none;
+		background: none;
 	}
 	.menu {
 		display: grid;

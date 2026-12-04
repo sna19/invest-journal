@@ -46,6 +46,8 @@
 		edit?: { id: number; date: string; qty: number | null; price: number | null; fee: number | null; amount: number | null; costTotal?: number | null; note: string | null } | null;
 		/** T-023: a note to start from (a «Что если?» scenario) */
 		initialNote?: string | null;
+		/** 4.12.2026: the quantity a signal advised («Забрать прибыль», «Докупить на падении») — to start from, the owner's to change */
+		initialQty?: number | null;
 		/** T-015: the portfolio's value in its currency — the trade's risk in % of it */
 		portfolioValue?: number | null;
 		/** T-015: the position's conditions so far («Хочу купить» → «Купил» keeps them) */
@@ -55,7 +57,7 @@
 		onsaved: (positionId: number) => void;
 		oncancel: () => void;
 	}
-	let { portfolioId, kind, position = null, securityId = null, hypothesisId = null, modelVariant = null, lastFee = {}, portfolioCurrency = 'ILS', edit = null, initialNote = null, portfolioValue = null, existingPlan = null, buyForSale = null, onsaved, oncancel }: Props = $props();
+	let { portfolioId, kind, position = null, securityId = null, hypothesisId = null, modelVariant = null, lastFee = {}, portfolioCurrency = 'ILS', edit = null, initialNote = null, initialQty = null, portfolioValue = null, existingPlan = null, buyForSale = null, onsaved, oncancel }: Props = $props();
 	let costTotal = $state('');
 	let warning = $state<string | null>(null);
 
@@ -254,6 +256,7 @@
 
 	onMount(async () => {
 		if (initialNote && !edit) note = initialNote;
+		if (initialQty && initialQty > 0 && !edit) qty = String(initialQty);
 		if (!edit && (kind === 'buy' || kind === 'opening' || kind === 'sell'))
 			fetch(`/api/strategies?form=1${position ? `&position=${position.id}` : ''}`)
 				.then((r) => (r.ok ? r.json() : null))

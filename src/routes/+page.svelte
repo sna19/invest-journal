@@ -16,6 +16,7 @@
 	import type { GroupStats, PeriodKey } from '#lib/groups.js';
 	import Mark from '#lib/Mark.svelte';
 	import TvLink from '#lib/TvLink.svelte';
+	import SecurityMenu from '#lib/SecurityMenu.svelte';
 	import { loadMarks, marks, signalMark } from '#lib/marks.svelte.js';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import TopBar from '#lib/TopBar.svelte';
@@ -417,7 +418,7 @@
 				</span>
 			</span>
 		</button>
-		<span class="tvpos" style:transform={dx ? `translateX(${dx}px)` : undefined}><TvLink exchange={h.exchangeCode} symbol={h.symbol} /></span>
+		<span class="tvpos" style:transform={dx ? `translateX(${dx}px)` : undefined}>{#if !selecting}<SecurityMenu compact id={h.securityId} symbol={h.symbol} exchange={h.exchangeCode} />{/if}<TvLink exchange={h.exchangeCode} symbol={h.symbol} /></span>
 	</li>
 {/snippet}
 
@@ -812,13 +813,17 @@
 		position: absolute;
 		right: var(--s4);
 		top: 50%;
-		margin-top: -7px;
+		display: flex;
+		align-items: center;
+		gap: 2px;
+		/* centred by a margin, not a transform: the row's swipe moves it with an inline transform */
+		margin-top: -13px;
 	}
 	.group .tvpos {
 		right: var(--s3);
 	}
 	.mid {
-		padding-right: 40px;
+		padding-right: 72px;
 		color: var(--muted);
 		overflow: hidden;
 		text-overflow: ellipsis;

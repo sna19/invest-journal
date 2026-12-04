@@ -11,7 +11,7 @@
 - **A half at the target — swing.** The price reached the plan's target (without one — +20%): sell a half and move the stop of the rest to the purchase price. The trade can no longer turn into a loss; a trailing stop leads the rest.
 - **A rebalance — funds.** A fund is not sold for having grown. The signal comes when the strategy is over its budget by 5 points or by a quarter of the budget. First send new money to the strategies under their budget — a rebalance without tax; sell only when there is no new money.
 - **The tax in the signal.** An estimate in shekels: the gain of this sale, how much of it the losses already realized this year in the account cover, and the tax of the rest. The exact numbers are the broker's.
-- **Answer it.** «To the sale» leads to the position; a sale entered after the signal answers the step by itself. «I hold all — because…» writes the reason into the diary, and the step is silent from then on. A new purchase makes the steps new.
+- **Answer it.** «To the sale» opens this position's sale form with the signal's quantity already typed — change it if you sold another; a sale entered after the signal answers the step by itself. «I hold all — because…» writes the reason into the diary, and the step is silent from then on. A new purchase makes the steps new.
 - **A large gain without a tactic.** If a security is up 50% and more and its strategy has no tactic, «Review» asks about it — once a quarter.
 
 **Reminder.** Were it money and not the share — would I buy it today for the whole sum?

@@ -9,7 +9,7 @@
 - **Switch it on.** «Strategies» → edit a strategy → «Add on dips». For long-term shares and funds; leave it off for speculation — there a fall is a reason to leave.
 - **Steps.** The fall is measured from the highest close of the year. Funds: −10, −15, −20, −30%; single shares: −15, −25, −35% (a share falls further and for its own reasons). The steps are changed in «Signal settings».
 - **How much.** A fund is added by as many percent of the position as the step is deep; a share by half of that. The quantity is cut to the cash in the portfolio and, for a share, to its ceiling.
-- **Answer.** «To the purchase» leads to the position; a purchase entered after the signal closes the step by itself. «I pass — because…» writes the reason to the diary. Each step sounds once; a new high of the year makes the steps new.
+- **Answer.** «To the purchase» opens this position's purchase form with the signal's quantity; a purchase entered after the signal closes the step by itself. «I pass — because…» writes the reason to the diary. Each step sounds once; a new high of the year makes the steps new.
 - **When not to add.** The signal itself says «do not add» when the position has a «sell» signal, when a share's quant score is red, or the share is already at its ceiling in the portfolio.
 
 **Reminder.** Is the market falling — or this very security?

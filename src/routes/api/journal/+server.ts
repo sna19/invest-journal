@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { getApp, getMarket } from '#lib/server/db.js';
-import { addEntry, listEntries, openSteps, scopeOf } from '#lib/server/diary.js';
+import { addEntry, labelOf, listEntries, openSteps, scopeOf } from '#lib/server/diary.js';
 import { addSnapshot } from '#lib/server/snapshots.js';
 import { body, fail } from '#lib/server/respond.js';
 
@@ -12,9 +12,12 @@ export function GET({ url }) {
 	const p = url.searchParams;
 	// ?steps=1 — the open next steps: where the owner stopped
 	if (p.get('steps') === '1') return json({ items: openSteps(getApp().sqlite, getMarket().sqlite) });
-	return json(
-		listEntries(getApp().sqlite, getMarket().sqlite, {
-			scope: scopeOf(p.get('scope')),
+	const scope = scopeOf(p.get('scope'));
+	return json({
+		// the place the feed is narrowed to, by its name: the «Дневник» screen says whose diary it shows
+		place: scope ? { type: scope.type, id: scope.id, label: labelOf(getApp().sqlite, getMarket().sqlite, scope.type, scope.id) } : null,
+		...listEntries(getApp().sqlite, getMarket().sqlite, {
+			scope,
 			inherit: p.get('inherit') !== '0',
 			kind: p.get('kind'),
 			only: p.get('only'),
@@ -28,7 +31,7 @@ export function GET({ url }) {
 			before: Number(p.get('before')) || null,
 			limit: Number(p.get('limit')) || 30
 		})
-	);
+	});
 }
 
 export async function POST({ request }) {

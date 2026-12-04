@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { openApp, openMarket } from './db.js';
 import { addEvent, createPortfolio } from './portfolio.js';
-import { addEntry, deleteEntry, editEntry, listEntries, openSteps, render, revisions, setArchived, setStep, syncJournal, tagCloud } from './diary.js';
+import { addEntry, deleteEntry, editEntry, labelOf, listEntries, openSteps, render, revisions, setArchived, setStep, syncJournal, tagCloud } from './diary.js';
+import { assignStrategy, listStrategies } from './strategies.js';
 
 const NOW = new Date('2026-05-04T09:00:00Z');
 
@@ -136,6 +137,29 @@ describe('next steps', () => {
 		setArchived(s.app, a, true);
 		expect(openSteps(s.app, s.market)).toEqual([]);
 		expect(() => setStep(s.app, 999, 'done')).toThrow();
+	});
+});
+
+describe('a strategy is a place of the diary (4.12.2026)', () => {
+	it('an entry about a strategy stands in its diary, with the entries of what is held for it', () => {
+		const s = setup();
+		const long = listStrategies(s.app).find((x) => x.name === 'Долгосрочные ETF')!;
+		const buy = (s.app.prepare(`select id from position_events where position_id = ? and kind = 'buy'`).get(s.pos) as { id: number }).id;
+		assignStrategy(s.app, [buy], long.id);
+		const about = addEntry(s.app, s.market, { kind: 'conclusion', body: 'Разбор: отстаёт от индекса, даю ещё квартал', links: [{ type: 'strategy', id: String(long.id), primary: true }] }, { at: '2026-05-02T08:00:00Z' })!;
+		const share = addEntry(s.app, s.market, { kind: 'note', body: 'AAPL: отчёт в четверг', links: [{ type: 'security', id: String(s.aapl) }] }, { at: '2026-05-03T08:00:00Z' })!;
+		addEntry(s.app, s.market, { kind: 'note', body: 'MSFT не куплена под стратегию', links: [{ type: 'security', id: String(s.msft) }] }, { at: '2026-05-03T09:00:00Z' });
+		expect(labelOf(s.app, s.market, 'strategy', String(long.id))).toBe('Долгосрочные ETF');
+		const own = listEntries(s.app, s.market, { scope: { type: 'strategy', id: String(long.id) } });
+		expect(own.items.map((e) => [e.id, e.via ?? null])).toEqual([
+			[share, 'AAPL'],
+			[about, null]
+		]);
+		expect(own.items[1].links.map((l) => [l.type, l.label])).toEqual([['strategy', 'Долгосрочные ETF']]);
+		// its own entries only
+		expect(listEntries(s.app, s.market, { scope: { type: 'strategy', id: String(long.id) }, inherit: false }).items.map((e) => e.id)).toEqual([about]);
+		// the strategy's name is a system tag of the group «стратегии»
+		expect(tagCloud(s.app, s.market, null).filter((t) => t.grp === 'strategies').map((t) => t.name.toLowerCase())).toContain('долгосрочные etf');
 	});
 });
 

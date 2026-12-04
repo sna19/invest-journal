@@ -28,8 +28,10 @@
 		ondeleted?: () => void;
 		/** T-030: inside the security's card — no name line (the card shows it), the day and the holding time */
 		compact?: boolean;
+		/** 4.12.2026: opened from a signal — the step to start with and the quantity it advised */
+		start?: { step: 'buy' | 'sell'; qty?: number | null; note?: string | null } | null;
 	}
-	let { positionId, onchange, ondeleted, compact = false }: Props = $props();
+	let { positionId, onchange, ondeleted, compact = false, start = null }: Props = $props();
 	let removing = $state(false);
 	async function removePosition() {
 		problem = null;
@@ -192,7 +194,17 @@
 		if (!r?.ok) return (problem = tx('Нет связи с сервером', 'No connection to the server'));
 		v = await r.json();
 	}
-	onMount(load);
+	// a signal's «К продаже» / «К покупке»: the form opens by itself, once, with the advised quantity
+	let started = $state<Props['start']>(null);
+	let stepEl = $state<HTMLElement | undefined>();
+	onMount(async () => {
+		await load();
+		if (!start || !v || !NEXT[v.position.stage as Stage]?.includes(start.step)) return;
+		started = start;
+		step = start.step;
+		await tick();
+		stepEl?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+	});
 
 	const NEXT: Record<Stage, string[]> = {
 		watch: ['plan_buy', 'buy', 'drop', 'note'],
@@ -411,11 +423,14 @@
 			/>
 		</div>
 	{:else if step}
-		<div class="stepform">
+		<div class="stepform" bind:this={stepEl}>
 			<h3>{tl(NEXT_LABEL[step])}</h3>
+			{#if started && started.step === step && started.qty}<p class="advised">{tx('Количество — из сигнала. Поправь, если продаёшь или покупаешь другое.', 'The quantity comes from the signal. Change it if you sell or buy another.')}</p>{/if}
 			<EventForm
 				portfolioId={v.portfolio.id}
 				kind={step}
+				initialQty={started?.step === step ? started.qty : null}
+				initialNote={started?.step === step ? started.note : null}
 				position={{ id: p.id, securityId: p.securityId, symbol: p.symbol, name: p.name, currency: p.currency, priceUnit: p.priceUnit, qty: p.qty }}
 				lastFee={v.lastFee}
 				portfolioCurrency={pc}
@@ -618,7 +633,13 @@
 		color: var(--accent-text);
 		font-weight: 600;
 	}
+	.advised {
+		margin: 0 0 var(--s2);
+		font-size: var(--fs-xs);
+		color: var(--muted);
+	}
 	.stepform {
+		scroll-margin-top: 12px;
 		margin: var(--s2) 0;
 		padding: var(--s3);
 		border-radius: var(--r2);

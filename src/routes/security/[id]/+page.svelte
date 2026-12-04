@@ -281,6 +281,14 @@
 	let deciding = $state<'skip' | 'defer' | null>(null);
 	// T-030: the positions of this security open here, «Моя позиция» on top — the one opened from first
 	const wanted = $derived(Number(page.url.searchParams.get('position')) || null);
+	// 4.12.2026: «К продаже» / «К покупке» of a signal — ?do=sell&qty=25&note=… opens that position's form filled in
+	const startStep = (() => {
+		const q = page.url.searchParams;
+		const step = q.get('do');
+		if (step !== 'sell' && step !== 'buy') return null;
+		const qty = Number(q.get('qty'));
+		return { step, qty: qty > 0 ? qty : null, note: q.get('note')?.slice(0, 200) ?? null } as const;
+	})();
 	// the one opened from is drawn at once, before the chart's data come
 	const myIds = $derived([...new Set([...(wanted ? [wanted] : []), ...(c?.positions ?? []).filter((p) => p.stage !== 'closed').map((p) => p.id)])]);
 	const pastPositions = $derived((c?.positions ?? []).filter((p) => !myIds.includes(p.id)));
@@ -403,7 +411,7 @@
 
 {#each myIds as id (id)}
 	<section class="mypos">
-		<PositionCard positionId={id} compact onchange={() => (protV++, load())} ondeleted={() => (protV++, load())} />
+		<PositionCard positionId={id} compact start={id === wanted ? startStep : null} onchange={() => (protV++, load())} ondeleted={() => (protV++, load())} />
 	</section>
 {/each}
 

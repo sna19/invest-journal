@@ -19,7 +19,8 @@ import { snapshotsOf } from './snapshots.js';
 
 export const KINDS = ['note', 'observation', 'decision', 'conclusion'] as const;
 export type Kind = (typeof KINDS)[number];
-export const LINK_TYPES = ['security', 'sector', 'industry', 'portfolio', 'position', 'event', 'hypothesis', 'source', 'model_run'] as const;
+// 4.12.2026: 'strategy' — an entry about a strategy: the outcome of its review, a decision about its rule
+export const LINK_TYPES = ['security', 'sector', 'industry', 'portfolio', 'position', 'event', 'hypothesis', 'source', 'model_run', 'strategy'] as const;
 export type LinkType = (typeof LINK_TYPES)[number];
 export interface Link {
 	type: LinkType;
@@ -152,6 +153,10 @@ function systemTags(app: Database.Database, market: Database.Database, l: Link):
 		return p ? [[p.name, 'portfolios']] : [];
 	}
 	if (l.type === 'hypothesis') return [['гипотезы', 'hypotheses']];
+	if (l.type === 'strategy') {
+		const s = app.prepare('select name from strategies where id = ?').get(Number(l.id)) as { name: string } | undefined;
+		return s ? [[s.name, 'strategies']] : [];
+	}
 	if (l.type === 'model_run') {
 		const [v, q] = l.id.split('|');
 		return [[`модель ${v} ${q ?? ''}`.trim(), 'candidates']];
@@ -387,6 +392,19 @@ function scopeMatch(app: Database.Database, market: Database.Database, scope: Sc
 	} else if (scope.type === 'model_run') {
 		const secs = new Set(modelRunSecurities(app, scope.id));
 		belongs = (sid) => secs.has(sid);
+	} else if (scope.type === 'strategy') {
+		// a strategy sees the entries of what is held for it
+		const secs = new Set(
+			(
+				app
+					.prepare(
+						`select distinct p.security_id as id from position_events e join positions p on p.id = e.position_id
+						  where e.strategy_id = ? and e.cancelled_at is null and e.kind in ('buy', 'opening') and p.stage in ('holding', 'plan_sell')`
+					)
+					.all(Number(scope.id)) as { id: number }[]
+			).map((x) => x.id)
+		);
+		belongs = (sid) => secs.has(sid);
 	} else if (scope.type === 'source') {
 		// a source sees the entries of its hypotheses — «через №12»
 		const hs = app
@@ -573,6 +591,7 @@ export function labelOf(app: Database.Database, market: Database.Database, type:
 		return p ? `${p.symbol} · ${p.name}` : `#${id}`;
 	}
 	if (type === 'hypothesis') return `Гипотеза №${id}`;
+	if (type === 'strategy') return (app.prepare('select name from strategies where id = ?').get(Number(id)) as { name: string } | undefined)?.name ?? `#${id}`;
 	if (type === 'source') return (app.prepare('select name from sources where id = ?').get(Number(id)) as { name: string } | undefined)?.name ?? `#${id}`;
 	if (type === 'model_run') {
 		const [v, q] = id.split('|');

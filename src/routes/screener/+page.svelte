@@ -8,6 +8,7 @@
 	import ScoreDot from '#lib/ScoreDot.svelte';
 	import Marks from '#lib/Marks.svelte';
 	import StarToggle from '#lib/StarToggle.svelte';
+	import SecurityMenu from '#lib/SecurityMenu.svelte';
 	import SortHead from '#lib/SortHead.svelte';
 	import { TableSort } from '#lib/tablesort.svelte.js';
 	import { SECTORS, sectorName } from '#lib/allocation.js';
@@ -272,7 +273,7 @@
 			<tbody>
 				{#each rows as x (x.id)}
 					<tr>
-						<th><span class="who"><StarToggle id={x.id} symbol={x.symbol} origin="скринер" /><a href="/security/{x.id}" title={x.name}>{x.symbol}</a></span><span class="sub">{x.industry ?? (x.sector ? sectorName(x.sector, tx) : '')}</span></th>
+						<th><span class="who"><StarToggle id={x.id} symbol={x.symbol} origin="скринер" /><SecurityMenu compact id={x.id} symbol={x.symbol} /><a href="/security/{x.id}" title={x.name}>{x.symbol}</a></span><span class="sub">{x.industry ?? (x.sector ? sectorName(x.sector, tx) : '')}</span></th>
 						<td>{cap(x.cap)}</td>
 						<td><ScoreDot id={x.id} /><Marks id={x.id} /></td>
 						<td>{n(x.pe)}</td>

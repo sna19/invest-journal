@@ -23,8 +23,10 @@
 		inheritToggle?: boolean;
 		/** the full set of filters (the «Дневник» screen) */
 		full?: boolean;
+		/** the place the scope names, once the server said it: the page shows whose diary it is */
+		onplace?: (p: { type: string; id: string; label: string } | null) => void;
 	}
-	let { scope = null, links = [], inheritToggle = false, full = false }: Props = $props();
+	let { scope = null, links = [], inheritToggle = false, full = false, onplace }: Props = $props();
 
 	const P = (k: string) => page.url.searchParams.get(`j${k}`);
 	let q = $state(untrack(() => P('q') ?? ''));
@@ -89,6 +91,7 @@
 		if (!r) return;
 		items = more ? [...items, ...r.items] : r.items;
 		next = r.next;
+		if (!more) onplace?.(r.place ?? null);
 	}
 	async function loadCloud() {
 		const s = new URLSearchParams();

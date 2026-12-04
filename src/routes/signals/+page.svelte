@@ -7,6 +7,7 @@
 	import ScoreDot from '#lib/ScoreDot.svelte';
 	import Marks from '#lib/Marks.svelte';
 	import StarToggle from '#lib/StarToggle.svelte';
+	import SecurityMenu from '#lib/SecurityMenu.svelte';
 	import ProtectionItem from '#lib/portfolio/ProtectionItem.svelte';
 	import type { PItem } from '#lib/portfolio/protection.js';
 	import type { DipSignal } from '#lib/server/dips.js';
@@ -98,6 +99,8 @@
 			await load();
 		}
 	}
+	/** the note a sale made from a signal starts with: which rule spoke */
+	const takeNote = (x: TakeSignal) => (x.kind === 'ladder' ? `Забрать прибыль: ступень +${x.step}%` : x.kind === 'swing' ? 'Забрать прибыль: половина на цели' : `Ребаланс к бюджету ${x.targetPct}%`);
 	const PART: Record<number, [string, string]> = { 20: ['пятая часть позиции', 'a fifth of the position'], 25: ['четверть позиции', 'a quarter of the position'], 33: ['треть позиции', 'a third of the position'], 50: ['половина позиции', 'a half of the position'] };
 	const partText = (x: number) => (PART[x] ? tx(...PART[x]) : `${x}% ${tx('позиции', 'of the position')}`);
 	const ils = (x: number) => money(Math.round(x), 'ILS');
@@ -162,7 +165,7 @@
 	<Fold key="sig-sell" remind="signals.screen" title={`${tx('Продать', 'Sell')} · ${v.day.sell.length}`} open={v.day.sell.length > 0}>
 		{#if !v.day.sell.length}<p class="muted small">{tx('Жёстких сигналов нет: стопы не пробиты, периоды моделей не кончились.', 'No hard signals: no stop broken, no model period over.')}</p>{/if}
 		{#each v.day.sell as s (s.key)}
-			<div class="srow"><StarToggle id={s.securityId} symbol={s.symbol} origin="сигнал" /><a class="row hot" href="/position/{s.positionId}"><b>{s.symbol}</b> {tradeText(s)} <span class="muted">· {s.portfolio} · {tx('Продал? Внеси продажу', 'Sold? Enter the sale')} →</span></a></div>
+			<div class="srow"><StarToggle id={s.securityId} symbol={s.symbol} origin="сигнал" /><a class="row hot" href="/position/{s.positionId}"><b>{s.symbol}</b> {tradeText(s)} <span class="muted">· {s.portfolio} · {tx('Продал? Внеси продажу', 'Sold? Enter the sale')} →</span></a><SecurityMenu compact id={s.securityId} symbol={s.symbol} positionId={s.positionId} /></div>
 		{/each}
 	</Fold>
 
@@ -178,6 +181,7 @@
 						{#if x.kind === 'rebalance'}<b class="gain">{x.sharePct?.toLocaleString(loc())}%</b> {tx('при бюджете', 'at a budget of')} {x.targetPct?.toLocaleString(loc())}%{:else}<b class="gain">+{x.gainPct?.toLocaleString(loc(), { maximumFractionDigits: 1 })}%</b> {tx('от твоей цены', 'from your price')}{/if}
 						<span class="muted">· {x.portfolio} · {x.strategy} →</span></a
 					>
+					<SecurityMenu compact id={x.securityId} symbol={x.symbol} exchange={x.exchange} positionId={x.positionId} />
 					<TvLink exchange={x.exchange} symbol={x.symbol} />
 				</span>
 				{#if x.kind === 'ladder'}
@@ -217,7 +221,7 @@
 					<input bind:value={holdWhy} placeholder={x.kind === 'rebalance' ? tx('Не привожу к бюджету, потому что…', 'I do not rebalance because…') : tx('Держу всё, потому что…', 'I hold all of it because…')} />
 					<div class="btns"><button class="primary" onclick={() => hold(x.key)}>{tx('Записать', 'Save')}</button><button class="ghost" onclick={() => (holdFor = null)}>{tx('Отмена', 'Cancel')}</button></div>
 				{:else}
-					<div class="btns"><a class="primary" href="/security/{x.securityId}?position={x.positionId}">{tx('К продаже', 'To the sale')}</a><button class="ghost" onclick={() => ((holdFor = x.key), (holdWhy = ''))}>{x.kind === 'rebalance' ? tx('Не сейчас — потому что…', 'Not now — because…') : tx('Держу всё — потому что…', 'I hold all — because…')}</button></div>
+					<div class="btns"><a class="primary" href="/security/{x.securityId}?position={x.positionId}&do=sell{x.whole ? '' : `&qty=${x.qty}`}&note={encodeURIComponent(takeNote(x))}">{tx('К продаже', 'To the sale')}{#if !x.whole}{' · '}{x.qty.toLocaleString(loc())} {tx('шт.', 'sh.')}{/if}</a><button class="ghost" onclick={() => ((holdFor = x.key), (holdWhy = ''))}>{x.kind === 'rebalance' ? tx('Не сейчас — потому что…', 'Not now — because…') : tx('Держу всё — потому что…', 'I hold all — because…')}</button></div>
 				{/if}
 			</div>
 		{/each}
@@ -226,11 +230,11 @@
 	<Fold key="sig-review" remind="signals.screen" title={`${tx('Пересмотреть', 'Review')} · ${v.day.review.length + v.day.soft.length}`} open={v.day.review.length + v.day.soft.length > 0}>
 		{#if !v.day.review.length && !v.day.soft.length}<p class="muted small">{tx('Всё спокойно.', 'All calm.')}</p>{/if}
 		{#each v.day.review as s (s.key)}
-			<div class="srow"><StarToggle id={s.securityId} symbol={s.symbol} origin="сигнал" /><a class="row" href="/security/{s.securityId}?position={s.positionId}"><b>{s.symbol}</b> {tradeText(s)} <span class="muted">· {s.portfolio} →</span></a></div>
+			<div class="srow"><StarToggle id={s.securityId} symbol={s.symbol} origin="сигнал" /><a class="row" href="/security/{s.securityId}?position={s.positionId}"><b>{s.symbol}</b> {tradeText(s)} <span class="muted">· {s.portfolio} →</span></a><SecurityMenu compact id={s.securityId} symbol={s.symbol} positionId={s.positionId} /></div>
 		{/each}
 		{#each v.day.soft as s (s.key)}
 			<div class="row">
-				<span class="srow"><StarToggle id={s.securityId} symbol={s.symbol} origin="сигнал" /><a href="/security/{s.securityId}?position={s.positionId}"><b>{s.symbol}</b> {tx(...SOFT[s.kind])}: {s.detail} <span class="muted">· {s.portfolio} →</span></a></span>
+				<span class="srow"><StarToggle id={s.securityId} symbol={s.symbol} origin="сигнал" /><a href="/security/{s.securityId}?position={s.positionId}"><b>{s.symbol}</b> {tx(...SOFT[s.kind])}: {s.detail} <span class="muted">· {s.portfolio} →</span></a><SecurityMenu compact id={s.securityId} symbol={s.symbol} positionId={s.positionId} /></span>
 				{#if keepFor === s.key}
 					<input bind:value={keepWhy} placeholder={tx('Держу, потому что…', 'I keep it because…')} />
 					<div class="btns"><button class="primary" onclick={() => keep(s.key)}>{tx('Записать', 'Save')}</button><button class="ghost" onclick={() => (keepFor = null)}>{tx('Отмена', 'Cancel')}</button></div>
@@ -249,6 +253,7 @@
 				<span class="srow">
 					<StarToggle id={x.securityId} symbol={x.symbol} origin="сигнал" />
 					<a href="/security/{x.securityId}?position={x.positionId}"><b>{x.symbol}</b> <b class="depth">−{x.depthPct.toLocaleString(loc(), { maximumFractionDigits: 1 })}%</b> {tx('от максимума года', 'from the year\'s high')} <span class="muted">· {x.portfolio} · {x.strategy} →</span></a>
+					<SecurityMenu compact id={x.securityId} symbol={x.symbol} exchange={x.exchange} positionId={x.positionId} />
 					<TvLink exchange={x.exchange} symbol={x.symbol} />
 				</span>
 				<p class="ladder" aria-label={tx('Ступени падения', 'Steps of the fall')}>
@@ -267,7 +272,7 @@
 					<input bind:value={passWhy} placeholder={tx('Пропускаю, потому что…', 'I pass because…')} />
 					<div class="btns"><button class="primary" onclick={() => pass(x.key)}>{tx('Записать', 'Save')}</button><button class="ghost" onclick={() => (passFor = null)}>{tx('Отмена', 'Cancel')}</button></div>
 				{:else}
-					<div class="btns">{#if x.status !== 'blocked'}<a class="primary" href="/security/{x.securityId}?position={x.positionId}">{tx('К покупке', 'To the purchase')}</a>{/if}<button class="ghost" onclick={() => ((passFor = x.key), (passWhy = ''))}>{tx('Пропускаю — потому что…', 'I pass — because…')}</button></div>
+					<div class="btns">{#if x.status !== 'blocked'}<a class="primary" href="/security/{x.securityId}?position={x.positionId}&do=buy{x.qty > 0 ? `&qty=${x.qty}` : ''}&note={encodeURIComponent(`Докупка на падении: ступень −${x.step}%`)}">{tx('К покупке', 'To the purchase')}{#if x.qty > 0}{' · '}{x.qty.toLocaleString(loc())} {tx('шт.', 'sh.')}{/if}</a>{/if}<button class="ghost" onclick={() => ((passFor = x.key), (passWhy = ''))}>{tx('Пропускаю — потому что…', 'I pass — because…')}</button></div>
 				{/if}
 			</div>
 		{/each}
@@ -289,7 +294,7 @@
 		{#if !v.day.want.length}<p class="muted small">{tx('Запланированных покупок нет. «Хочу купить» — в карточке бумаги, у идеи недели или в портфеле.', 'No planned purchases. «Want to buy» is on a security card, an idea of the week or the portfolio.')}</p>{/if}
 		{#each v.day.want as w (w.positionId)}
 			<section class="item want" class:hot={w.status === 'buy' || w.status === 'broken'}>
-				<h3><a href="/position/{w.positionId}">{w.symbol}</a><ScoreDot id={w.securityId} /><Marks id={w.securityId} /><StarToggle id={w.securityId} symbol={w.symbol} origin="хочу купить" /> <span class="muted name">{w.name} · {w.portfolio}{w.days !== null ? ` · ${tx(`ждёт ${w.days} дн.`, `waits ${w.days} d`)}` : ''}</span></h3>
+				<h3><a href="/position/{w.positionId}">{w.symbol}</a><ScoreDot id={w.securityId} /><Marks id={w.securityId} /><StarToggle id={w.securityId} symbol={w.symbol} origin="хочу купить" /><SecurityMenu compact id={w.securityId} symbol={w.symbol} positionId={w.positionId} /> <span class="muted name">{w.name} · {w.portfolio}{w.days !== null ? ` · ${tx(`ждёт ${w.days} дн.`, `waits ${w.days} d`)}` : ''}</span></h3>
 				<div class="plan">
 					<span>{tx('Сейчас', 'Now')} <b>{pt(w.price, w.priceUnit)}</b></span>
 					{#if w.want}<span>{tx('Желаемая', 'Wanted')} <b>{pt(w.want, w.priceUnit)}</b>{#if w.toWant !== null}&nbsp;({w.toWant > 0 ? tx(`ещё −${w.toWant.toFixed(1)}%`, `−${w.toWant.toFixed(1)}% to go`) : tx('дошла', 'reached')}){/if}</span>{/if}
@@ -314,7 +319,7 @@
 		{#each v.ideas as i (i.id)}
 			{@const p = i.data.plan}
 			<section class="idea" class:done={i.status !== 'new'}>
-				<h3><a href="/security/{i.securityId}">{i.data.symbol}</a><ScoreDot id={i.securityId} /><Marks id={i.securityId} /> <span class="muted name">{i.data.name}</span><StarToggle id={i.securityId} symbol={i.data.symbol} origin="идея недели" /></h3>
+				<h3><a href="/security/{i.securityId}">{i.data.symbol}</a><ScoreDot id={i.securityId} /><Marks id={i.securityId} /> <span class="muted name">{i.data.name}</span><StarToggle id={i.securityId} symbol={i.data.symbol} origin="идея недели" /><SecurityMenu compact id={i.securityId} symbol={i.data.symbol} /></h3>
 				<ul class="why">{#each i.data.reasons as r (r)}<li>{r}</li>{/each}</ul>
 				<div class="plan">
 					<span>{tx('Цена', 'Price')} <b>{pt(p.price, p.priceUnit)}</b></span>

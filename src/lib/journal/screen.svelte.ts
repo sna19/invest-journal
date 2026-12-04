@@ -50,6 +50,7 @@ export function hrefOf(type: string, id: string): string | null {
 	if (type === 'hypothesis') return `/?open=${id}`;
 	if (type === 'source') return `/sources/${id}`;
 	if (type === 'model_run') return '/model';
+	if (type === 'strategy') return '/strategies';
 	return null;
 }
 

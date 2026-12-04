@@ -5,6 +5,7 @@
 	import ScreenSwitch from '#lib/ScreenSwitch.svelte';
 	import HelpIcon from '#lib/HelpIcon.svelte';
 	import StarToggle from '#lib/StarToggle.svelte';
+	import SecurityMenu from '#lib/SecurityMenu.svelte';
 	import Marks from '#lib/Marks.svelte';
 	import SortHead from '#lib/SortHead.svelte';
 	import { TableSort } from '#lib/tablesort.svelte.js';
@@ -89,7 +90,7 @@
 			<tbody>
 				{#each rows as r (r.id)}
 					<tr class:dim={!r.loaded}>
-						<th><span class="who"><StarToggle id={r.id} symbol={r.symbol} origin="страны" /><span><a href="/security/{r.id}">{countryName(r.country, tx)}</a><span class="sub">{r.symbol}<Marks id={r.id} /></span></span></span></th>
+						<th><span class="who"><StarToggle id={r.id} symbol={r.symbol} origin="страны" /><SecurityMenu compact id={r.id} symbol={r.symbol} /><span><a href="/security/{r.id}">{countryName(r.country, tx)}</a><span class="sub">{r.symbol}<Marks id={r.id} /></span></span></span></th>
 						<td>{#if r.mom !== null}<b class:up={r.mom > 0} class:down={r.mom < 0}>{p(r.mom)}</b><span class="sub">#{r.rank}</span>{:else}—{/if}</td>
 						<td>{r.trend === null ? '—' : r.trend ? '↑' : '↓'}</td>
 						<td class:up={(r.m1 ?? 0) > 0} class:down={(r.m1 ?? 0) < 0}>{p(r.m1)}</td>

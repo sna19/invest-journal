@@ -34,7 +34,8 @@
 		steps: string[];
 		next?: { label: string; href?: string; act?: () => void };
 	}
-	const note = () => (onclose(), openComposer({ links: [] }));
+	// the outcome of a review is an entry of the strategy's own diary
+	const note = () => (onclose(), openComposer({ links: row.id ? [{ type: 'strategy', id: String(row.id), label: row.name }] : [] }));
 	function words(f: Finding): Words {
 		const n = f.n;
 		const s = f.symbol ?? '';
@@ -152,6 +153,12 @@
 			</p>
 		</section>
 	{/each}
+	{#if row.id}
+		<p class="diary">
+			<button onclick={note}>{tx('Записать вывод в дневник стратегии', 'Write the conclusion into the strategy\'s diary')}</button>
+			<a href="/journal?scope=strategy:{row.id}" onclick={onclose}>{tx('Дневник стратегии', 'The strategy\'s diary')} →</a>
+		</p>
+	{/if}
 	<p class="foot">{tx('Разбор — по числам этого экрана и по правилам азбуки. Он подсказывает вопрос; решение — твоё.', 'The review goes by this screen\'s numbers and the guide\'s rules. It prompts the question; the decision is yours.')} <a href="/strategies/guide" onclick={onclose}>{tx('Азбука стратегий', 'The guide to strategies')} →</a></p>
 </Sheet>
 
@@ -262,8 +269,30 @@
 		font-size: var(--fs-s);
 		text-decoration: none;
 	}
-	.foot {
+	.diary {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--s2) var(--s4);
 		margin: var(--s4) 0 0;
+		font-size: var(--fs-s);
+	}
+	.diary button {
+		min-height: 36px;
+		padding: 0 14px;
+		border: 1px solid var(--line);
+		border-radius: var(--r2);
+		background: var(--surface);
+		color: var(--text);
+		font: inherit;
+		cursor: pointer;
+	}
+	.diary a {
+		color: var(--link);
+		text-decoration: none;
+	}
+	.foot {
+		margin: var(--s3) 0 0;
 		font-size: var(--fs-xs);
 		color: var(--muted);
 	}

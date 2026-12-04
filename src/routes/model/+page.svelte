@@ -20,6 +20,7 @@
 	import TopBar from '#lib/TopBar.svelte';
 	import HelpIcon from '#lib/HelpIcon.svelte';
 	import TvLink from '#lib/TvLink.svelte';
+	import SecurityMenu from '#lib/SecurityMenu.svelte';
 	import RiskLabel from '#lib/RiskLabel.svelte';
 	import RecentCards from '#lib/RecentCards.svelte';
 	import ScreenSwitch from '#lib/ScreenSwitch.svelte';
@@ -630,7 +631,7 @@
 						<span class="nums">{#if c.score !== null}<span class="score">{tx('балл', 'score')} {c.score.toFixed(1)}</span>{/if}<b class:up={c.mean > 0}>{pct(c.mean)}</b><span class="muted small block">{tx('мед.', 'med.')} {pct(c.median)}</span><span class="muted small block">{tx('худш.', 'worst')} {pct(c.worst)}</span></span>
 					</button>
 					<button class="pick" class:on={pickedSet.has(c.id)} aria-pressed={pickedSet.has(c.id)} aria-label={pickedSet.has(c.id) ? tx('Снять отметку', 'Unpick') : tx('Отметить', 'Pick')} title={tx('Нажми — отметить; подержи — выбрать список', 'Tap to pick; hold to choose a list')} use:longpress={() => openListPicker([c.id], c.symbol)} onclick={() => togglePick(c.id, !pickedSet.has(c.id))}>{pickedSet.has(c.id) ? '★' : '☆'}</button>
-					<span class="tvpos">{#if riskLabels[c.id]}<RiskLabel small label={riskLabels[c.id].label} twin={riskLabels[c.id].twin} />{/if}<TvLink exchange={c.exchange} symbol={c.symbol} /></span>
+					<span class="tvpos">{#if riskLabels[c.id]}<RiskLabel small label={riskLabels[c.id].label} twin={riskLabels[c.id].twin} />{/if}<SecurityMenu compact id={c.id} symbol={c.symbol} exchange={c.exchange} /><TvLink exchange={c.exchange} symbol={c.symbol} /></span>
 				</li>
 			{/each}
 		</ul>
@@ -1092,7 +1093,10 @@
 	.tvpos {
 		position: absolute;
 		left: 30px;
-		bottom: 6px;
+		bottom: 4px;
+		display: flex;
+		align-items: center;
+		gap: 4px;
 	}
 	.cands .crow {
 		padding-bottom: 32px;
