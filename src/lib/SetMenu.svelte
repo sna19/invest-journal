@@ -45,8 +45,8 @@
 {#if open}
 	<Sheet title="{label} · {papers(n)}" onclose={() => (open = false)}>
 		<nav class="menu" aria-label={label}>
-			<button disabled={n < 2} onclick={() => go(`/whatif?ids=${ids.slice(0, 30).join(',')}`)}><Waypoints size={20} /><span>{tx('Что если? — карта связей между ними', 'What if? — a map of ties among them')}{#if n < 2}<small>{tx('нужно хотя бы две', 'at least two are needed')}</small>{/if}</span></button>
-			<button onclick={() => go(`/chart?ids=${ids.slice(0, 12).join(',')}`)}><ChartSpline size={20} /><span>{tx('Показать на графике', 'Show on the chart')}{#if n > 8}<small>{tx('линиями — первые 8, остальные в таблице', 'the first 8 as lines, the rest in the table')}</small>{/if}</span></button>
+			<button disabled={n < 2} onclick={() => go(`/charts/work?ids=${ids.slice(0, 30).join(',')}&view=map`)}><Waypoints size={20} /><span>{tx('Что если? — карта связей между ними', 'What if? — a map of ties among them')}{#if n < 2}<small>{tx('нужно хотя бы две', 'at least two are needed')}</small>{/if}</span></button>
+			<button onclick={() => go(`/charts/work?ids=${ids.slice(0, 30).join(',')}&view=chart`)}><ChartSpline size={20} /><span>{tx('Показать на графике', 'Show on the chart')}{#if n > 8}<small>{tx('линиями — первые 8, остальные в таблице', 'the first 8 as lines, the rest in the table')}</small>{/if}</span></button>
 			<hr />
 			<button onclick={write}><PenLine size={20} /><span>{tx('Записать в дневник — обо всех', 'Write to the diary — about all')}</span></button>
 			<button onclick={() => go(n === 1 ? `/new?security=${ids[0]}` : `/new?securities=${ids.slice(0, 50).join(',')}&gname=${encodeURIComponent(label)}`)}><Lightbulb size={20} /><span>{tx('Гипотезы — одна форма для всех', 'Hypotheses — one form for all')}</span></button>

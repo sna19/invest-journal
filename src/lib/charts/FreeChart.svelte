@@ -7,18 +7,23 @@
 	import LineChart, { type Line } from './LineChart.svelte';
 	import { PERIODS } from './ChartWidget.svelte';
 	import { loc, tx } from '../i18n.js';
+	import { createComposition } from '../sets/composition.svelte.js';
 
 	/**
-	 * The free chart (owner 4.12.2026: «независимое окно, где я могу добавлять акции и сравнивать, добавлять среднюю
-	 * прибыль по портфелям, добавлять и убирать всё, что имеет цены и тренды»): any securities — shares, funds,
-	 * indices — and any portfolios as lines of one scale, the percent from each one's first day in the period. A
-	 * working set kept on the device under `storeKey`, built the way «Что если?» is: the plus opens the ticker search
-	 * (several in a row), the portfolios' buttons add and take off their return lines, a cross takes a line off.
+	 * The chart of a set (owner 4.12.2026: «добавлять акции и сравнивать, добавлять среднюю прибыль по портфелям,
+	 * добавлять и убирать всё, что имеет цены и тренды»): the set's securities — shares, funds, indices — and the
+	 * portfolios joined to it as lines of one scale, the percent from each one's first day in the period. It is one of
+	 * a set's views in «Наборы и графики»: what the set shows is the same record the map of ties keeps
+	 * (sets/composition), so a security added here is on the map too. The plus opens the ticker search (several in a
+	 * row), the portfolios' buttons add and take off their return lines, a cross takes a line off.
 	 *
 	 * A colour belongs to its line for as long as the line is on the chart: taking another line off repaints nothing.
 	 */
-	let { storeKey = 'free' }: { storeKey?: string } = $props();
+	let { base = [], storeKey, clearable = false }: { base?: number[]; storeKey: string; clearable?: boolean } = $props();
 	const KEY = $derived(`chart:${storeKey}`);
+	const comp = createComposition(() => storeKey, () => base);
+	const ids = $derived(comp.ids);
+	const portsOn = $derived(comp.portsOn);
 	const MAX = 8;
 	type Port = { id: number; name: string; kind: string; auto_source_id: number | null; archived_at?: string | null };
 	interface FLine {
@@ -34,8 +39,6 @@
 		from: string | null;
 	}
 	let ports = $state<Port[]>([]);
-	let ids = $state<number[]>([]);
-	let portsOn = $state<number[]>([]);
 	let period = $state('1Y');
 	/** which of the eight colours each line holds */
 	let slots = $state<Record<string, number>>({});
@@ -46,14 +49,14 @@
 
 	onMount(() => {
 		try {
+			comp.load();
 			const v = JSON.parse(localStorage.getItem(KEY) ?? '{}');
-			if (Array.isArray(v.ids)) ids = v.ids.filter((x: unknown) => Number.isInteger(x));
-			if (Array.isArray(v.ports)) portsOn = v.ports.filter((x: unknown) => Number.isInteger(x));
 			if (PERIODS.some((p) => p[0] === v.period)) period = v.period;
 			if (v.slots && typeof v.slots === 'object') slots = v.slots;
 		} catch {
 			/* private mode */
 		}
+		remember();
 		ready = true;
 		void fetch('/api/portfolios')
 			.then((r) => r.json())
@@ -73,7 +76,7 @@
 		}
 		slots = next;
 		try {
-			localStorage.setItem(KEY, JSON.stringify({ ids, ports: portsOn, period, slots }));
+			localStorage.setItem(KEY, JSON.stringify({ period, slots }));
 		} catch {
 			/* private mode */
 		}
@@ -90,15 +93,11 @@
 			.then((j) => my === seq && ((data = j), (loading = false)))
 			.catch(() => my === seq && (loading = false));
 	});
-	const addShare = (id: number) => ids.includes(id) || ((ids = [...ids, id]), remember());
-	const togglePort = (id: number) => ((portsOn = portsOn.includes(id) ? portsOn.filter((x) => x !== id) : [...portsOn, id]), remember());
-	const takeOff = (l: FLine) => (l.kind === 'security' ? (ids = ids.filter((x) => x !== l.id)) : (portsOn = portsOn.filter((x) => x !== l.id)), remember());
+	const addShare = (id: number) => (comp.add(id), remember());
+	const togglePort = (id: number) => (comp.togglePort(id), remember());
+	const takeOff = (l: FLine) => (l.kind === 'security' ? comp.take(l.id) : comp.togglePort(l.id), remember());
 	const setPeriod = (p: string) => ((period = p), remember());
-	function clearAll() {
-		ids = [];
-		portsOn = [];
-		remember();
-	}
+	const clearAll = () => (comp.clear(), remember());
 	const css = (n: string) => (typeof document === 'undefined' ? '' : getComputedStyle(document.documentElement).getPropertyValue(n).trim());
 	const colorOf = (key: string) => (slots[key] ? css(`--series-${slots[key]}`) : css('--series-muted'));
 	const drawn = $derived((data?.lines ?? []).filter((l) => slots[l.key] && l.points.length > 1));
@@ -128,7 +127,6 @@
 			window.removeEventListener('keydown', esc);
 		};
 	});
-	const whatIfHref = $derived(`/whatif?ids=${ids.join(',')}${portsOn.length ? `&p=${portsOn.join(',')}` : ''}`);
 </script>
 
 <div class="fc" class:full>
@@ -143,7 +141,7 @@
 			<button class:on={portsOn.includes(p.id)} aria-pressed={portsOn.includes(p.id)} title={tx('Доходность портфеля — линией', 'The portfolio\'s return as a line')} onclick={() => togglePort(p.id)}>{p.name}</button>
 		{/each}
 		<button class="add" onclick={() => (picking = true)}>+ {tx('бумага или индекс', 'a security or an index')}</button>
-		{#if keys.length}<button class="clear" onclick={clearAll}>{tx('Очистить', 'Clear')}</button>{/if}
+		{#if clearable && keys.length}<button class="clear" onclick={clearAll}>{tx('Очистить', 'Clear')}</button>{/if}
 	</div>
 	<div class="periods" role="radiogroup" aria-label={tx('Период', 'Period')}>
 		{#each PERIODS as [k, ru, en] (k)}
@@ -184,7 +182,6 @@
 	{/if}
 	<div class="tools">
 		{#if !full && keys.length}<button onclick={() => (full = true)} aria-label={tx('График на весь экран', 'The chart on the whole screen')}>⤢ {tx('На весь экран', 'Full screen')}</button>{/if}
-		{#if ids.length + portsOn.length >= 1}<a href={whatIfHref} title={tx('Те же бумаги и портфели — на карту связей', 'The same securities and portfolios — onto the map of ties')}>{tx('Взять в «Что если?»', 'Take to «What if?»')} →</a>{/if}
 	</div>
 </div>
 
@@ -379,11 +376,6 @@
 		color: var(--text);
 		font-size: var(--fs-s);
 		cursor: pointer;
-	}
-	.tools a {
-		color: var(--link);
-		font-size: var(--fs-s);
-		text-decoration: none;
 	}
 	.pick {
 		display: grid;

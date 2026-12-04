@@ -112,14 +112,14 @@
 		const ids = list.map((x) => x.id);
 		void goto(ids.length === 1 ? `/new?security=${ids[0]}` : `/new?securities=${ids.join(',')}${group ? `&gname=${encodeURIComponent(group)}` : ''}`);
 	}
-	/** «Что если?» among these alone: a new set of that screen (4.12.2026) */
+	/** «Что если?» among these alone: a new working set of «Наборы и графики», on its map of ties (4.12.2026) */
 	function whatIf(list: SetItem[]) {
 		if (list.length < 2) return;
-		void goto(`/whatif?ids=${list.slice(0, 30).map((x) => x.id).join(',')}`);
+		void goto(`/charts/work?ids=${list.slice(0, 30).map((x) => x.id).join(',')}&view=map`);
 	}
-	/** the same on the free chart: a new chart of exactly these */
+	/** the same set on its chart */
 	function toChart(list: SetItem[]) {
-		if (list.length) void goto(`/chart?ids=${list.slice(0, 12).map((x) => x.id).join(',')}`);
+		if (list.length) void goto(`/charts/work?ids=${list.slice(0, 30).map((x) => x.id).join(',')}&view=chart`);
 	}
 	async function offList(list: SetItem[]) {
 		if (!curList || !list.length) return;

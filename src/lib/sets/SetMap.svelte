@@ -6,6 +6,7 @@
 	import Sheet from '../Sheet.svelte';
 	import TickerSearch, { type Security } from '../TickerSearch.svelte';
 	import type { SetItem } from './types.js';
+	import { createComposition } from './composition.svelte.js';
 
 	/**
 	 * A set's map of ties (the picked ones, a saved set): close — they move together (weekly returns over 2 years, in
@@ -22,34 +23,20 @@
 	let { items: base, storeKey = null, summary = false, clearable = false }: { items: SetItem[]; storeKey?: string | null; summary?: boolean; clearable?: boolean } = $props();
 	type Port = { id: number; name: string; kind: string; auto_source_id: number | null; archived_at?: string | null };
 	let ports = $state<Port[]>([]);
-	let portsOn = $state<number[]>([]);
-	let extra = $state<number[]>([]);
-	let hidden = $state<number[]>([]);
+	// what the set shows — one record for the map, the chart and the other views of the same set
+	const comp = createComposition(() => storeKey, () => base.map((x) => x.id));
+	const portsOn = $derived(comp.portsOn);
+	const extra = $derived(comp.extra);
+	const hidden = $derived(comp.hidden);
 	let added = $state<(SetItem & { portfolios: number[] })[]>([]);
 	let picking = $state(false);
 	onMount(() => {
-		if (storeKey)
-			try {
-				const v = JSON.parse(localStorage.getItem(`setmap:${storeKey}`) ?? '{}');
-				if (Array.isArray(v.portsOn)) portsOn = v.portsOn;
-				if (Array.isArray(v.extra)) extra = v.extra;
-				if (Array.isArray(v.hidden)) hidden = v.hidden;
-			} catch {
-				/* ignore */
-			}
+		comp.load();
 		void fetch('/api/portfolios')
 			.then((r) => r.json())
 			.then((j) => (ports = ((j.items ?? []) as Port[]).filter((p) => !p.auto_source_id && !p.archived_at)))
 			.catch(() => {});
 	});
-	function remember() {
-		if (!storeKey) return;
-		try {
-			localStorage.setItem(`setmap:${storeKey}`, JSON.stringify({ portsOn, extra, hidden }));
-		} catch {
-			/* ignore */
-		}
-	}
 	// the portfolios' holdings and the added shares
 	$effect(() => {
 		const q = new URLSearchParams();
@@ -66,11 +53,9 @@
 		for (const a of added) if (!out.some((x) => x.id === a.id)) out.push(a);
 		return out.filter((x) => !hidden.includes(x.id)).slice(0, 30);
 	});
-	/** the securities put on the map themselves — not those a portfolio brought: a portfolio goes on as a portfolio */
-	const own = $derived(items.filter((x) => base.some((b) => b.id === x.id) || extra.includes(x.id)).map((x) => x.id));
-	const togglePort = (id: number) => ((portsOn = portsOn.includes(id) ? portsOn.filter((x) => x !== id) : [...portsOn, id]), remember());
-	const addShare = (id: number) => ((hidden = hidden.filter((x) => x !== id)), base.some((x) => x.id === id) || extra.includes(id) || (extra = [...extra, id]), remember());
-	const takeOff = (id: number) => (extra.includes(id) ? (extra = extra.filter((x) => x !== id)) : (hidden = [...hidden, id]), remember());
+	const togglePort = (id: number) => comp.togglePort(id);
+	const addShare = (id: number) => comp.add(id);
+	const takeOff = (id: number) => comp.take(id);
 	const portOf = (id: number) => (added.find((x) => x.id === id)?.portfolios ?? []).map((p) => ports.find((q) => q.id === p)?.name).filter(Boolean);
 	interface MapData {
 		ids: number[];
@@ -134,11 +119,8 @@
 		return { n, bets, twins, lone };
 	});
 	function clearAll() {
-		portsOn = [];
-		extra = [];
-		hidden = base.map((x) => x.id);
+		comp.clear();
 		selected = null;
-		remember();
 	}
 	const heat = (c: number) => (c >= 0 ? `color-mix(in srgb, var(--down) ${Math.round(c * 85)}%, var(--surface))` : `color-mix(in srgb, var(--series-1) ${Math.round(-c * 85)}%, var(--surface))`);
 </script>
@@ -150,18 +132,11 @@
 	<button class="add" onclick={() => (picking = true)}>+ {tx('акция', 'share')}</button>
 	{#if clearable && (items.length || portsOn.length)}<button class="clear" onclick={clearAll}>{tx('Очистить', 'Clear')}</button>{/if}
 </div>
-<!-- the widget's common pair (owner 4.12.2026): «открыть отдельно» — on the screen «Что если?»; and the same set as a chart -->
-{#if own.length || portsOn.length}
-	<p class="go">
-		{#if storeKey !== 'whatif'}<a href="/whatif?ids={own.join(',')}{portsOn.length ? `&p=${portsOn.join(',')}` : ''}" title={tx('Эта карта — на экране «Что если?»: добавлять и убирать бумаги и портфели', 'This map on the «What if?» screen: to add and take off securities and portfolios')}>↗ {tx('Открыть отдельно', 'Open separately')}</a>{/if}
-		<a href="/chart?ids={own.slice(0, 12).join(',')}{portsOn.length ? `&p=${portsOn.join(',')}` : ''}" title={tx('Те же бумаги и портфели — линиями на графике', 'The same securities and portfolios — as lines on the chart')}>{tx('Взять на график', 'Take to the chart')} →</a>
-	</p>
-{/if}
 <div class="members">
 	{#each items as it (it.id)}
 		<span class="m" title={portOf(it.id).join(', ')}>{it.symbol}{#if portOf(it.id).length && !base.some((x) => x.id === it.id)}<small> · {portOf(it.id).join(', ')}</small>{/if}<button aria-label={tx(`Убрать ${it.symbol} с карты`, `Take ${it.symbol} off the map`)} onclick={() => takeOff(it.id)}>×</button></span>
 	{/each}
-	{#if hidden.length}<button class="link" onclick={() => ((hidden = []), remember())}>{tx(`вернуть убранные (${hidden.length})`, `bring back the removed (${hidden.length})`)}</button>{/if}
+	{#if hidden.length}<button class="link" onclick={() => comp.restore()}>{tx(`вернуть убранные (${hidden.length})`, `bring back the removed (${hidden.length})`)}</button>{/if}
 </div>
 
 {#if picking}
@@ -352,17 +327,6 @@
 		gap: 6px;
 	}
 	.answer a {
-		color: var(--link);
-		text-decoration: none;
-	}
-	.go {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px var(--s4);
-		margin: 0 0 var(--s2);
-		font-size: var(--fs-s);
-	}
-	.go a {
 		color: var(--link);
 		text-decoration: none;
 	}

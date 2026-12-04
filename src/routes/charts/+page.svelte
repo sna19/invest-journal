@@ -5,6 +5,7 @@
 	import TickerSearch, { type Security } from '#lib/TickerSearch.svelte';
 	import { loc, tx } from '#lib/i18n.js';
 	import { PERIODS } from '#lib/charts/ChartWidget.svelte';
+	import { WORK, adoptOldWork, readComposition } from '#lib/sets/composition.svelte.js';
 
 	/**
 	 * Owner 27.11.2026: «Сохранённые графики» — every chart saved from a security's card or here: open (the same widget
@@ -13,7 +14,12 @@
 	type Item = { id: number; name: string; securityId: number; symbol: string; peerSymbols: string[]; config: { period: string; sma: string[]; shown: number[]; peers: number[]; highlight: number | null }; updatedAt: string };
 	let items = $state<Item[] | null>(null);
 	let adding = $state(false);
+	/** how many securities and portfolios the working set holds on this device */
+	let work = $state<number | null>(null);
 	onMount(async () => {
+		adoptOldWork();
+		const c = readComposition(WORK);
+		work = c.extra.filter((x) => !c.hidden.includes(x)).length + c.portsOn.length;
 		const r = await fetch('/api/charts').catch(() => null);
 		items = r?.ok ? (await r.json()).items : [];
 	});
@@ -36,6 +42,8 @@
 	<button class="primary" onclick={() => (adding = true)}>+ {tx('Новый график', 'A new chart')}</button>
 {/if}
 
+<!-- 4.12.2026: the working set — the one securities are sent to from any list; the same views as every set -->
+<a class="picked" href="/charts/work">{tx('Рабочий набор', 'The working set')}{#if work !== null}{' · '}{work}{/if} — {tx('график · карта связей · сравнение · риск · корзина', 'chart · map of ties · comparison · risk · basket')} →</a>
 <!-- owner 27.11.2026: the picked ones are the first set — the same views: chart, map of ties, comparison -->
 <a class="picked" href="/charts/picked">★ {tx('Отмеченные — график · карта связей · сравнение', 'Picked — chart · map of ties · comparison')} →</a>
 

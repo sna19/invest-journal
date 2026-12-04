@@ -245,7 +245,7 @@
 	);
 
 	// the security, its benchmark and whatever is shown beside it — as a chart of its own
-	const separateHref = $derived(`/chart?ids=${[...new Set([securityId, ...(c?.benchmark ? [c.benchmark.id] : []), ...shown])].slice(0, 12).join(',')}&period=${period}`);
+	const separateHref = $derived(`/charts/work?ids=${[...new Set([securityId, ...(c?.benchmark ? [c.benchmark.id] : []), ...shown])].slice(0, 12).join(',')}&view=chart`);
 
 	// ── full screen ───────────────────────────────────────────────────────────────────────────────────────
 	let full = $state(false);
@@ -352,8 +352,8 @@
 	{@render below?.(lines)}
 	<div class="tools">
 		{#if !full}<button class="hl" onclick={() => (full = true)} aria-label={tx('График на весь экран', 'The chart on the whole screen')}>⤢ {tx('На весь экран', 'Full screen')}</button>{/if}
-		<!-- owner 4.12.2026: «из виджета есть иконка „открой отдельно“» — the same lines on the screen «График», to add to and compare -->
-		<a class="hl" href={separateHref} title={tx('Эти же линии — на экране «График»: добавлять, убирать, сравнивать', 'The same lines on the «Chart» screen: to add, take off, compare')}>↗ {tx('Открыть отдельно', 'Open separately')}</a>
+		<!-- owner 4.12.2026: «из виджета есть иконка „открой отдельно“» — the same lines as the working set, to add to and compare -->
+		<a class="hl" href={separateHref} title={tx('Эти же линии — рабочим набором в «Наборах и графиках»: добавлять, убирать, сравнивать', 'The same lines as the working set of «Sets and charts»: to add, take off, compare')}>↗ {tx('Открыть отдельно', 'Open separately')}</a>
 		<button class="hl" class:on={!!highlight} aria-pressed={!!highlight} onclick={toggleHighlight}>{highlight ? tx(`Подсвечен Q${highlight} — снять`, `Q${highlight} shaded — clear`) : tx('Подсветить квартал', 'Shade the quarter')}</button>
 		{#if savedAs}
 			<button class="hl save" disabled={!changed} onclick={saveChanges}>{changed ? tx('Сохранить изменения', 'Save the changes') : tx('Сохранён', 'Saved')}</button>
