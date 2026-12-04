@@ -25,6 +25,9 @@
 	import Pct from '#lib/Pct.svelte';
 	import EventForm from '#lib/portfolio/EventForm.svelte';
 	import { goto } from '$app/navigation';
+	import Stethoscope from '@lucide/svelte/icons/stethoscope';
+	import StrategyReview from '#lib/StrategyReview.svelte';
+	import { reviewStrategy, type ReviewInput } from '#lib/strategyReview.js';
 	import { israelDate } from '#lib/hypothesis.js';
 	import { CASH_LABEL, money, priceText, qtyText, STAGE_LABEL, STAGES, type Stage } from '#lib/portfolio.js';
 	import { watchActivity } from '#lib/activity.svelte.js';
@@ -491,15 +494,25 @@
 	 * goes on working inside a group.
 	 */
 	type GroupBy = '' | 'strategy';
-	interface StratPart {
-		id: number;
-		name: string;
-		value: number;
-		sharePct: number;
-		holdings: { positionId: number; value: number }[];
-	}
+	/** a strategy's row as «Стратегии» has it, counted within this portfolio: what the review judges by */
+	type StratPart = ReviewInput & { benchmark: { label: string } | null };
 	let groupBy = $state<GroupBy>('');
 	let strat = $state<{ strategies: StratPart[]; none: StratPart | null } | null>(null);
+	/**
+	 * owner 4.12.2026: «я сгруппировал по стратегии и хочу в заголовке над каждой стратегией — как она себя
+	 * зарекомендовала или нет». The same review «Стратегии» shows (lib/strategyReview.ts), counted within this
+	 * portfolio: the verdict, what the strategy has earned, its return since the first purchase against its index.
+	 * A tap on the verdict opens the review itself.
+	 */
+	const todayIso = new Date().toLocaleDateString('sv-SE');
+	const stratRows = $derived(strat ? [...strat.strategies, ...(strat.none ? [strat.none] : [])] : []);
+	const reviewOf = (key: string) => {
+		const row = stratRows.find((s) => String(s.id) === key);
+		return row ? { row, r: reviewStrategy(row, stratRows, todayIso) } : null;
+	};
+	let reviewing = $state<StratPart | null>(null);
+	const VERDICT: Record<string, [string, string]> = { bad: ['нужно действие', 'needs action'], warn: ['есть на что посмотреть', 'worth a look'], good: ['работает', 'it works'], info: ['вердикт рано', 'too early'] };
+	const signed = (x: number, digits = 1) => `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x).toLocaleString(loc(), { maximumFractionDigits: digits })}`;
 	/** the position whose «⋯» menu is open: the row and its three dots open the same one */
 	let menuPos = $state<number | null>(null);
 	onMount(() => {
@@ -767,6 +780,18 @@
 								<span class="val">{money(g.value, v.summary.currency)}</span>
 								{#if g.sharePct !== null}<small>{Math.round(g.sharePct)}%</small>{/if}
 							</li>
+							{@const rv = reviewOf(g.key)}
+							{#if rv}
+								<li class="sgr">
+									<button class="verdict {rv.r.verdict}" aria-label="{tx('Разбор стратегии', 'The review of the strategy')} «{g.name}»: {tx(...VERDICT[rv.r.verdict])}" title={tx('Разбор: что говорят числа стратегии', 'The review: what the strategy\'s numbers say')} onclick={() => (reviewing = rv.row)}><Stethoscope size={14} /> {tx(...VERDICT[rv.r.verdict])}</button>
+									<span class="res">
+										<b class:up={rv.row.profit > 0} class:down={rv.row.profit < 0} title={tx('Заработано всего: стоимость сейчас и всё выплаченное минус всё вложенное', 'Earned in all: the value now and all it paid out, less all put in')}>{money(rv.row.profit, v.summary.currency, true)}</b>
+										{#if rv.r.returnPct !== null}<span class:up={rv.r.returnPct > 0} class:down={rv.r.returnPct < 0}>{signed(rv.r.returnPct)}%</span>{/if}
+										{#if rv.r.benchPct !== null && rv.r.excess !== null}<span class="muted">{rv.row.benchmark?.label ?? tx('индекс', 'the index')} {signed(rv.r.benchPct)}% → <b class:up={rv.r.excess > 0} class:down={rv.r.excess < 0}>{signed(rv.r.excess)} {tx('п.п.', 'pts')}</b></span>{/if}
+										{#if rv.row.from}<span class="muted">{tx('с', 'since')} {new Date(rv.row.from + 'T12:00:00').toLocaleDateString(loc(), { day: 'numeric', month: 'short', year: 'numeric' }).replace(/\s?г\.$/, '')}</span>{/if}
+									</span>
+								</li>
+							{/if}
 							{#each g.rows as x (x.p.id)}{@render posRow(x.p, x.part)}{/each}
 						{/each}
 					{:else}
@@ -776,6 +801,11 @@
 			</Fold>
 		{/if}
 	{/each}
+
+	{#if reviewing}
+		{@const row = reviewing}
+		<StrategyReview {row} all={stratRows} currency={v.summary.currency} onclose={() => (reviewing = null)} onedit={() => ((reviewing = null), void goto('/strategies'))} />
+	{/if}
 
 	{#if chart && chart[0]?.points.length > 1}
 		<Fold key="portfolio-chart" title={tx('Доходность', 'Return')} remind="portfolio.chart">
@@ -1193,6 +1223,68 @@ cash ILS 5290.91 · cash USD 663.15 · tax 2881.45`)}</pre>
 		margin-top: var(--s3);
 	}
 	.sgh small {
+		color: var(--muted);
+	}
+	/* how the strategy has done: the verdict of its review, what it earned, its return against its index */
+	.list .sgr {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px var(--s2);
+		padding: 6px 0 var(--s2);
+		border-bottom: 1px solid var(--line);
+		font-size: var(--fs-xs);
+	}
+	/* (a position's row is a wide button of the list: the verdict is a chip, not a row) */
+	.list .sgr .verdict {
+		display: inline-flex;
+		flex-direction: row;
+		flex: none;
+		align-items: center;
+		gap: 4px;
+		width: auto;
+		min-height: 28px;
+		padding: 0 10px;
+		border: 1px solid var(--line);
+		border-radius: var(--r-pill);
+		background: var(--surface);
+		color: var(--text);
+		font: inherit;
+		font-weight: 600;
+		cursor: pointer;
+	}
+	.list .sgr .verdict.good {
+		border-color: var(--up);
+		color: var(--up);
+	}
+	.list .sgr .verdict.bad {
+		border-color: var(--down);
+		color: var(--down);
+	}
+	.list .sgr .verdict.warn {
+		border-color: var(--warn-text, #b8860b);
+		color: var(--warn-text, #b8860b);
+	}
+	.list .sgr .verdict.info {
+		color: var(--muted);
+	}
+	.sgr .res {
+		display: inline-flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 2px 10px;
+		font-variant-numeric: tabular-nums;
+	}
+	.sgr .res > b {
+		font-size: var(--fs-s);
+	}
+	.sgr .up {
+		color: var(--up);
+	}
+	.sgr .down {
+		color: var(--down);
+	}
+	.sgr .muted {
 		color: var(--muted);
 	}
 	.sgh .grow {
