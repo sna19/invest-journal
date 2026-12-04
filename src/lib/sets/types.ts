@@ -18,6 +18,8 @@ export interface SetItem {
 	flag?: string | null;
 	flagAt?: string | null;
 	sinceFlagPct?: number | null;
+	/** the picked list: where the trend stands for what is watched by its flag or list (lib/trend.ts) */
+	trend?: { speed: import('../trend.js').TrendSpeed; state: import('../trend.js').TrendView['state']; gapPct: number } | null;
 	/** the picked list: what the security can be found by (lib/server/pickedFacets.ts) */
 	facets?: import('../server/pickedFacets.js').Facets;
 }

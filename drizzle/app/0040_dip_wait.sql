@@ -1,0 +1,1 @@
+ALTER TABLE `strategies` ADD `dip_wait` integer DEFAULT 0 NOT NULL;

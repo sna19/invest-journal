@@ -95,4 +95,26 @@ describe('adding on a dip', () => {
 		saveStrategy(deep.app, { id: deep.long, dipOn: true });
 		expect(dipSignals(deep.app, deep.market, TODAY).map((d) => [d.symbol, d.caution])).toEqual([['VTI', null], ['AAA', 'loss']]);
 	});
+	it('a strategy may wait for the fall to stop: the step is shown as waiting, and says «buy» once the price is back over EMA50', () => {
+		const s = setup(84, 84);
+		saveStrategy(s.app, { id: s.long, dipOn: true });
+		// without the wait nothing changes: the step speaks while the price is under it
+		expect(dipSignals(s.app, s.market, TODAY).find((x) => x.securityId === s.fund)).toMatchObject({ status: 'buy', trend: null, deepestPct: 16 });
+		saveStrategy(s.app, { id: s.long, dipWait: true });
+		expect(listStrategies(s.app).find((x) => x.id === s.long)!.dipWait).toBe(true);
+		// still falling: under EMA50 — the step waits, with the quantity it will ask for
+		const falling = dipSignals(s.app, s.market, TODAY).find((x) => x.securityId === s.fund)!;
+		expect(falling).toMatchObject({ status: 'wait', step: 15, qty: 15 });
+		expect(falling.trend!.state).toBe('down');
+		expect(falling.trend!.gapPct).toBeLessThan(0);
+		// the price turns: a few closes back over EMA50. It stands higher than its low — the step reached in the fall still speaks
+		const px = s.market.prepare(`insert into market_prices_daily (security_id, date, low, high, close, provider_code) values (?, ?, ?, ?, ?, 'test')`);
+		for (let i = 1; i <= 3; i++) px.run(s.fund, day(LAST + i), 93, 93, 93);
+		const turned = dipSignals(s.app, s.market, day(LAST + 3)).find((x) => x.securityId === s.fund)!;
+		expect(turned).toMatchObject({ status: 'buy', step: 15, depthPct: 7, deepestPct: 16 });
+		expect(turned.trend!.state).toBe('early_up');
+		// most of the way back to the peak: no dip any more
+		for (let i = 4; i <= 6; i++) px.run(s.fund, day(LAST + i), 97, 97, 97);
+		expect(dipSignals(s.app, s.market, day(LAST + 6)).find((x) => x.securityId === s.fund)).toBeUndefined();
+	});
 });

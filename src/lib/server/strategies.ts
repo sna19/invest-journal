@@ -22,6 +22,8 @@ export interface Strategy {
 	note: string | null;
 	/** the tactic «докупать на падениях» is on */
 	dipOn: boolean;
+	/** a dip is bought only when the fall has stopped: the price settled back over EMA50 */
+	dipWait: boolean;
 	/** the tactic «забирать прибыль»: a ladder of gains, a half at the target, or a rebalance to the budget */
 	takeKind: TakeKind | null;
 	/** the tactic «смена тренда»: by which lines the turn is judged and what it means for what is held */
@@ -29,13 +31,13 @@ export interface Strategy {
 	archived: boolean;
 }
 
-const COLS = `id, name, plan_kind as planKind, target_pct as targetPct, target_kind as targetKind, color, note, dip_on as dipOn, take_kind as takeKind, trend_kind as trendKind, archived_at as archivedAt`;
+const COLS = `id, name, plan_kind as planKind, target_pct as targetPct, target_kind as targetKind, color, note, dip_on as dipOn, dip_wait as dipWait, take_kind as takeKind, trend_kind as trendKind, archived_at as archivedAt`;
 
 /** The speculation strategy's ceiling is the speculation budget the app already keeps (rule 3): one number, one place */
 export function listStrategies(app: Database.Database, withArchived = false): Strategy[] {
 	const rows = app.prepare(`select ${COLS} from strategies ${withArchived ? '' : 'where archived_at is null'} order by sort_order, id`).all() as (Omit<Strategy, 'archived'> & { archivedAt: string | null })[];
 	const spec = limits(app).specPct;
-	return rows.map(({ archivedAt, ...r }) => ({ ...r, dipOn: !!r.dipOn, targetPct: r.planKind === 'spec' ? spec : r.targetPct, archived: archivedAt !== null }));
+	return rows.map(({ archivedAt, ...r }) => ({ ...r, dipOn: !!r.dipOn, dipWait: !!r.dipWait, targetPct: r.planKind === 'spec' ? spec : r.targetPct, archived: archivedAt !== null }));
 }
 
 export function saveStrategy(app: Database.Database, b: Record<string, unknown>): number {
@@ -48,6 +50,7 @@ export function saveStrategy(app: Database.Database, b: Record<string, unknown>)
 		set.name = name;
 	}
 	if (b.dipOn !== undefined) set.dip_on = b.dipOn ? 1 : 0;
+	if (b.dipWait !== undefined) set.dip_wait = b.dipWait ? 1 : 0;
 	if (b.takeKind !== undefined) {
 		if (b.takeKind !== null && b.takeKind !== '' && !(TAKE_KINDS as readonly unknown[]).includes(b.takeKind)) throw new InputError({ form: 'Нет такой тактики выхода' });
 		set.take_kind = b.takeKind || null;
@@ -136,6 +139,7 @@ export interface StrategyRow {
 	name: string;
 	/** the tactic «докупать на падениях» is on (absent on the row of purchases without a strategy) */
 	dipOn?: boolean;
+	dipWait?: boolean;
 	takeKind?: TakeKind | null;
 	trendKind?: TrendSpeed | null;
 	color: string | null;

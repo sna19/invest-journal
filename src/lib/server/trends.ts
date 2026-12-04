@@ -6,7 +6,8 @@ import { addGuard, type AddAdvice } from './addGuard.js';
 import { addEntry } from './diary.js';
 import { readSignalSettings } from './ideas.js';
 import { InputError } from './journal.js';
-import { portfolioView } from './portfolio.js';
+import { marketView, portfolioView } from './portfolio.js';
+import { flagNames, listPickLists, trendWatches } from './picklists.js';
 import { barsOf } from './protection.js';
 import { realPortfolios } from './risk.js';
 import { listStrategies, strategiesFor, type Strategy } from './strategies.js';
@@ -172,6 +173,140 @@ export function trendSignals(app: Database.Database, market: Database.Database, 
 	// what asks for a trade first: leave, then add, then think; within each — the freshest turn first
 	const rank = { sell: 0, add: 1, review: 2 };
 	return out.sort((a, b) => rank[a.advice] - rank[b.advice] || a.turn.days - b.turn.days);
+}
+
+// ── the picked: «готова к покупке» ───────────────────────────────────────────────────────────────────────────
+
+/**
+ * A turn up of a picked security (owner 4.12.2026: «сигналы определить я должен в избранных… ожидать смены тренда
+ * вверх»): what is not bought yet has one thing to say — the trend has turned up, it is ready to be bought. Watched
+ * are the securities of a flag or of a list the owner chose, at the speed chosen for it; not all the picked.
+ * What is held in a real portfolio is left to its strategy's rule. A swing entry hears of a return to the trend too
+ * (a pullback that ended is where a trade of weeks begins); what is bought for long — only of a reversal.
+ */
+export interface PickTrendSignal {
+	/** «trendp|<security>|<speed>|<day the turn began>|<early|confirmed>» */
+	key: string;
+	securityId: number;
+	symbol: string;
+	exchange: string;
+	name: string;
+	speed: TrendSpeed;
+	lines: [number, number];
+	confirm: number;
+	turn: TrendTurn;
+	price: number;
+	priceUnit: string;
+	currency: string;
+	fast: number;
+	slow: number;
+	gapPct: number;
+	/** by which flags and lists it is watched: { kind: 'flag', id: 'green', label: 'ждёт разворота' } */
+	via: { kind: 'flag' | 'list'; id: string; label: string }[];
+	/** a planned purchase («Хочу купить») that already stands for it */
+	plannedPositionId: number | null;
+}
+
+export function pickTrendSignals(app: Database.Database, market: Database.Database, today = israelDate()): PickTrendSignal[] {
+	const watches = trendWatches(app);
+	if (!Object.keys(watches).length) return [];
+	const names = flagNames(app);
+	const lists = listPickLists(app);
+	const flagged = app.prepare('select security_id as id, flag from shortlist where flag is not null').all() as { id: number; flag: string }[];
+	// a security and a speed: by which flags and lists it is watched so
+	const want = new Map<string, { id: number; speed: TrendSpeed; via: PickTrendSignal['via'] }>();
+	const put = (id: number, speed: TrendSpeed, via: PickTrendSignal['via'][number]) => {
+		const k = `${id}|${speed}`;
+		if (!want.has(k)) want.set(k, { id, speed, via: [] });
+		want.get(k)!.via.push(via);
+	};
+	for (const [key, speed] of Object.entries(watches)) {
+		const [kind, id] = key.split(':');
+		if (kind === 'flag') for (const f of flagged) if (f.flag === id) put(f.id, speed, { kind: 'flag', id, label: names[id] ?? '' });
+		if (kind === 'list') {
+			const l = lists.find((x) => String(x.id) === id);
+			for (const s of l?.ids ?? []) put(s, speed, { kind: 'list', id, label: l!.name });
+		}
+	}
+	if (!want.size) return [];
+	const held = new Set(
+		(
+			app
+				.prepare(`select distinct s.security_id as id from positions s join portfolios p on p.id = s.portfolio_id where p.kind = 'real' and p.archived_at is null and s.stage in ('holding', 'plan_sell')`)
+				.all() as { id: number }[]
+		).map((x) => x.id)
+	);
+	const plannedQ = app.prepare(`select s.id from positions s join portfolios p on p.id = s.portfolio_id where p.kind = 'real' and p.archived_at is null and s.security_id = ? and s.stage = 'plan_buy' limit 1`);
+	const skipped = new Set((app.prepare(`select key from dip_skips where key like 'trendp|%'`).all() as { key: string }[]).map((x) => x.key));
+	const secQ = market.prepare('select symbol, exchange_code as exchange, coalesce(name_en, symbol) as name, price_unit as priceUnit, currency from ref_securities where id = ?');
+	const m = marketView(market);
+	const out: PickTrendSignal[] = [];
+	for (const w of want.values()) {
+		if (held.has(w.id)) continue;
+		const rule = TREND_RULE[w.speed];
+		const t = trendOf(barsOf(market, w.id, rule.bars), w.speed);
+		if (!freshTurn(t) || t.turn.dir !== 'up' || (w.speed === 'long' && t.turn.kind !== 'reversal')) continue;
+		const key = `trendp|${w.id}|${w.speed}|${t.turn.since}|${t.turn.stage}`;
+		if (skipped.has(key)) continue;
+		const sec = secQ.get(w.id) as { symbol: string; exchange: string; name: string; priceUnit: string; currency: string } | undefined;
+		if (!sec) continue;
+		out.push({
+			key,
+			securityId: w.id,
+			symbol: sec.symbol,
+			exchange: sec.exchange,
+			name: sec.name,
+			speed: w.speed,
+			lines: [rule.fast, rule.slow],
+			confirm: rule.confirm,
+			turn: t.turn,
+			price: m.price(w.id, today) ?? t.close,
+			priceUnit: sec.priceUnit,
+			currency: sec.currency,
+			fast: r2(t.fast),
+			slow: r2(t.slow),
+			gapPct: Math.round(t.gapPct * 10) / 10,
+			via: w.via,
+			plannedPositionId: (plannedQ.get(w.id) as { id: number } | undefined)?.id ?? null
+		});
+	}
+	// a security watched at both speeds speaks once: by the freshest of its turns (the fast lines first), and says
+	// by which flags and lists it is watched in all
+	const rank = { swing: 0, long: 1 };
+	out.sort((a, b) => a.turn.days - b.turn.days || rank[a.speed] - rank[b.speed] || a.symbol.localeCompare(b.symbol));
+	const once = new Map<number, PickTrendSignal>();
+	for (const x of out) {
+		const first = once.get(x.securityId);
+		if (!first) once.set(x.securityId, x);
+		else for (const v of x.via) if (!first.via.some((y) => y.kind === v.kind && y.id === v.id)) first.via.push(v);
+	}
+	return [...once.values()].sort((a, b) => a.turn.days - b.turn.days || a.symbol.localeCompare(b.symbol));
+}
+
+/** «Пропускаю — потому что…» for a picked security: this stage of the turn is answered, the reason goes into its diary */
+export function skipPickTrend(app: Database.Database, market: Database.Database, key: unknown, reason: unknown) {
+	const k = String(key ?? '');
+	const m = /^trendp\|(\d+)\|(long|swing)\|(\d{4}-\d{2}-\d{2})\|(early|confirmed)$/.exec(k);
+	if (!m) throw new InputError({ key: 'Нет такого сигнала' } as Errors);
+	const why = typeof reason === 'string' ? reason.trim().slice(0, 300) : '';
+	if (!why) throw new InputError({ reason: 'Почему — одной строкой' } as Errors);
+	const sec = market.prepare('select symbol from ref_securities where id = ?').get(Number(m[1])) as { symbol: string } | undefined;
+	if (!sec) throw new InputError({ key: 'Нет такой бумаги' } as Errors);
+	app.prepare('insert into dip_skips (key, reason) values (?, ?) on conflict(key) do update set reason = excluded.reason').run(k, why);
+	addEntry(
+		app,
+		market,
+		{ kind: 'observation', body: `<p>Разворот вверх ${sec.symbol} (${m[4] === 'early' ? 'ранний' : 'подтверждён'}) — не покупаю: ${why.replace(/</g, '&lt;')}</p>`, format: 'html', links: [{ type: 'security', id: m[1], primary: true }], tags: ['смена тренда'] },
+		{ origin: `skip:${k}` }
+	);
+}
+
+/** the notification of a picked security's turn up */
+export function pickTrendMessage(t: PickTrendSignal) {
+	const what = t.turn.kind === 'return' ? 'вернулась в тренд' : 'разворот вверх';
+	const stage = t.turn.stage === 'early' ? 'ранний сигнал' : 'подтверждён';
+	const fact = t.turn.stage === 'early' ? `Цена ${t.confirm} дня подряд закрылась выше EMA${t.lines[1]}` : `EMA${t.lines[0]} выше EMA${t.lines[1]}`;
+	return { title: `${t.symbol}: ${what} — ${stage}`, body: `${fact}. Отмеченная бумага готова к покупке: перечитай, зачем отметил.`, url: '/signals', tag: t.key };
 }
 
 /** «Пропускаю / держу — потому что…»: this stage of the turn is answered, the reason goes into the diary of the position */

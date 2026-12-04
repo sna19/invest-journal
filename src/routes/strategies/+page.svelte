@@ -217,7 +217,7 @@
 	}
 
 	// ── a strategy itself ─────────────────────────────────────────────────────────────────────────────────
-	let editing = $state<{ id: number | null; name: string; targetPct: string; targetKind: 'target' | 'max'; color: string; note: string; spec: boolean; dip: boolean; take: '' | 'ladder' | 'swing' | 'rebalance'; trend: '' | 'long' | 'swing'; holds: boolean; glyph: string | null; glyph0: string | null } | null>(null);
+	let editing = $state<{ id: number | null; name: string; targetPct: string; targetKind: 'target' | 'max'; color: string; note: string; spec: boolean; dip: boolean; dipWait: boolean; take: '' | 'ladder' | 'swing' | 'rebalance'; trend: '' | 'long' | 'swing'; holds: boolean; glyph: string | null; glyph0: string | null } | null>(null);
 	let error = $state<string | null>(null);
 	// «Разбор»: the strategy whose review is open
 	let reviewing = $state<StrategyRow | null>(null);
@@ -263,16 +263,16 @@
 	function edit(r: StrategyRow | null) {
 		error = null;
 		editing = r
-			? { id: r.id, name: r.name, targetPct: r.targetPct === null ? '' : String(r.targetPct), targetKind: r.targetKind, color: r.color ?? 'slate', note: r.note ?? '', spec: r.planKind === 'spec', dip: !!r.dipOn, take: r.takeKind ?? '', trend: r.trendKind ?? '', holds: r.holdings.length > 0, glyph: marks.defs[`strategy:${r.id}`]?.glyph ?? null, glyph0: marks.defs[`strategy:${r.id}`]?.glyph ?? null }
-			: { id: null, name: '', targetPct: '', targetKind: 'target', color: Object.keys(COLORS).find((c) => c !== 'slate' && !v?.strategies.some((s) => s.color === c)) ?? 'slate', note: '', spec: false, dip: false, take: '', trend: '', holds: false, glyph: null, glyph0: null };
+			? { id: r.id, name: r.name, targetPct: r.targetPct === null ? '' : String(r.targetPct), targetKind: r.targetKind, color: r.color ?? 'slate', note: r.note ?? '', spec: r.planKind === 'spec', dip: !!r.dipOn, dipWait: !!r.dipWait, take: r.takeKind ?? '', trend: r.trendKind ?? '', holds: r.holdings.length > 0, glyph: marks.defs[`strategy:${r.id}`]?.glyph ?? null, glyph0: marks.defs[`strategy:${r.id}`]?.glyph ?? null }
+			: { id: null, name: '', targetPct: '', targetKind: 'target', color: Object.keys(COLORS).find((c) => c !== 'slate' && !v?.strategies.some((s) => s.color === c)) ?? 'slate', note: '', spec: false, dip: false, dipWait: false, take: '', trend: '', holds: false, glyph: null, glyph0: null };
 	}
 	async function save(archived?: boolean) {
 		if (!editing) return;
-		const { id, name, targetPct, targetKind, color, note, dip, take, trend } = editing;
+		const { id, name, targetPct, targetKind, color, note, dip, dipWait, take, trend } = editing;
 		const r = await fetch('/api/strategies', {
 			method: id === null ? 'POST' : 'PUT',
 			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ ...(id === null ? {} : { id }), name, targetPct: targetPct.trim() === '' ? null : targetPct, targetKind, color, note, dipOn: dip, takeKind: take || null, trendKind: trend || null, ...(archived ? { archived: true } : {}) })
+			body: JSON.stringify({ ...(id === null ? {} : { id }), name, targetPct: targetPct.trim() === '' ? null : targetPct, targetKind, color, note, dipOn: dip, dipWait: dip && dipWait, takeKind: take || null, trendKind: trend || null, ...(archived ? { archived: true } : {}) })
 		});
 		if (!r.ok) return void (error = tl((await r.json().catch(() => ({}))).message) || tx('Не сохранилось', 'Not saved'));
 		// the sign lives in the bank of marks, next to the portfolios' and the groups'
@@ -393,7 +393,7 @@
 			<header>
 				<div class="name">
 					<h2>{#if r.id !== 0}<Mark def={markOf(r.id, r.name, r.color)} size={22} />{:else}<i></i>{/if}{r.name}</h2>
-					<p class="worth"><b>{money(r.value, v.currency)}</b> <span class="muted">· {pct(r.sharePct)}</span>{#if r.dipOn}<a class="dipchip" href="/signals" title={tx('Докупать на падениях: включено', 'Add on dips: on')}>{tx('докупка на падениях', 'adds on dips')}</a>{/if}{#if r.takeKind}<a class="dipchip" href="/signals" title={tx(...TAKE[r.takeKind].name)}>{tx(...TAKE[r.takeKind].chip)}</a>{/if}{#if r.trendKind}<a class="dipchip" href="/signals" title={tx(...TREND[r.trendKind].name)}>{tx(...TREND[r.trendKind].chip)}</a>{/if}</p>
+					<p class="worth"><b>{money(r.value, v.currency)}</b> <span class="muted">· {pct(r.sharePct)}</span>{#if r.dipOn}<a class="dipchip" href="/signals" title={r.dipWait ? tx('Докупать на падениях: после разворота вверх', 'Add on dips: after a turn up') : tx('Докупать на падениях: включено', 'Add on dips: on')}>{r.dipWait ? tx('докупка на падениях · после разворота', 'adds on dips · after a turn') : tx('докупка на падениях', 'adds on dips')}</a>{/if}{#if r.takeKind}<a class="dipchip" href="/signals" title={tx(...TAKE[r.takeKind].name)}>{tx(...TAKE[r.takeKind].chip)}</a>{/if}{#if r.trendKind}<a class="dipchip" href="/signals" title={tx(...TREND[r.trendKind].name)}>{tx(...TREND[r.trendKind].chip)}</a>{/if}</p>
 				</div>
 				{#if r.id !== 0}
 					<button class="budget" class:warn={state === 'over'} onclick={() => edit(r)} aria-label="{tx('Бюджет', 'Budget')}: {budgetText(r)}">
@@ -560,6 +560,12 @@
 
 		<label class="dipon"><input type="checkbox" bind:checked={e.dip} /> {tx('Докупать на падениях', 'Add on dips')} <HelpIcon topicKey="signals.dip" label={tx('докупка на падении', 'adding on dips')} /></label>
 		<p class="muted small">{tx('Купленное под эту стратегию проверяется каждый день: упало от максимума года на ступень — придёт сигнал «докупить» с количеством. Для долгосрочных акций и фондов; для спекуляций не включай.', 'What is held for this strategy is checked every day: a step down from the year\'s high brings a «buy more» signal with a quantity. For long-term shares and funds; leave it off for speculation.')}</p>
+
+		{#if e.dip}
+			<!-- owner 4.12.2026: the dip may wait for the fall to stop -->
+			<label class="dipon"><input type="checkbox" bind:checked={e.dipWait} /> {tx('Ждать разворота вверх', 'Wait for a turn up')} <HelpIcon topicKey="signals.dip" label={tx('докупка на падении', 'adding on dips')} /></label>
+			<p class="muted small">{e.dipWait ? tx('Ступень достигнута — в «Сигналах» она стоит как «жду разворота», а сигнал докупить приходит, когда цена два дня подряд закроется выше EMA50: падение остановилось. Дороже, чем на самом дне, зато не под падающий нож.', 'A step reached stands in «Signals» as «waiting for a turn», and the signal to add comes when the price has closed over EMA50 two days in a row: the fall has stopped. Dearer than the very bottom, but not under a falling knife.') : tx('Сейчас сигнал докупить приходит сразу, как ступень достигнута, — пока цена ещё падает. Включи, чтобы ждать остановки падения.', 'Now the signal to add comes as soon as a step is reached — while the price still falls. Turn it on to wait for the fall to stop.')}</p>
+		{/if}
 
 		<label class="muted small cap" for="stake">{tx('Забирать прибыль', 'Taking gains')} <HelpIcon topicKey="signals.take" label={tx('забрать прибыль', 'taking a gain')} /></label>
 		<select id="stake" class="in" bind:value={e.take}>

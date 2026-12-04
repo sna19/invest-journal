@@ -12,7 +12,9 @@
 	import type { PItem } from '#lib/portfolio/protection.js';
 	import type { DipSignal } from '#lib/server/dips.js';
 	import type { TakeSignal } from '#lib/server/takes.js';
-	import type { TrendSignal } from '#lib/server/trends.js';
+	import type { PickTrendSignal, TrendSignal } from '#lib/server/trends.js';
+	import PickGlyph from '#lib/PickGlyph.svelte';
+	import { flagColorName } from '#lib/flags.js';
 	import TrendingUp from '@lucide/svelte/icons/trending-up';
 	import TrendingDown from '@lucide/svelte/icons/trending-down';
 	import TvLink from '#lib/TvLink.svelte';
@@ -46,7 +48,7 @@
 		wait: ['Жди желаемой цены. Сигнал придёт сам (и пуш, если включён «Хочу купить» в уведомлениях).', 'Wait for the wanted price. The signal comes by itself (and a push, if «Want to buy» is on in the notifications).']
 	};
 	type Settings = { weekday: number; hour: number; maxIdeas: number; markets: ('US' | 'IL')[]; minTurnoverUsd: number; minPriceUsd: number; reportDays: number; maxWeightPct: number; dipEtf: number[]; dipStock: number[]; takeSteps: number[]; takeSwingPct: number; horizonMonths: number; minR: number };
-	let v = $state<{ run: string | null; ideas: Idea[]; day: { sell: Trade[]; review: Trade[]; soft: Soft[]; protect: PItem[]; takes: TakeSignal[]; trends: TrendSignal[]; dips: DipSignal[]; want: Want[] }; settings: Settings } | null>(null);
+	let v = $state<{ run: string | null; ideas: Idea[]; day: { sell: Trade[]; review: Trade[]; soft: Soft[]; protect: PItem[]; takes: TakeSignal[]; trends: TrendSignal[]; pickTrends: PickTrendSignal[]; dips: DipSignal[]; want: Want[] }; settings: Settings } | null>(null);
 	let keepFor = $state<string | null>(null);
 	let keepWhy = $state('');
 	let skipFor = $state<number | null>(null);
@@ -113,6 +115,8 @@
 			await load();
 		}
 	}
+	const pickHead = (x: PickTrendSignal) => `${x.turn.kind === 'return' ? tx('вернулась в тренд', 'back in the trend') : tx('разворот вверх', 'a turn up')} · ${x.turn.stage === 'early' ? tx('ранний сигнал', 'early') : tx('подтверждён', 'confirmed')}`;
+	const viaText = (x: PickTrendSignal) => x.via.map((v) => (v.kind === 'list' ? `«${v.label}»` : v.label ? `«${v.label}»` : tx(`${flagColorName(v.id, false)} флажок`, `the ${flagColorName(v.id, true)} flag`))).join(', ');
 	const turnHead = (x: TrendSignal) => `${x.turn.dir === 'up' ? tx('разворот вверх', 'a turn up') : tx('разворот вниз', 'a turn down')} · ${x.turn.stage === 'early' ? tx('ранний сигнал', 'early') : tx('подтверждён', 'confirmed')}`;
 	const turnNote = (x: TrendSignal) => `Смена тренда: разворот ${x.turn.dir === 'up' ? 'вверх' : 'вниз'} по EMA${x.lines[0]}/EMA${x.lines[1]} (${x.turn.stage === 'early' ? 'ранний сигнал' : 'подтверждён'})`;
 	const TURN_SCORE: [string, string] = ['квант-оценка бумаги красная: разворот цены не чинит слабый бизнес', 'the quant score is red: a turn of the price does not mend a weak business'];
@@ -246,9 +250,9 @@
 	</Fold>
 
 	<!-- owner 4.12.2026: «сигнал смены тренда — важное событие, покупаю я или продаю… сигнал будет на каждую из акций» -->
-	<Fold key="sig-trend" remind="signals.trend" title={`${tx('Смена тренда', 'A turn of the trend')} · ${v.day.trends.length}`} open={v.day.trends.length > 0}>
+	<Fold key="sig-trend" remind="signals.trend" title={`${tx('Смена тренда', 'A turn of the trend')} · ${v.day.trends.length + v.day.pickTrends.length}`} open={v.day.trends.length + v.day.pickTrends.length > 0}>
 		{#snippet aside()}<HelpIcon topicKey="signals.trend" label={tx('смена тренда', 'a turn of the trend')} />{/snippet}
-		{#if !v.day.trends.length}<p class="muted small">{tx('Свежих разворотов нет. Следятся бумаги стратегий, где выбрано правило «Смена тренда» («Стратегии» → правка стратегии).', 'No fresh turns. The securities of the strategies with a «Turn of the trend» rule are watched («Strategies» → edit a strategy).')}</p>{/if}
+		{#if !v.day.trends.length && !v.day.pickTrends.length}<p class="muted small">{tx('Свежих разворотов нет. Следятся купленные бумаги стратегий, где выбрано правило «Смена тренда» («Стратегии» → правка стратегии), и отмеченные — по флажку или списку, где включён «Сигнал разворота вверх» («Отмеченные»).', 'No fresh turns. Watched are the holdings of the strategies with a «Turn of the trend» rule («Strategies» → edit a strategy) and the picked — by a flag or a list with «A turn-up signal» on («Picked»).')}</p>{/if}
 		{#each v.day.trends as x (x.key)}
 			<div class="row turn" class:up={x.turn.dir === 'up'} class:off={x.add?.status === 'blocked'}>
 				<span class="srow">
@@ -293,6 +297,43 @@
 				{/if}
 			</div>
 		{/each}
+		<!-- the picked watched by a flag or a list: not bought yet — a turn up says «ready to be bought» -->
+		{#if v.day.pickTrends.length}<h3 class="sub">{tx('Отмеченные — готовы к покупке', 'The picked — ready to be bought')}</h3>{/if}
+		{#each v.day.pickTrends as x (x.key)}
+			<div class="row turn up">
+				<span class="srow">
+					<StarToggle id={x.securityId} symbol={x.symbol} origin="сигнал" />
+					<a href="/security/{x.securityId}"
+						><b>{x.symbol}</b> <b class="dir"><TrendingUp size={16} /> {pickHead(x)}</b> <span class="muted">· <PickGlyph id={x.securityId} size={12} flagOnly /> {viaText(x)} →</span></a
+					>
+					<SecurityMenu compact id={x.securityId} symbol={x.symbol} exchange={x.exchange} />
+					<TvLink exchange={x.exchange} symbol={x.symbol} />
+				</span>
+				<p class="stages" aria-label={tx('Этапы разворота', 'The stages of the turn')}>
+					<i class="hit" class:now={x.turn.stage === 'early'}>{tx('ранний', 'early')} · {d(x.turn.earlyAt)}</i>
+					<i class:hit={x.turn.stage === 'confirmed'} class:now={x.turn.stage === 'confirmed'}>{tx('подтверждён', 'confirmed')}{#if x.turn.confirmedAt}{' · '}{d(x.turn.confirmedAt)}{/if}</i>
+				</p>
+				<p class="facts">
+					{x.name} · {tx(`цена закрывается выше EMA${x.lines[1]} с`, `the price closes over EMA${x.lines[1]} since`)} {d(x.turn.since)} ({priceText(x.turn.sincePrice, x.priceUnit)}){#if x.turn.stage === 'confirmed'}; EMA{x.lines[0]} {tx('выше', 'is over')} EMA{x.lines[1]}{:else}; EMA{x.lines[0]} {tx('ещё не пересекла EMA', 'has not crossed EMA')}{x.lines[1]}{/if}.
+					{tx('Сейчас', 'Now')} {priceText(x.price, x.priceUnit)} · EMA{x.lines[0]} {priceText(x.fast, x.priceUnit)} · EMA{x.lines[1]} {priceText(x.slow, x.priceUnit)} ({x.gapPct > 0 ? '+' : ''}{x.gapPct.toLocaleString(loc())}% {tx('к линии', 'to the line')})
+				</p>
+				<p class="do ask">{x.turn.kind === 'return' ? tx('Откат внутри растущего тренда закончился — так начинается свинг-сделка. Перечитай, зачем отметил, и реши: стоп — за недавним минимумом.', 'A pullback within a rising trend is over — that is where a swing trade begins. Reread why you picked it and decide: the stop goes beyond the recent low.') : tx('Тренд развернулся вверх. Перечитай, зачем отметил: если причина жива — покупай по плану со стопом, а не «по рынку на радостях».', 'The trend has turned up. Reread why you picked it: if the reason is alive — buy by a plan with a stop, not «at the market for joy».')}</p>
+				{#if turnFor === x.key}
+					<input bind:value={turnWhy} placeholder={tx('Не покупаю, потому что…', 'I do not buy because…')} />
+					<div class="btns"><button class="primary" onclick={() => passTurn(x.key)}>{tx('Записать', 'Save')}</button><button class="ghost" onclick={() => (turnFor = null)}>{tx('Отмена', 'Cancel')}</button></div>
+				{:else}
+					<div class="btns">
+						{#if x.plannedPositionId}
+							<a class="primary" href="/position/{x.plannedPositionId}">{tx('К плану покупки', 'To the purchase plan')}</a>
+						{:else}
+							<a class="primary" href="/portfolio?add={x.securityId}&kind=plan_buy">{tx('Хочу купить — план', 'Want to buy — a plan')}</a>
+							<a class="ghost" href="/portfolio?add={x.securityId}&kind=buy">{tx('Купил', 'Bought')}</a>
+						{/if}
+						<button class="ghost" onclick={() => ((turnFor = x.key), (turnWhy = ''))}>{tx('Не покупаю — потому что…', 'Not buying — because…')}</button>
+					</div>
+				{/if}
+			</div>
+		{/each}
 	</Fold>
 
 	<Fold key="sig-review" remind="signals.screen" title={`${tx('Пересмотреть', 'Review')} · ${v.day.review.length + v.day.soft.length}`} open={v.day.review.length + v.day.soft.length > 0}>
@@ -313,11 +354,11 @@
 		{/each}
 	</Fold>
 
-	<Fold key="sig-dip" remind="signals.dip" title={`${tx('Докупить на падении', 'Add on a dip')} · ${v.day.dips.filter((x) => x.status !== 'blocked').length}`} open={v.day.dips.length > 0}>
+	<Fold key="sig-dip" remind="signals.dip" title={`${tx('Докупить на падении', 'Add on a dip')} · ${v.day.dips.filter((x) => x.status !== 'blocked' && x.status !== 'wait').length}`} open={v.day.dips.length > 0}>
 		{#snippet aside()}<HelpIcon topicKey="signals.dip" label={tx('докупка на падении', 'adding on a dip')} />{/snippet}
 		{#if !v.day.dips.length}<p class="muted small">{tx('Ни одна бумага не упала на ступень. Следятся только бумаги стратегий, где включено «Докупать на падениях» («Стратегии» → правка стратегии).', 'No security is a step down. Only the securities of the strategies with «Add on dips» on are watched («Strategies» → edit a strategy).')}</p>{/if}
 		{#each v.day.dips as x (x.key)}
-			<div class="row dip" class:off={x.status === 'blocked'}>
+			<div class="row dip" class:off={x.status === 'blocked' || x.status === 'wait'}>
 				<span class="srow">
 					<StarToggle id={x.securityId} symbol={x.symbol} origin="сигнал" />
 					<a href="/security/{x.securityId}?position={x.positionId}"><b>{x.symbol}</b> <b class="depth">−{x.depthPct.toLocaleString(loc(), { maximumFractionDigits: 1 })}%</b> {tx('от максимума года', 'from the year\'s high')} <span class="muted">· {x.portfolio} · {x.strategy} →</span></a>
@@ -325,7 +366,7 @@
 					<TvLink exchange={x.exchange} symbol={x.symbol} />
 				</span>
 				<p class="ladder" aria-label={tx('Ступени падения', 'Steps of the fall')}>
-					{#each x.steps as st (st)}<i class:hit={x.depthPct >= st} class:now={st === x.step}>−{st}%</i>{/each}
+					{#each x.steps as st (st)}<i class:hit={x.deepestPct >= st} class:now={st === x.step}>−{st}%</i>{/each}
 				</p>
 				<p class="facts">{tx('максимум', 'the high')} {priceText(x.peak, x.priceUnit)} ({d(x.peakDate)}) · {tx('сейчас', 'now')} {priceText(x.price, x.priceUnit)}{#if x.avgPrice !== null}{' · '}{tx('твоя средняя', 'your average')} {priceText(x.avgPrice, x.priceUnit)}{/if} · {tx('ступень с', 'the step since')} {d(x.since)}</p>
 				{#if x.status === 'buy'}
@@ -333,6 +374,8 @@
 					{#if x.caution === 'loss' && x.avgPrice}<p class="do warn">{tx('Позиция', 'The position is')} {Math.round((x.price / x.avgPrice - 1) * 100)}% {tx('от твоей цены. Сначала ответь себе: купил бы ты её сегодня? Если нет — это не докупка, а усреднение ошибки.', 'from your price. Answer first: would you buy it today? If not, this is not adding — it is averaging down a mistake.')}</p>{/if}
 				{:else if x.status === 'nocash'}
 					<p class="do warn">{tx('Время докупить, но в портфеле', 'Time to add, but the portfolio holds')} {money(x.cash, x.currency)} — {tx('на шаг нужно', 'the step takes')} {money(x.wanted, x.currency)}.</p>
+				{:else if x.status === 'wait'}
+					<p class="do muted"><b>{tx('Жду разворота вверх', 'Waiting for a turn up')}</b> — {tx('ступень достигнута, но падение не остановилось: цена', 'the step is reached, but the fall has not stopped: the price is')} {x.trend ? `${x.trend.gapPct > 0 ? '+' : ''}${x.trend.gapPct.toLocaleString(loc())}%` : ''} {tx('к EMA50', 'to EMA50')}{#if x.trend}{' '}({priceText(x.trend.slow, x.priceUnit)}){/if}. {tx('Когда цена два дня закроется выше — придёт сигнал докупить', 'When the price closes over it for two days — the signal to add comes:')} {x.qty.toLocaleString(loc())} {tx('шт.', 'sh.')} ≈ {money(x.amount, x.currency)}.</p>
 				{:else}
 					<p class="do muted">{tx('Не докупать', 'Do not add')}: {tx(...WHY[x.why ?? 'sell'])}.</p>
 				{/if}
@@ -340,7 +383,7 @@
 					<input bind:value={passWhy} placeholder={tx('Пропускаю, потому что…', 'I pass because…')} />
 					<div class="btns"><button class="primary" onclick={() => pass(x.key)}>{tx('Записать', 'Save')}</button><button class="ghost" onclick={() => (passFor = null)}>{tx('Отмена', 'Cancel')}</button></div>
 				{:else}
-					<div class="btns">{#if x.status !== 'blocked'}<a class="primary" href="/security/{x.securityId}?position={x.positionId}&do=buy{x.qty > 0 ? `&qty=${x.qty}` : ''}&note={encodeURIComponent(`Докупка на падении: ступень −${x.step}%`)}">{tx('К покупке', 'To the purchase')}{#if x.qty > 0}{' · '}{x.qty.toLocaleString(loc())} {tx('шт.', 'sh.')}{/if}</a>{/if}<button class="ghost" onclick={() => ((passFor = x.key), (passWhy = ''))}>{tx('Пропускаю — потому что…', 'I pass — because…')}</button></div>
+					<div class="btns">{#if x.status !== 'blocked' && x.status !== 'wait'}<a class="primary" href="/security/{x.securityId}?position={x.positionId}&do=buy{x.qty > 0 ? `&qty=${x.qty}` : ''}&note={encodeURIComponent(`Докупка на падении: ступень −${x.step}%`)}">{tx('К покупке', 'To the purchase')}{#if x.qty > 0}{' · '}{x.qty.toLocaleString(loc())} {tx('шт.', 'sh.')}{/if}</a>{/if}<button class="ghost" onclick={() => ((passFor = x.key), (passWhy = ''))}>{tx('Пропускаю — потому что…', 'I pass — because…')}</button></div>
 				{/if}
 			</div>
 		{/each}
@@ -488,6 +531,12 @@
 	}
 	.turn.up .dir {
 		color: var(--up);
+	}
+	.sub {
+		margin: var(--s3) 0 var(--s1, 4px);
+		font-size: var(--fs-s);
+		font-weight: 600;
+		color: var(--muted);
 	}
 	.stages {
 		display: flex;

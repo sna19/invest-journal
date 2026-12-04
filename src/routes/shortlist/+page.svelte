@@ -12,10 +12,13 @@
 	import { openComposer } from '#lib/journal/screen.svelte.js';
 	import Flag from '@lucide/svelte/icons/flag';
 	import IconButton from '#lib/IconButton.svelte';
+	import TrendMark from '#lib/TrendMark.svelte';
+	import TrendWatchPick from '#lib/TrendWatchPick.svelte';
+	import TrendingUp from '@lucide/svelte/icons/trending-up';
 	import { ACT } from '#lib/actions.js';
 	import { FLAGS, flagColorName, flagHex } from '#lib/flags.js';
 	import StarToggle from '#lib/StarToggle.svelte';
-	import { createList, deleteList, nameFlag, openListPicker, picked, renameList, setInList, setPicked } from '#lib/picked.svelte.js';
+	import { createList, deleteList, nameFlag, openListPicker, picked, renameList, setInList, setPicked, adoptPicked } from '#lib/picked.svelte.js';
 	import { showToast } from '#lib/toast.svelte.js';
 	import TopBar from '#lib/TopBar.svelte';
 	import Fold from '#lib/Fold.svelte';
@@ -42,7 +45,7 @@
 		const r = await fetch('/api/shortlist').then((x) => x.json()).catch(() => null);
 		items = r?.items ?? [];
 		// the page's answer is the store's too: the lists and the picked ids are the same everywhere
-		if (r) ((picked.lists = r.lists ?? []), (picked.ids = new Set((r.items as SetItem[]).map((x) => x.id))), (picked.loaded = true));
+		if (r) adoptPicked(r);
 		void scroll.restore();
 	}
 	onMount(load);
@@ -233,7 +236,7 @@
 				<li data-notes-host class:picked={selecting && sel.includes(it.id)}>
 					{#if selecting}<button class="cb" role="checkbox" aria-checked={sel.includes(it.id)} aria-label="{tx('Выбрать', 'Choose')} {it.symbol}" onclick={() => toggleSel(it.id)}>{#if sel.includes(it.id)}<Check size={16} />{/if}</button>{/if}
 					<a class="row" href="/security/{it.id}" onclick={(e) => selecting && (e.preventDefault(), toggleSel(it.id))}>
-						<span class="who"><b>{it.symbol}</b><ScoreDot id={it.id} /><Marks id={it.id} not={['flag']} /> <span class="muted small">{it.name}</span><span class="muted small block">{it.sector ? sectorName(it.sector, tx) : ''}{it.origin ? ` · ${it.origin}` : ''}</span></span>
+						<span class="who"><b>{it.symbol}</b><ScoreDot id={it.id} /><Marks id={it.id} not={['flag']} /><TrendMark trend={it.trend} /> <span class="muted small">{it.name}</span><span class="muted small block">{it.sector ? sectorName(it.sector, tx) : ''}{it.origin ? ` · ${it.origin}` : ''}</span></span>
 						<span class="vals"><b>{price(it)}</b><span class="small" class:up={(it.dayPct ?? 0) > 0} class:down={(it.dayPct ?? 0) < 0}>{pct(it.dayPct)}</span>{#if it.flag && it.sinceFlagPct !== null && it.sinceFlagPct !== undefined}<span class="small muted" title={tx('С того дня, как поднят флажок', 'Since the day the flag was raised')}>{tx('с флажка', 'since the flag')} {pct(it.sinceFlagPct)}</span>{/if}</span>
 					</a>
 					{#if !selecting}<span class="side"><SecurityMenu id={it.id} symbol={it.symbol} exchange={it.exchange} /><TvLink exchange={it.exchange} symbol={it.symbol} /><StarToggle id={it.id} symbol={it.symbol} /></span>{/if}
@@ -268,7 +271,7 @@
 					<span class="lbl">{tx('Флажки', 'Flags')} <HelpIcon topicKey="shortlist.flags" label={tx('флажки', 'flags')} /></span>
 					<button class:on={!flag} aria-pressed={!flag} onclick={() => ((flag = ''), (flagNaming = false), keep())}>{tx('Все', 'All')}</button>
 					{#each FLAGS.filter((f) => flagCounts[f]) as f (f)}
-						<button class:on={flag === f} aria-pressed={flag === f} title={flagLabel(f)} onclick={() => ((flag = flag === f ? '' : f), (flagNaming = false), keep())}><span style:color={flagHex(f)}><Flag size={14} fill="currentColor" /></span>{#if picked.flagNames[f]}{picked.flagNames[f]}{/if} <small>{flagCounts[f]}</small></button>
+						<button class:on={flag === f} aria-pressed={flag === f} title={flagLabel(f)} onclick={() => ((flag = flag === f ? '' : f), (flagNaming = false), keep())}><span style:color={flagHex(f)}><Flag size={14} fill="currentColor" /></span>{#if picked.flagNames[f]}{picked.flagNames[f]}{/if} <small>{flagCounts[f]}</small>{#if picked.trendWatch[`flag:${f}`]}<TrendingUp size={13} />{/if}</button>
 					{/each}
 					<button class:on={flag === 'none'} aria-pressed={flag === 'none'} onclick={() => ((flag = flag === 'none' ? '' : 'none'), keep())}>{tx('без флажка', 'no flag')}</button>
 				</div>
@@ -282,6 +285,7 @@
 						</form>
 					{:else}
 						<div class="tools"><span class="muted small">{flagLabel(flag)}</span><IconButton icon={ACT.edit} label={tx('Что значит этот флажок — назвать', 'What this flag means — name it')} onclick={() => ((flagMeaning = picked.flagNames[flag] ?? ''), (flagNaming = true))} /></div>
+						<TrendWatchPick target="flag:{flag}" />
 					{/if}
 				{/if}
 			{/if}
@@ -289,7 +293,7 @@
 				<span class="lbl">{tx('Списки', 'Lists')} <HelpIcon topicKey="shortlist.lists" label={tx('списки отмеченных', 'lists of the picked')} /></span>
 				{#if picked.lists.length}<button class:on={!curList} aria-pressed={!curList} onclick={() => ((listId = 0), keep())}>{tx('Все', 'All')} <small>{items.length}</small></button>{/if}
 				{#each picked.lists as l (l.id)}
-					<button class:on={listId === l.id} aria-pressed={listId === l.id} onclick={() => ((listId = listId === l.id ? 0 : l.id), keep())}>{l.name} <small>{l.ids.length}</small></button>
+					<button class:on={listId === l.id} aria-pressed={listId === l.id} onclick={() => ((listId = listId === l.id ? 0 : l.id), keep())}>{l.name} <small>{l.ids.length}</small>{#if picked.trendWatch[`list:${l.id}`]}<TrendingUp size={13} />{/if}</button>
 				{/each}
 				<button class="dashed" onclick={() => ((naming = 'new'), (listName = ''))}><Plus size={14} /> {tx('Список', 'List')}</button>
 				<button class="sel" class:on={selecting} aria-pressed={selecting} onclick={() => (selecting ? endSelect() : (selecting = true))}><ListChecks size={15} /> {selecting ? tx('Готово', 'Done') : tx('Выбрать', 'Choose')}</button>
@@ -312,6 +316,7 @@
 					<IconButton framed icon={ACT.edit} label={tx('Переименовать список', 'Rename the list')} onclick={() => ((naming = 'rename'), (listName = curList!.name))} />
 					<IconButton framed icon={ACT.delete} tone="danger" label={tx('Удалить список', 'Delete the list')} onclick={dropList} />
 				</div>
+				<TrendWatchPick target="list:{curList.id}" />
 				{#if !curList.ids.length}<p class="muted none">{tx('Список пуст. Добавить бумагу: подержи палец на ★ или открой «⋯» → «В список…»; несколько сразу — кнопкой «Выбрать».', 'The list is empty. To add a security: hold a finger on ★ or open «⋯» → «To a list…»; several at once — with «Choose».')}</p>{/if}
 			{/if}
 			{#if selecting}

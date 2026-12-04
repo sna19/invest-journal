@@ -7,7 +7,7 @@ import { signals, type Signal, type SignalKind } from './discipline.js';
 import { InputError } from './journal.js';
 import { dipMessage, dipSignals } from './dips.js';
 import { takeMessage, takeSignals } from './takes.js';
-import { trendMessage, trendSignals } from './trends.js';
+import { pickTrendMessage, pickTrendSignals, trendMessage, trendSignals } from './trends.js';
 import { decemberTax, ensureTaxReminder } from './taxYear.js';
 import type { Errors } from '../hypothesis.js';
 
@@ -175,11 +175,15 @@ export async function sendSignals(app: Database.Database, market: Database.Datab
 	let n = 0;
 	for (const s of signals(app, market, today)) if (kinds.has(s.kind === 'entry_broken' || s.kind === 'decide' ? 'entry' : s.kind) && (await notifyOnce(app, keyOf(s), messageOf(s), send))) n++;
 	// a dip to buy: each step of a fall once (its key names the step and the peak)
-	if (kinds.has('dip')) for (const d of dipSignals(app, market, today)) if (d.status !== 'blocked' && (await notifyOnce(app, d.key, dipMessage(d), send))) n++;
+	if (kinds.has('dip')) for (const d of dipSignals(app, market, today)) if (d.status !== 'blocked' && d.status !== 'wait' && (await notifyOnce(app, d.key, dipMessage(d), send))) n++;
 	// a gain to take: each step of a ladder, a target, a strategy over its budget (a quarter) — once
 	if (kinds.has('take')) for (const t of takeSignals(app, market, today)) if (await notifyOnce(app, t.key, takeMessage(t), send)) n++;
 	// a turn of the trend: each of its stages once (the key carries the stage)
-	if (kinds.has('trend')) for (const t of trendSignals(app, market, today)) if (await notifyOnce(app, t.key, trendMessage(t), send)) n++;
+	if (kinds.has('trend')) {
+		for (const t of trendSignals(app, market, today)) if (await notifyOnce(app, t.key, trendMessage(t), send)) n++;
+		// …and of a picked security watched by its flag or list: ready to be bought
+		for (const t of pickTrendSignals(app, market, today)) if (await notifyOnce(app, t.key, pickTrendMessage(t), send)) n++;
+	}
 	// December's tax steps (owner 3.12.2026: «мне нужно напоминание в последний месяц»): on the month's first days and again from the 15th
 	if (kinds.has('tax')) {
 		const d = decemberTax(app, market, today);

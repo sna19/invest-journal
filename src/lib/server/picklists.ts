@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3';
 import { isFlag } from '../flags.js';
+import { isTrendSpeed, type TrendSpeed } from '../trend.js';
 import { InputError } from './journal.js';
 
 /**
@@ -57,6 +58,8 @@ export function renamePickList(app: Database.Database, id: number, name: unknown
 export function deletePickList(app: Database.Database, id: number) {
 	exists(app, id);
 	app.transaction(() => {
+		// its watch of the trend goes with it
+		if (trendWatches(app)[`list:${id}`]) setTrendWatch(app, `list:${id}`, null);
 		app.prepare('delete from pick_list_items where list_id = ?').run(id);
 		app.prepare('delete from pick_lists where id = ?').run(id);
 	})();
@@ -120,3 +123,29 @@ export function nameFlag(app: Database.Database, flag: unknown, name: unknown) {
 	app.prepare(`insert into user_settings (key, value, updated_at) values ('flag_names', ?, ?) on conflict (key) do update set value = excluded.value, updated_at = excluded.updated_at`).run(JSON.stringify(all), new Date().toISOString());
 }
 
+// ── the trend watched for a flag or a list ─────────────────────────────────────────────────────────────────
+
+/**
+ * Whose trend is watched among the picked (owner 4.12.2026: «сигналы определить я должен в избранных… и тогда сигнал
+ * будет на каждую из акций»): a flag of a colour or a list, each with the speed its turn is judged by —
+ * { 'flag:green': 'swing', 'list:3': 'long' }. Not all the picked: most of them are only looked at.
+ */
+export function trendWatches(app: Database.Database): Record<string, TrendSpeed> {
+	try {
+		const v = JSON.parse((app.prepare(`select value from user_settings where key = 'trend_watch'`).get() as { value: string } | undefined)?.value ?? '{}');
+		return Object.fromEntries(Object.entries(v).filter(([k, x]) => /^(flag:[a-z]+|list:\d+)$/.test(k) && isTrendSpeed(x))) as Record<string, TrendSpeed>;
+	} catch {
+		return {};
+	}
+}
+export function setTrendWatch(app: Database.Database, key: unknown, speed: unknown) {
+	const k = String(key ?? '');
+	const m = /^(flag|list):(.+)$/.exec(k);
+	if (!m || (m[1] === 'flag' ? !isFlag(m[2]) : !app.prepare('select 1 from pick_lists where id = ?').get(Number(m[2])))) throw new InputError({ form: 'Нет такого флажка или списка' });
+	if (speed !== null && speed !== '' && !isTrendSpeed(speed)) throw new InputError({ form: 'Нет такого правила тренда' });
+	const all = trendWatches(app);
+	if (speed) all[k] = speed as TrendSpeed;
+	else delete all[k];
+	app.prepare(`insert into user_settings (key, value, updated_at) values ('trend_watch', ?, ?) on conflict (key) do update set value = excluded.value, updated_at = excluded.updated_at`).run(JSON.stringify(all), new Date().toISOString());
+	return all;
+}

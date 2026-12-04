@@ -9,6 +9,7 @@
 - **Raise one.** Tap the star ☆ — the security is picked (★). Tap again (or hold) — the choice opens: a star without a flag, six flags, the lists and «Unpick». Choose a colour.
 - **Name a colour.** In the same sheet under the flags — «Name it»: a word or two on what this colour means. The name is the same for every security with this flag and shows in the hint.
 - **Walk through what you watch.** «Picked» → the row «Flags»: tap a colour — only its securities stay, with the price, the day and the change **since the flag** — what the price has done since the day you raised it. «Group → by flags» shows all the colours as a tree.
+- **A turn-up signal.** Choose a colour in the row «Flags» — under it stands a switch: «not watched», «swing — EMA20/50», «long-term — EMA50/200». Turn it on — and a turn up of the trend of each security with this flag comes to «Signals» and as a push: «waits for a turn» stops being a thing to remember yourself. The arrow in a security's row shows where its trend stands now.
 - **Change the state.** The security is ripe — change the colour (say, from «waiting» to «ready»). The count «since the flag» starts anew.
 - **Why and how** — a diary entry: the notebook button by the security in a list, or «⋯ → Write to the diary».
 - **Take it off.** In the same sheet: a star without a flag — back to the plain mark; «Unpick» — the security leaves the picked altogether (and its lists).

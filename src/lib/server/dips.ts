@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3';
 import { israelDate, type Errors } from '../hypothesis.js';
+import { TREND_RULE, trendOf, type TrendView } from '../trend.js';
 import { addGuard } from './addGuard.js';
 import { addEntry } from './diary.js';
 import { InputError } from './journal.js';
@@ -27,6 +28,9 @@ import { listStrategies, strategiesFor } from './strategies.js';
  *   and to the position's ceiling. A share that stands 20% and more under the owner's own price is not held back,
  *   but the signal says so: the question «would I buy it today?» comes before adding.
  *
+ * - a strategy may wait for the fall to stop («ждать разворота вверх», off unless chosen): a step reached is then
+ *   shown as waiting until the price has settled back over EMA50, and says «buy» — and sends its notification — then.
+ *
  * The app only says «now» and «how much»; nothing is bought by itself.
  */
 export interface DipSignal {
@@ -46,6 +50,8 @@ export interface DipSignal {
 	/** the steps of this security, and how deep it is now, % below the peak */
 	steps: number[];
 	depthPct: number;
+	/** the deepest the fall has been since the peak (the same as `depthPct` unless the strategy waits for a turn) */
+	deepestPct: number;
 	peak: number;
 	peakDate: string;
 	/** the day the step was first reached */
@@ -61,8 +67,9 @@ export interface DipSignal {
 	amount: number;
 	/** the average price after it */
 	newAvg: number | null;
-	/** buy — go; nocash — the money in the portfolio is not enough for one share; blocked — do not add, `why` says it */
-	status: 'buy' | 'nocash' | 'blocked';
+	/** buy — go; nocash — the money in the portfolio is not enough for one share; blocked — do not add, `why` says it;
+	 *  wait — the strategy buys a dip only when the fall has stopped, and it has not yet (`trend` says where it stands) */
+	status: 'buy' | 'nocash' | 'blocked' | 'wait';
 	/** blocked: sell | score | weight */
 	why: 'sell' | 'score' | 'weight' | null;
 	/** a single share deep under the owner's own price (−20% and more): «купил бы сегодня?» comes before adding */
@@ -72,6 +79,8 @@ export interface DipSignal {
 	/** the money of the security's currency in the portfolio, and what the full step would take */
 	cash: number;
 	wanted: number;
+	/** where the strategy waits for a turn: the price against EMA50 — the state of the fast trend and the gap, % */
+	trend: { state: TrendView['state']; gapPct: number; slow: number } | null;
 }
 
 const YEAR = 252;
@@ -90,7 +99,7 @@ export function peakOf(bars: { date: string; close: number }[]) {
 export const addPctOf = (step: number, fund: boolean) => (fund ? step : step / 2);
 
 export function dipSignals(app: Database.Database, market: Database.Database, today = israelDate()): DipSignal[] {
-	const on = new Map(listStrategies(app).filter((s) => s.dipOn).map((s) => [s.id, s.name]));
+	const on = new Map(listStrategies(app).filter((s) => s.dipOn).map((s) => [s.id, s]));
 	if (!on.size) return [];
 	const st = readSignalSettings(app);
 	const skipped = new Set((app.prepare('select key from dip_skips').all() as { key: string }[]).map((x) => x.key));
@@ -115,7 +124,13 @@ export function dipSignals(app: Database.Database, market: Database.Database, to
 			const sec = secQ.get(p.securityId) as { type: string; exchange: string } | undefined;
 			const fund = sec?.type === 'etf';
 			const steps = fund ? st.dipEtf : st.dipStock;
-			const reached = steps.filter((x) => depthPct >= x);
+			// where the strategy waits for the fall to stop, the step is the deepest one the fall has reached since the
+			// peak — by the time the price turns up it stands higher than its low; but a price that has come most of
+			// the way back (under half of the first step) is no dip any more
+			const waits = on.get(held.id as number)!.dipWait;
+			const deepestPct = waits ? Math.max(depthPct, ...top.after.map((b) => (1 - b.close / top.peak) * 100)) : depthPct;
+			if (waits && depthPct < steps[0] / 2) continue;
+			const reached = steps.filter((x) => deepestPct >= x);
 			if (!reached.length) continue;
 			// the deepest step reached speaks — unless a purchase was made since it was reached, or it was passed:
 			// either answers it and every shallower step; the next word comes at the next, deeper step
@@ -125,7 +140,24 @@ export function dipSignals(app: Database.Database, market: Database.Database, to
 			if ((lastBuy && lastBuy >= since) || skipped.has(`dip|${p.id}|${step}|${top.peakDate}`)) continue;
 			const addPct = addPctOf(step, fund);
 			const wantedQty = Math.max(1, Math.round((p.qty * addPct) / 100));
-			const { qty, amount, status, why, cut, cash, wanted } = guard(v, p, wantedQty, fund);
+			const g = guard(v, p, wantedQty, fund);
+			const { why, cut, cash, wanted } = g;
+			let { qty, amount, status }: { qty: number; amount: number; status: DipSignal['status'] } = g;
+			// 4.12.2026 (owner: the dip may wait for a turn up): where the strategy says so, a step reached is bought only
+			// when the fall has stopped — the price has settled back over EMA50 (the fast lines of lib/trend.ts);
+			// until then the step is shown as waiting, with the quantity it will ask for
+			let trend: DipSignal['trend'] = null;
+			if (waits && status !== 'blocked') {
+				const t = trendOf(barsOf(market, p.securityId, TREND_RULE.swing.bars), 'swing');
+				if (t) {
+					trend = { state: t.state, gapPct: Math.round(t.gapPct * 10) / 10, slow: Math.round(t.slow * 100) / 100 };
+					if (t.state !== 'up' && t.state !== 'early_up') {
+						status = 'wait';
+						qty = wantedQty;
+						amount = wanted;
+					}
+				}
+			}
 			out.push({
 				key: `dip|${p.id}|${step}|${top.peakDate}`,
 				positionId: p.id,
@@ -135,11 +167,12 @@ export function dipSignals(app: Database.Database, market: Database.Database, to
 				portfolioId: port.id,
 				portfolio: port.name,
 				strategyId: held.id as number,
-				strategy: on.get(held.id as number) ?? '',
+				strategy: on.get(held.id as number)?.name ?? '',
 				fund,
 				step,
 				steps,
 				depthPct: Math.round(depthPct * 10) / 10,
+				deepestPct: Math.round(deepestPct * 10) / 10,
 				peak: top.peak,
 				peakDate: top.peakDate,
 				since,
@@ -157,11 +190,12 @@ export function dipSignals(app: Database.Database, market: Database.Database, to
 				caution: !fund && p.avgPrice !== null && p.avgPrice > 0 && p.lastPrice / p.avgPrice - 1 <= -0.2 ? 'loss' : null,
 				cut,
 				cash,
-				wanted
+				wanted,
+				trend
 			});
 		}
 	}
-	const rank = { buy: 0, nocash: 1, blocked: 2 };
+	const rank = { buy: 0, nocash: 1, wait: 2, blocked: 3 };
 	return out.sort((a, b) => rank[a.status] - rank[b.status] || b.depthPct - a.depthPct);
 }
 

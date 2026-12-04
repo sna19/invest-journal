@@ -5,7 +5,8 @@ import { dayList } from './ideas.js';
 import { InputError } from './journal.js';
 import { addCash, addEvent, createPortfolio } from './portfolio.js';
 import { assignStrategy, listStrategies, saveStrategy } from './strategies.js';
-import { securityTrend, skipTrend, trendMessage, trendSignals } from './trends.js';
+import { createPickList, deletePickList, nameFlag, setFlag, setInPickList, setTrendWatch, trendWatches } from './picklists.js';
+import { pickTrendMessage, pickTrendSignals, securityTrend, skipPickTrend, skipTrend, trendMessage, trendSignals } from './trends.js';
 
 const NOW = new Date('2026-12-04T15:00:00Z');
 const day = (i: number) => new Date(Date.UTC(2025, 0, 1) + i * 86_400_000).toISOString().slice(0, 10);
@@ -150,3 +151,53 @@ describe('a turn of the trend as a strategy\'s tactic', () => {
 		expect(t.long).toBeNull(); // not enough history for the slow lines
 	});
 });
+describe('a turn up of a picked security', () => {
+	it('is watched by a flag or a list the owner chose, at its speed; what is held is left to its strategy', () => {
+		const s = setup({ UP: TURN_UP, BACK: [...ramp(150, 100, 200), 170, 171, 205, 206], HELD: TURN_UP, PLAIN: TURN_UP });
+		expect(pickTrendSignals(s.app, s.market, s.today)).toEqual([]);
+		setFlag(s.app, s.ids.UP, 'green');
+		setFlag(s.app, s.ids.HELD, 'green');
+		setFlag(s.app, s.ids.PLAIN, 'red');
+		const list = createPickList(s.app, 'Свинг-кандидаты', [s.ids.BACK]);
+		// picked, flagged, listed — and not watched until asked
+		expect(pickTrendSignals(s.app, s.market, s.today)).toEqual([]);
+		expect(() => setTrendWatch(s.app, 'flag:pink', 'long')).toThrow(InputError);
+		expect(() => setTrendWatch(s.app, 'list:999', 'long')).toThrow(InputError);
+		expect(() => setTrendWatch(s.app, 'flag:green', 'fast')).toThrow(InputError);
+		nameFlag(s.app, 'green', 'ждёт разворота');
+		setTrendWatch(s.app, 'flag:green', 'long');
+		setTrendWatch(s.app, `list:${list}`, 'swing');
+		expect(trendWatches(s.app)).toEqual({ 'flag:green': 'long', [`list:${list}`]: 'swing' });
+		const long = saveStrategy(s.app, { name: 'Долгосрочные акции', trendKind: 'long' });
+		s.buy('HELD', 10, long);
+		const got = pickTrendSignals(s.app, s.market, s.today);
+		// UP by the flag at the long speed (a reversal); BACK by the list at the swing speed (a return to the trend);
+		// HELD is its strategy's business, PLAIN's flag is not watched
+		expect(got.map((x) => [x.symbol, x.speed, x.turn.kind, x.turn.stage])).toEqual([
+			['BACK', 'swing', 'return', 'confirmed'],
+			['UP', 'long', 'reversal', 'early']
+		]);
+		expect(got[1]).toMatchObject({ lines: [50, 200], via: [{ kind: 'flag', id: 'green', label: 'ждёт разворота' }], plannedPositionId: null });
+		expect(got[1].key).toBe(`trendp|${s.ids.UP}|long|${got[1].turn.since}|early`);
+		expect(dayList(s.app, s.market, s.today).pickTrends.map((x) => x.symbol)).toEqual(['BACK', 'UP']);
+		expect(pickTrendMessage(got[1]).title).toBe('UP: разворот вверх — ранний сигнал');
+		expect(pickTrendMessage(got[0]).title).toBe('BACK: вернулась в тренд — подтверждён');
+		// watched at both speeds, a security still speaks once — and names both ways it is watched
+		setInPickList(s.app, list, [s.ids.UP], true);
+		const both = pickTrendSignals(s.app, s.market, s.today).filter((x) => x.symbol === 'UP');
+		expect(both).toHaveLength(1);
+		expect(both[0].via.map((v) => v.kind).sort()).toEqual(['flag', 'list']);
+		setInPickList(s.app, list, [s.ids.UP], false);
+		// passed with a reason: into the diary of the security
+		expect(() => skipPickTrend(s.app, s.market, got[1].key, '')).toThrow(InputError);
+		skipPickTrend(s.app, s.market, got[1].key, 'дорого, жду отчёта');
+		expect(pickTrendSignals(s.app, s.market, s.today).map((x) => x.symbol)).toEqual(['BACK']);
+		expect(listEntries(s.app, s.market, {}).items[0].html).toContain('Разворот вверх UP (ранний) — не покупаю: дорого, жду отчёта');
+		// the watch is taken off; a deleted list takes its watch with it
+		setTrendWatch(s.app, 'flag:green', null);
+		deletePickList(s.app, list);
+		expect(trendWatches(s.app)).toEqual({});
+		expect(pickTrendSignals(s.app, s.market, s.today)).toEqual([]);
+	});
+});
+

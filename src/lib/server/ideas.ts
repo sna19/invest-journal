@@ -17,7 +17,7 @@ import { planOf } from './discipline.js';
 import { marketView, portfolioView, setAuto } from './portfolio.js';
 import { dipSignals } from './dips.js';
 import { takeSignals, takeWatcher } from './takes.js';
-import { trendSignals, trendWatcher } from './trends.js';
+import { pickTrendSignals, trendSignals, trendWatcher } from './trends.js';
 
 /**
  * T-035 «Сигналы» (owner, 27.11.2026: «превратить это в систему… сигналы покупки или продажи… начнём с единиц»). The
@@ -440,7 +440,7 @@ export function dayList(app: Database.Database, market: Database.Database, today
 			}
 	}
 	// 3.12.2026: «докупить на падении» — what is held for a strategy with that tactic and has fallen a step
-	return { sell, review, soft, protect, takes, trends, dips: dipSignals(app, market, today), want: wantList(app, market, live, today), settings: st };
+	return { sell, review, soft, protect, takes, trends, pickTrends: pickTrendSignals(app, market, today), dips: dipSignals(app, market, today), want: wantList(app, market, live, today), settings: st };
 }
 
 /**

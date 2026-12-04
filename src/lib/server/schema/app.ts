@@ -310,6 +310,8 @@ export const strategies = sqliteTable('strategies', {
 	note: text(),
 	/** 3.12.2026: the tactic «докупать на падениях» — what is held for this strategy is watched for dips (lib/server/dips.ts) */
 	dipOn: integer().notNull().default(0),
+	/** 4.12.2026: a step of a dip waits for the fall to stop — the price settled back over EMA50 — before it says «buy» */
+	dipWait: integer().notNull().default(0),
 	/** 3.12.2026: the tactic «забирать прибыль» — ladder | swing | rebalance | null (lib/server/takes.ts) */
 	takeKind: text(),
 	/** 4.12.2026: the tactic «смена тренда» — long (EMA50/200: add on a turn up) | swing (EMA20/50: leave on a turn down) | null (lib/trend.ts) */

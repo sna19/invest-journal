@@ -11,29 +11,39 @@ export interface PickList {
 	ids: number[];
 }
 /** `version` grows on every change made here: a screen that shows the picked reloads on it */
-export const picked = $state<{ ids: Set<number>; lists: PickList[]; flags: Record<number, string>; flagNames: Record<string, string>; loaded: boolean; version: number }>({
+export const picked = $state<{ ids: Set<number>; lists: PickList[]; flags: Record<number, string>; flagNames: Record<string, string>; trendWatch: Record<string, 'long' | 'swing'>; loaded: boolean; version: number }>({
 	ids: new Set(),
 	lists: [],
 	// 4.12.2026: the star's colour — a flag of one of six colours, and what each colour means to the owner
 	flags: {},
 	flagNames: {},
+	trendWatch: {},
 	loaded: false,
 	version: 0
 });
 let asking: Promise<void> | null = null;
 
+/**
+ * The answer of GET /api/shortlist becomes the store — whoever asked for it (the store itself or the «Отмеченные»
+ * screen): the ids, the lists, the flags with their names, the watches. All of it or none: a store marked as loaded
+ * with a part missing is not asked again, and what is missing never comes (the flags did not show on «Отмеченные»
+ * opened first — 4.12.2026).
+ */
+export function adoptPicked(j: { items?: { id: number; flag?: string | null }[]; lists?: PickList[]; flagNames?: Record<string, string>; trendWatch?: Record<string, 'long' | 'swing'> }) {
+	const items = j.items ?? [];
+	picked.ids = new Set(items.map((x) => x.id));
+	picked.lists = j.lists ?? [];
+	picked.flags = Object.fromEntries(items.filter((x) => x.flag).map((x) => [x.id, x.flag!]));
+	picked.flagNames = j.flagNames ?? {};
+	picked.trendWatch = j.trendWatch ?? {};
+	picked.loaded = true;
+}
+
 export function wantPicked(again = false) {
 	if ((picked.loaded && !again) || asking) return;
 	asking = fetch('/api/shortlist')
 		.then((r) => (r.ok ? r.json() : null))
-		.then((j) => {
-			if (!j) return;
-			picked.ids = new Set(((j.items ?? []) as { id: number }[]).map((x) => x.id));
-			picked.lists = j.lists ?? [];
-			picked.flags = Object.fromEntries(((j.items ?? []) as { id: number; flag?: string | null }[]).filter((x) => x.flag).map((x) => [x.id, x.flag!]));
-			picked.flagNames = j.flagNames ?? {};
-			picked.loaded = true;
-		})
+		.then((j) => j && adoptPicked(j))
 		.catch(() => {})
 		.finally(() => (asking = null));
 }
@@ -97,6 +107,13 @@ export async function setFlag(ids: number[], flag: string | null) {
 	picked.ids = new Set([...picked.ids, ...ids]);
 	for (const id of ids) await fetch('/api/shortlist', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ securityId: id, flag }) }).catch(() => null);
 	picked.version++;
+}
+/** the trend watched for a flag («flag:green») or a list («list:3»): 'long' | 'swing' | null — not watched */
+export async function setTrendWatch(key: string, trend: 'long' | 'swing' | null) {
+	const r = await fetch('/api/shortlist', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ watch: key, trend }) }).catch(() => null);
+	const j = await r?.json().catch(() => null);
+	if (r?.ok) ((picked.trendWatch = j.trendWatch ?? {}), picked.version++);
+	return r?.ok ?? false;
 }
 export async function nameFlag(flag: string, name: string) {
 	const r = await fetch('/api/shortlist', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ flag, name }) }).catch(() => null);
