@@ -86,6 +86,17 @@ export function setPeers(market: Database.Database, id: number, symbols: string 
 			.run(`news_peers:${id}`, symbols.toUpperCase().replace(/[^A-Z0-9.,]/g, ''));
 }
 
+/**
+ * A page that is not news (4.12.2026, seen once the news of many securities stood in one feed): a quote page, a chart
+ * page, an option contract — the search feeds return them among the articles. Not stored, and not shown where stored.
+ */
+export const isQuotePage = (title: string) =>
+	/\b[A-Z]{1,6}\d{6}[CP]\d{8}\b/.test(title) ||
+	/\b\d{1,5}\.\d{3} (call|put)\b/i.test(title) ||
+	/stock price, news, quote (and|&) history/i.test(title) ||
+	/interactive stock chart/i.test(title) ||
+	/stock quote,? price and forecast/i.test(title);
+
 /** stores the items, merging duplicates by link and by title within two days; links each to the security */
 export function storeItems(market: Database.Database, items: FeedItem[], provider: string, securityId: number, role: Role, now = new Date()) {
 	const byUrl = market.prepare('select id from news_items where url = ?');
@@ -98,7 +109,7 @@ export function storeItems(market: Database.Database, items: FeedItem[], provide
 	market.transaction(() => {
 		for (const it of items) {
 			const key = titleKey(it.title);
-			if (key.length < 8) continue;
+			if (key.length < 8 || isQuotePage(it.title)) continue;
 			const t = Date.parse(it.publishedAt);
 			const from = new Date(t - 2 * 86_400_000).toISOString();
 			const to = new Date(t + 2 * 86_400_000).toISOString();
@@ -229,7 +240,7 @@ export function listNews(market: Database.Database, id: number, days = 30, now =
 			  where l.security_id = ? and n.published_at >= ? group by n.id order by n.published_at desc limit 400`
 		)
 		.all(id, from) as (Omit<NewsRow, 'roles'> & { roles: string })[];
-	return rows.map((r) => ({ ...r, roles: [...new Set(r.roles.split(','))] as Role[] }));
+	return rows.filter((r) => !isQuotePage(r.title)).map((r) => ({ ...r, roles: [...new Set(r.roles.split(','))] as Role[] }));
 }
 
 // ── the day move split ─────────────────────────────────────────────────────────

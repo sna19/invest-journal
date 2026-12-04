@@ -10,6 +10,7 @@ import ListChecks from '@lucide/svelte/icons/list-checks';
 import Filter from '@lucide/svelte/icons/filter';
 import Earth from '@lucide/svelte/icons/earth';
 import ChartLine from '@lucide/svelte/icons/chart-line';
+import Rss from '@lucide/svelte/icons/rss';
 import Star from '@lucide/svelte/icons/star';
 import Database from '@lucide/svelte/icons/database';
 import Shapes from '@lucide/svelte/icons/shapes';
@@ -35,6 +36,8 @@ export interface MoreItem {
 export const MORE_ITEMS: MoreItem[] = [
 	{ href: '/signals', icon: Radar, label: () => tx('Сигналы', 'Signals') },
 	{ href: '/journal', icon: BookOpen, label: () => tx('Дневник', 'Diary') },
+	// 4.12.2026: the news of everything followed, in one place
+	{ href: '/news', icon: Rss, label: () => tx('Новости', 'News') },
 	{ href: '/tags', icon: Tags, label: () => tx('Теги', 'Tags') },
 	{ href: '/review', icon: Scale, label: () => tx('Честный разбор', 'Honest review') },
 	{ href: '/strategies', icon: ChartPie, label: () => tx('Стратегии', 'Strategies') },

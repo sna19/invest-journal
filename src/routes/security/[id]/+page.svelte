@@ -748,6 +748,8 @@
 			<div class="newsbar">
 				<button class="primary" disabled={newsBusy} onclick={() => loadNews('POST')}>{newsBusy ? tx('Собираю…', 'Collecting…') : tx('Что происходит?', 'What is going on?')}</button>
 				{#if news.fetchedAt}<span class="muted small">{tx('собрано', 'collected')} {ago(news.fetchedAt)} {tx('назад', 'ago')}</span>{/if}
+				<!-- 4.12.2026: the same news among everything followed -->
+				<a class="small allnews" href="/news?security={c.security.id}">{tx('Все новости', 'All the news')} →</a>
 			</div>
 			<div class="levseg" role="radiogroup" aria-label={tx('Круг новостей', 'News circle')}>
 				{#each [['stock', tx('Бумага', 'Share')], ['sector', tx('Сектор', 'Sector')], ['market', tx('Рынок', 'Market')]] as [r, l] (r)}
@@ -1034,6 +1036,15 @@
 		align-items: center;
 		gap: var(--s3);
 		margin: var(--s3) 0 var(--s2);
+	}
+	.newsbar {
+		flex-wrap: wrap;
+	}
+	.allnews {
+		margin-inline-start: auto;
+		color: var(--link);
+		text-decoration: none;
+		white-space: nowrap;
 	}
 	.newsbar .primary {
 		white-space: nowrap;
