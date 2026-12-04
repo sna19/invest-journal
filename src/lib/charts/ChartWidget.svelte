@@ -48,6 +48,8 @@
 	import TickerSearch, { type Security } from '../TickerSearch.svelte';
 	import LineChart, { type Line, type Mark } from './LineChart.svelte';
 	import { showToast } from '../toast.svelte.js';
+	import IconButton from '../IconButton.svelte';
+	import { ACT } from '../actions.js';
 
 	/**
 	 * Owner 27.11.2026: one chart widget everywhere — a security's card and «Сохранённые графики». The period, the SMAs,
@@ -301,7 +303,7 @@
 	{#if full}
 		<div class="fullbar">
 			<b>{c?.security.symbol ?? ''}</b>
-			<button class="close" onclick={() => (full = false)} aria-label={tx('Свернуть график', 'Close the full-screen chart')}>✕ {tx('Свернуть', 'Close')}</button>
+			<IconButton framed icon={ACT.fullScreenOff} label={tx('Свернуть график', 'Close the full-screen chart')} onclick={() => (full = false)} />
 		</div>
 	{/if}
 <div class="periods" role="radiogroup" aria-label={tx('Период', 'Period')}>
@@ -351,9 +353,9 @@
 	{/if}
 	{@render below?.(lines)}
 	<div class="tools">
-		{#if !full}<button class="hl" onclick={() => (full = true)} aria-label={tx('График на весь экран', 'The chart on the whole screen')}>⤢ {tx('На весь экран', 'Full screen')}</button>{/if}
+		{#if !full}<IconButton framed icon={ACT.fullScreen} label={tx('График на весь экран', 'The chart on the whole screen')} onclick={() => (full = true)} />{/if}
 		<!-- owner 4.12.2026: «из виджета есть иконка „открой отдельно“» — the same lines as the working set, to add to and compare -->
-		<a class="hl" href={separateHref} title={tx('Эти же линии — рабочим набором в «Наборах и графиках»: добавлять, убирать, сравнивать', 'The same lines as the working set of «Sets and charts»: to add, take off, compare')}>↗ {tx('Открыть отдельно', 'Open separately')}</a>
+		<IconButton framed icon={ACT.openApart} href={separateHref} label={tx('Открыть отдельно', 'Open separately')} hint={tx('Открыть отдельно: эти же линии — рабочим набором в «Наборах и графиках»', 'Open separately: the same lines as the working set of «Sets and charts»')} />
 		<button class="hl" class:on={!!highlight} aria-pressed={!!highlight} onclick={toggleHighlight}>{highlight ? tx(`Подсвечен Q${highlight} — снять`, `Q${highlight} shaded — clear`) : tx('Подсветить квартал', 'Shade the quarter')}</button>
 		{#if savedAs}
 			<button class="hl save" disabled={!changed} onclick={saveChanges}>{changed ? tx('Сохранить изменения', 'Save the changes') : tx('Сохранён', 'Saved')}</button>
@@ -430,16 +432,6 @@
 		justify-content: space-between;
 		margin-bottom: var(--s2);
 		font-size: var(--fs-m);
-	}
-	.close {
-		min-height: 36px;
-		padding: 0 12px;
-		border: 1px solid var(--line);
-		border-radius: var(--r-pill);
-		background: var(--surface);
-		color: var(--text);
-		font-size: var(--fs-s);
-		cursor: pointer;
 	}
 	.periods {
 		display: flex;

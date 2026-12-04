@@ -7,11 +7,11 @@
 **How to use it.**
 
 - **Send a security.** «⋯» by any security → «What if?» (the map of ties opens) or «Onto the chart». The security is added to what the set already holds.
-- **Send several.** «Picked» → «Choose» → tick securities → «What if?» or «Chart»: a new working set of exactly these. The same — «⋯» over a group and by a chosen list. «↗ Open separately» under the chart on a security's card — the security, its index and the lines turned on beside it.
+- **Send several.** «Picked» → «Choose» → tick securities → «What if?» or «Chart»: a new working set of exactly these. The same — «⋯» over a group and by a chosen list. The «Open separately» icon (an arrow pointing out) under the chart on a security's card — the security, its index and the lines turned on beside it.
 - **Build on the spot.** On «Chart» and «Map of ties»: «+» opens the ticker search (tap one after another), the buttons with the portfolios' names attach a portfolio, a cross takes off, «Clear» takes everything off. What is added in one view is there in the others.
 - **Read the «Map of ties».** On top — the answer in words: «Independent bets: 3.2 of 8» and the pairs tied above 0.7 — one bet under different tickers.
 - **Read «Risk».** Choose a portfolio and the size of the purchase: how the swings and the number of independent bets change, and what each security does to the portfolio — lowers the risk, stays neutral or repeats what is held.
-- **Save.** «Save as a set» — the set gets a name and joins the common list; the working set stays for the next question.
+- **Save.** The bookmark with a plus («Save as a set») — the set gets a name and joins the common list; the working set stays for the next question.
 
 **Reminder.** Is it a new bet — or the same one under another ticker?
 

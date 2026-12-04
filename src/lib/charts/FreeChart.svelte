@@ -8,6 +8,8 @@
 	import { PERIODS } from './ChartWidget.svelte';
 	import { loc, tx } from '../i18n.js';
 	import { createComposition } from '../sets/composition.svelte.js';
+	import IconButton from '../IconButton.svelte';
+	import { ACT } from '../actions.js';
 
 	/**
 	 * The chart of a set (owner 4.12.2026: «добавлять акции и сравнивать, добавлять среднюю прибыль по портфелям,
@@ -133,15 +135,15 @@
 	{#if full}
 		<div class="fullbar">
 			<b>{tx('График', 'Chart')}</b>
-			<button class="close" onclick={() => (full = false)} aria-label={tx('Свернуть график', 'Close the full-screen chart')}>✕ {tx('Свернуть', 'Close')}</button>
+			<IconButton framed icon={ACT.fullScreenOff} label={tx('Свернуть график', 'Close the full-screen chart')} onclick={() => (full = false)} />
 		</div>
 	{/if}
 	<div class="ctl" role="group" aria-label={tx('Что на графике', 'What is on the chart')}>
 		{#each ports as p (p.id)}
 			<button class:on={portsOn.includes(p.id)} aria-pressed={portsOn.includes(p.id)} title={tx('Доходность портфеля — линией', 'The portfolio\'s return as a line')} onclick={() => togglePort(p.id)}>{p.name}</button>
 		{/each}
-		<button class="add" onclick={() => (picking = true)}>+ {tx('бумага или индекс', 'a security or an index')}</button>
-		{#if clearable && keys.length}<button class="clear" onclick={clearAll}>{tx('Очистить', 'Clear')}</button>{/if}
+		<IconButton framed icon={ACT.add} label={tx('Добавить бумагу или индекс', 'Add a security or an index')} onclick={() => (picking = true)} />
+		{#if clearable && keys.length}<span class="sp"></span><IconButton framed icon={ACT.clear} label={tx('Очистить набор', 'Clear the set')} onclick={clearAll} />{/if}
 	</div>
 	<div class="periods" role="radiogroup" aria-label={tx('Период', 'Period')}>
 		{#each PERIODS as [k, ru, en] (k)}
@@ -181,7 +183,7 @@
 		<p class="muted small">{tx('Каждая линия — изменение в процентах от своего первого дня в периоде: так на одной шкале стоят акция, индекс и портфель. Портфель — пунктиром: его доходность без учёта внесённых и снятых денег.', 'Every line is the change in percent from its own first day in the period: so a share, an index and a portfolio stand on one scale. A portfolio is dashed: its return, with the money brought in and taken out left aside.')} <HelpIcon topicKey="chart.free" label={tx('свободный график', 'the free chart')} /></p>
 	{/if}
 	<div class="tools">
-		{#if !full && keys.length}<button onclick={() => (full = true)} aria-label={tx('График на весь экран', 'The chart on the whole screen')}>⤢ {tx('На весь экран', 'Full screen')}</button>{/if}
+		{#if !full && keys.length}<IconButton framed icon={ACT.fullScreen} label={tx('График на весь экран', 'The chart on the whole screen')} onclick={() => (full = true)} />{/if}
 	</div>
 </div>
 
@@ -211,16 +213,6 @@
 		margin-bottom: var(--s2);
 		font-size: var(--fs-m);
 	}
-	.close {
-		min-height: 36px;
-		padding: 0 12px;
-		border: 1px solid var(--line);
-		border-radius: var(--r-pill);
-		background: var(--surface);
-		color: var(--text);
-		font-size: var(--fs-s);
-		cursor: pointer;
-	}
 	.ctl {
 		display: flex;
 		flex-wrap: wrap;
@@ -242,14 +234,8 @@
 		border-color: var(--text);
 		color: var(--bg);
 	}
-	.ctl .add {
-		border-style: dashed;
-		color: var(--link);
-	}
-	.ctl .clear {
-		margin-inline-start: auto;
-		border-style: dashed;
-		color: var(--muted);
+	.sp {
+		flex: 1;
 	}
 	.periods {
 		display: flex;
@@ -366,16 +352,6 @@
 		align-items: center;
 		gap: var(--s2) var(--s4);
 		margin-top: var(--s2);
-	}
-	.tools button {
-		min-height: 34px;
-		padding: 0 12px;
-		border: 1px solid var(--line);
-		border-radius: var(--r-pill);
-		background: var(--surface);
-		color: var(--text);
-		font-size: var(--fs-s);
-		cursor: pointer;
 	}
 	.pick {
 		display: grid;

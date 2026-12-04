@@ -2,7 +2,9 @@
 	import { openListPicker, picked as pickedStore, setPicked as storePick } from '#lib/picked.svelte.js';
 	import StarToggle from '#lib/StarToggle.svelte';
 	import { openHypAdd } from '#lib/hypAdd.svelte.js';
-	import { setScreenActions } from '#lib/journal/screen.svelte.js';
+	import { openComposer, setScreenActions } from '#lib/journal/screen.svelte.js';
+	import IconButton from '#lib/IconButton.svelte';
+	import { ACT } from '#lib/actions.js';
 	import GripVertical from '@lucide/svelte/icons/grip-vertical';
 	import { sortable } from '#lib/sortable.js';
 	import { tl, tx } from '#lib/i18n.js';
@@ -785,7 +787,11 @@
 						<a href={n.url} target="_blank" rel="noopener noreferrer">{n.title}</a>
 						<span class="muted small">{ago(n.publishedAt)}{n.publisher ? ` · ${n.publisher}` : ''}</span>
 						{#if n.snippet}<span class="small snip">{n.snippet}</span>{/if}
-						<a class="small rec" href="/new?url={encodeURIComponent(n.url)}&security={c.security.id}&signal=news">{tx('Записать гипотезу', 'Record a hypothesis')}</a>
+						<!-- the same two actions a news item has on the «Новости» screen -->
+						<span class="nacts">
+							<IconButton icon={ACT.write} label={tx('Записать в дневник об этой бумаге', 'Write to the diary about this security')} hint={tx('Записать в дневник', 'Write to the diary')} onclick={() => openComposer({ links: [{ type: 'security', id: String(c!.security.id), label: c!.security.symbol }] })} />
+							<IconButton icon={ACT.hypothesis} label={tx('Гипотеза из этой новости', 'A hypothesis from this news')} hint={tx('Гипотеза из новости', 'A hypothesis from the news')} href="/new?url={encodeURIComponent(n.url)}&security={c.security.id}&signal=news" />
+						</span>
 					</li>
 				{/each}
 			</ul>
@@ -1083,10 +1089,10 @@
 	.newslist .snip {
 		color: var(--muted);
 	}
-	.newslist a.rec {
-		color: var(--link);
-		font-weight: 400;
-		align-self: flex-start;
+	.nacts {
+		display: flex;
+		gap: 2px;
+		margin: 0 0 -4px -8px;
 	}
 	.trendwarn {
 		color: var(--down);

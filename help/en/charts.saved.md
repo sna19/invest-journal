@@ -10,11 +10,11 @@
 
 - **Save.** Under any security's chart — «Save the chart». The default name is the tickers with dashes («AMAT — LRCX — KLAC»); it can be changed.
 - **Open.** «More → Saved charts» — the list with the securities, the period and the SMAs. An opened chart is the same widget as on the card: everything can be switched, shares added, the period changed.
-- **Change.** Changed it — «Save the changes» (active only when there is something to save) or «Save as new». The name — «Rename»; «Delete» is there too.
+- **Change.** Changed it — «Save the changes» (active only when there is something to save) or «Save as new». The pencil beside the name renames the set, the bin beside it deletes it.
 - **New.** In the section — «+ A new chart»: find a security, set it up and save.
 - **Where a security takes part.** Under the chart on a security's card — links to the saved charts where it is the main one or added to compare.
 - The lines' names above the chart link to those securities' cards.
-- The set's **Map of ties**: which move together; the portfolios' buttons join their positions, «+ share» adds a security, «×» takes one off. **Comparison** — returns, valuation, risk and quality in one table, sorted by a tap on a header.
+- The set's **Map of ties**: which move together; the portfolios' buttons join their positions, the plus adds a security, «×» takes one off. **Comparison** — returns, valuation, risk and quality in one table, sorted by a tap on a header.
 - **Risk** — «what if» the set is bought: pick a portfolio (or all together) and a share for each security; you see how the portfolio's swings and its number of independent bets change, and for each security — reduces the risk, neutral or duplicates what you already hold (and what).
 - **Basket** — had all the set's securities been bought equally 1, 3 or 5 years ago and held: the result against the S&P 500 (or TA-125 for an Israeli set), a year on average, the worst drawdown and each security's part. The past, not a forecast, but it shows whether the set beat a plain index and what holding it meant living through.
 

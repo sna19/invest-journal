@@ -13,6 +13,8 @@
 	import type { SetItem } from '#lib/sets/types.js';
 	import { showToast } from '#lib/toast.svelte.js';
 	import { tx } from '#lib/i18n.js';
+	import IconButton from '#lib/IconButton.svelte';
+	import { ACT } from '#lib/actions.js';
 
 	/**
 	 * Owner 27.11.2026: a set — a saved chart's securities (the main one and the added ones), or the picked ones
@@ -152,8 +154,8 @@
 				<button class="ghost" disabled={!name.trim()} onclick={rename}>{tx('Сохранить', 'Save')}</button>
 				<button class="ghost" onclick={() => (renaming = false)}>{tx('Отмена', 'Cancel')}</button>
 			{:else}
-				<button class="link" onclick={() => ((name = ch!.name), (renaming = true))}>{tx('Переименовать', 'Rename')}</button>
-				<button class="link danger" onclick={remove}>{tx('Удалить', 'Delete')}</button>
+				<IconButton icon={ACT.edit} label={tx('Переименовать набор', 'Rename the set')} onclick={() => ((name = ch!.name), (renaming = true))} />
+				<IconButton icon={ACT.delete} tone="danger" label={tx('Удалить набор', 'Delete the set')} onclick={remove} />
 			{/if}
 		</p>
 	{:else if isPicked}
@@ -167,7 +169,7 @@
 				<button class="ghost" disabled={!name.trim()} onclick={saveWork}>{tx('Сохранить', 'Save')}</button>
 				<button class="ghost" onclick={() => (saving = false)}>{tx('Отмена', 'Cancel')}</button>
 			{:else if items.length}
-				<button class="link" onclick={() => ((name = ''), (saving = true))}>{tx('Сохранить как набор', 'Save as a set')}</button>
+				<IconButton framed icon={ACT.saveSet} label={tx('Сохранить как набор', 'Save as a set')} onclick={() => ((name = ''), (saving = true))} />
 			{/if}
 		</p>
 	{/if}
@@ -263,17 +265,6 @@
 		background: var(--surface);
 		font-weight: 600;
 		box-shadow: 0 1px 3px rgb(0 0 0 / 0.15);
-	}
-	.link {
-		border: none;
-		background: none;
-		color: var(--link);
-		font-size: var(--fs-s);
-		cursor: pointer;
-		padding: 6px;
-	}
-	.danger {
-		color: var(--down);
 	}
 	.ghost {
 		min-height: 36px;

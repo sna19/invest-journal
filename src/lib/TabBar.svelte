@@ -6,8 +6,8 @@
 	import { loadNav, nav } from './navprefs.svelte.js';
 	import HelpIcon from './HelpIcon.svelte';
 	import { onMount } from 'svelte';
+	import { ACT } from './actions.js';
 	import Menu from '@lucide/svelte/icons/menu';
-	import PenLine from '@lucide/svelte/icons/pen-line';
 	import BookOpen from '@lucide/svelte/icons/book-open';
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import Plus from '@lucide/svelte/icons/plus';
@@ -151,7 +151,7 @@
 		<p class="cap">{tx('Этот экран', 'This screen')} <HelpIcon topicKey="app.navigation" label={tx('навигация', 'navigation')} /></p>
 		<div class="acts">
 			{#if !path.startsWith('/new')}
-				<button role="menuitem" onclick={() => ((top = false), openComposer({ links: about }))}><PenLine size={18} /><span>{about.length ? `${tx('Записать в дневник', 'Write to the diary')}: ${about[0].label}` : tx('Записать в дневник', 'Write to the diary')}</span></button>
+				<button role="menuitem" onclick={() => ((top = false), openComposer({ links: about }))}><ACT.write size={18} /><span>{about.length ? `${tx('Записать в дневник', 'Write to the diary')}: ${about[0].label}` : tx('Записать в дневник', 'Write to the diary')}</span></button>
 			{/if}
 			{#if subject}<a role="menuitem" href="/journal?scope={subject.type}:{encodeURIComponent(subject.id)}" onclick={() => (top = false)}><BookOpen size={18} /><span>{tx('Дневник', 'The diary of')}: {subject.label}</span></a>{/if}
 			<a role="menuitem" href="/journal" onclick={() => (top = false)}><BookOpen size={18} /><span>{tx('Весь дневник', 'The whole diary')}</span></a>

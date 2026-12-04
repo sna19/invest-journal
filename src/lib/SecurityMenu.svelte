@@ -1,19 +1,14 @@
 <script lang="ts">
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
-	import PenLine from '@lucide/svelte/icons/pen-line';
-	import BookOpen from '@lucide/svelte/icons/book-open';
+	import { ACT } from './actions.js';
 	import FileText from '@lucide/svelte/icons/file-text';
 	import ChartCandlestick from '@lucide/svelte/icons/chart-candlestick';
 	import Star from '@lucide/svelte/icons/star';
 	import Tags from '@lucide/svelte/icons/tags';
-	import ListPlus from '@lucide/svelte/icons/list-plus';
-	import Lightbulb from '@lucide/svelte/icons/lightbulb';
 	import Target from '@lucide/svelte/icons/target';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import Check from '@lucide/svelte/icons/check';
-	import Waypoints from '@lucide/svelte/icons/waypoints';
-	import ChartSpline from '@lucide/svelte/icons/chart-spline';
 	import Sheet from './Sheet.svelte';
 	import SecurityNotes from './SecurityNotes.svelte';
 	import { openComposer } from './journal/screen.svelte.js';
@@ -113,19 +108,19 @@
 		{:else}
 			<nav class="menu" aria-label={symbol}>
 				<a href={card} onclick={() => (open = false)}><FileText size={20} /><span>{positionId ? tx('Карточка и позиция', 'The card and the position') : tx('Карточка бумаги', 'The security\'s card')}</span></a>
-				<button onclick={write}><PenLine size={20} /><span>{tx('Записать в дневник', 'Write to the diary')}</span></button>
-				<a href="/journal?scope=security:{id}" onclick={() => (open = false)}><BookOpen size={20} /><span>{tx('Дневник бумаги', 'The security\'s diary')}</span></a>
-				<button onclick={() => ((open = false), openHypAdd(id, symbol))}><Lightbulb size={20} /><span>{tx('В гипотезы…', 'To hypotheses…')}</span></button>
+				<button onclick={write}><ACT.write size={20} /><span>{tx('Записать в дневник', 'Write to the diary')}</span></button>
+				<a href="/journal?scope=security:{id}" onclick={() => (open = false)}><ACT.diary size={20} /><span>{tx('Дневник бумаги', 'The security\'s diary')}</span></a>
+				<button onclick={() => ((open = false), openHypAdd(id, symbol))}><ACT.hypothesis size={20} /><span>{tx('В гипотезы…', 'To hypotheses…')}</span></button>
 				{#if strategy && positionId}
 					<button onclick={() => (view = 'strategy')}><Target size={20} /><span>{tx('Стратегия', 'Strategy')}: <b>{now}</b></span><ChevronRight size={18} class="go" /></button>
 				{/if}
 				<hr />
-				<button onclick={toList}><ListPlus size={20} /><span>{tx('В отмеченные: список…', 'To the picked: a list…')}{#if lists.length}{' '}<small>{lists.map((l) => l.name).join(', ')}</small>{/if}</span></button>
+				<button onclick={toList}><ACT.toList size={20} /><span>{tx('В отмеченные: список…', 'To the picked: a list…')}{#if lists.length}{' '}<small>{lists.map((l) => l.name).join(', ')}</small>{/if}</span></button>
 				<button onclick={() => setPicked(id, !on, 'меню')}><Star size={20} fill={on ? 'currentColor' : 'none'} /><span>{on ? tx('Снять отметку', 'Unpick') : tx('Отметить', 'Pick')}</span></button>
 				<hr />
 				<!-- owner 4.12.2026: «в любой акции, в любом окне я могу послать её в „Что если?“» — into the working set of «Наборы и графики» -->
-				<a href="/charts/work?add={id}&view=map" onclick={() => (open = false)}><Waypoints size={20} /><span>{tx('Что если? — в рабочий набор, карта связей', 'What if? — to the working set, the map of ties')}</span></a>
-				<a href="/charts/work?add={id}&view=chart" onclick={() => (open = false)}><ChartSpline size={20} /><span>{tx('На график — в рабочий набор', 'Onto the chart — to the working set')}</span></a>
+				<a href="/charts/work?add={id}&view=map" onclick={() => (open = false)}><ACT.whatIf size={20} /><span>{tx('Что если? — в рабочий набор, карта связей', 'What if? — to the working set, the map of ties')}</span></a>
+				<a href="/charts/work?add={id}&view=chart" onclick={() => (open = false)}><ACT.chart size={20} /><span>{tx('На график — в рабочий набор', 'Onto the chart — to the working set')}</span></a>
 				<a href="/tags?g=stocks&v=list" onclick={() => (open = false)}><Tags size={20} /><span>{tx('Теги бумаг', 'Tags of securities')}</span></a>
 				<a href={tradingViewUrl(exchange, symbol)} target="_blank" rel="noopener noreferrer" onclick={() => (open = false)}><ChartCandlestick size={20} /><span>{tx('График на TradingView', 'The chart on TradingView')}</span></a>
 			</nav>

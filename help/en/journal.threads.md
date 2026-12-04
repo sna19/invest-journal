@@ -11,7 +11,7 @@ In lists of securities (the portfolio, the picked, the ticker search, signals, h
 - **Continue a thread.** The reply icon under an entry, or «Continue the thread…» under the last answer. A new answer lifts the thread to the top of the feed.
 - **Edit.** The pencil by an entry or an answer: the text changes, the earlier versions stay («edits: N» by the heading).
 - **The icons under an entry:** reply · pencil (edit) · footprints (make it a next step) · alarm clock (remind) · light bulb (make a hypothesis of it) · box (archive). Hold a finger or point the mouse — the icon names itself.
-- **My entries in a list.** The notebook button by a security: the last four threads, each edited and continued right there. At the bottom — a book (the security's whole diary) and a pen (a new entry about it). Where a row cannot unfold (a table, the list of hypotheses) the entries open in a sheet.
+- **My entries in a list.** The notebook button by a security: the last four threads, each edited and continued right there. At the bottom — a book (the security's whole diary) and a sheet with a pen (a new entry about it). Where a row cannot unfold (a table, the list of hypotheses) the entries open in a sheet.
 - **Only your words.** «My entries» leaves out what the app wrote for you: tax steps, «I keep it because…», signals passed. They stay in the diary at large.
 
 **Reminder.** What did I think of this security the last time — and has anything changed?

@@ -6,20 +6,13 @@
 	import Search from '@lucide/svelte/icons/search';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import ListChecks from '@lucide/svelte/icons/list-checks';
-	import ListPlus from '@lucide/svelte/icons/list-plus';
-	import ListX from '@lucide/svelte/icons/list-x';
-	import PenLine from '@lucide/svelte/icons/pen-line';
-	import Lightbulb from '@lucide/svelte/icons/lightbulb';
-	import Waypoints from '@lucide/svelte/icons/waypoints';
-	import ChartSpline from '@lucide/svelte/icons/chart-spline';
 	import SetMenu from '#lib/SetMenu.svelte';
-	import Pencil from '@lucide/svelte/icons/pencil';
-	import Trash2 from '@lucide/svelte/icons/trash-2';
-	import StarOff from '@lucide/svelte/icons/star-off';
 	import Plus from '@lucide/svelte/icons/plus';
 	import Check from '@lucide/svelte/icons/check';
 	import { openComposer } from '#lib/journal/screen.svelte.js';
 	import Flag from '@lucide/svelte/icons/flag';
+	import IconButton from '#lib/IconButton.svelte';
+	import { ACT } from '#lib/actions.js';
 	import { FLAGS, flagColorName, flagHex } from '#lib/flags.js';
 	import StarToggle from '#lib/StarToggle.svelte';
 	import { createList, deleteList, nameFlag, openListPicker, picked, renameList, setInList, setPicked } from '#lib/picked.svelte.js';
@@ -288,7 +281,7 @@
 							<button type="button" class="ghost" onclick={() => (flagNaming = false)}>{tx('Отмена', 'Cancel')}</button>
 						</form>
 					{:else}
-						<div class="tools"><span class="muted small">{flagLabel(flag)}</span><button onclick={() => ((flagMeaning = picked.flagNames[flag] ?? ''), (flagNaming = true))}><Pencil size={16} /> {tx('Что значит флажок', 'What the flag means')}</button></div>
+						<div class="tools"><span class="muted small">{flagLabel(flag)}</span><IconButton icon={ACT.edit} label={tx('Что значит этот флажок — назвать', 'What this flag means — name it')} onclick={() => ((flagMeaning = picked.flagNames[flag] ?? ''), (flagNaming = true))} /></div>
 					{/if}
 				{/if}
 			{/if}
@@ -311,25 +304,27 @@
 			{/if}
 			{#if curList && !selecting}
 				<div class="tools" role="toolbar" aria-label="{tx('Список', 'List')} «{curList.name}»">
-					<button disabled={!found.length} onclick={() => writeAbout(found)}><PenLine size={16} /> {tx('Запись о списке', 'An entry about the list')}</button>
-					<button disabled={!found.length} onclick={() => hypotheses(found, curList!.name)}><Lightbulb size={16} /> {tx('Гипотезы по списку', 'Hypotheses by the list')}</button>
-					<button disabled={found.length < 2} onclick={() => whatIf(found)}><Waypoints size={16} /> {tx('Что если?', 'What if?')}</button>
-					<button disabled={!found.length} onclick={() => toChart(found)}><ChartSpline size={16} /> {tx('График', 'Chart')}</button>
-					<button onclick={() => ((naming = 'rename'), (listName = curList!.name))}><Pencil size={16} /> {tx('Переименовать', 'Rename')}</button>
-					<button class="danger" onclick={dropList}><Trash2 size={16} /> {tx('Удалить список', 'Delete the list')}</button>
+					<IconButton framed icon={ACT.write} disabled={!found.length} label={tx('Запись в дневник о списке', 'A diary entry about the list')} onclick={() => writeAbout(found)} />
+					<IconButton framed icon={ACT.hypothesis} disabled={!found.length} label={tx('Гипотезы по списку — одной формой', 'Hypotheses by the list — in one form')} onclick={() => hypotheses(found, curList!.name)} />
+					<IconButton framed icon={ACT.whatIf} disabled={found.length < 2} label={tx('Что если? — карта связей списка', 'What if? — the list\'s map of ties')} onclick={() => whatIf(found)} />
+					<IconButton framed icon={ACT.chart} disabled={!found.length} label={tx('Список на графике', 'The list on the chart')} onclick={() => toChart(found)} />
+					<span class="gap"></span>
+					<IconButton framed icon={ACT.edit} label={tx('Переименовать список', 'Rename the list')} onclick={() => ((naming = 'rename'), (listName = curList!.name))} />
+					<IconButton framed icon={ACT.delete} tone="danger" label={tx('Удалить список', 'Delete the list')} onclick={dropList} />
 				</div>
 				{#if !curList.ids.length}<p class="muted none">{tx('Список пуст. Добавить бумагу: подержи палец на ★ или открой «⋯» → «В список…»; несколько сразу — кнопкой «Выбрать».', 'The list is empty. To add a security: hold a finger on ★ or open «⋯» → «To a list…»; several at once — with «Choose».')}</p>{/if}
 			{/if}
 			{#if selecting}
 				<div class="tools bulk" role="toolbar" aria-label={tx('Действия с выбранными', 'Actions on the chosen')}>
 					<p class="head"><b class="count">{tx('Выбрано', 'Chosen')}: {chosen.length}</b><button class="all" onclick={() => (sel = allChosen ? [] : found.map((x) => x.id))}>{allChosen ? tx('Снять выбор', 'Choose none') : tx('Выбрать все', 'Choose all')}</button></p>
-					<button disabled={!chosen.length} title={tx('Запись дневника обо всех выбранных', 'A diary entry about all the chosen')} onclick={() => writeAbout(chosen)}><PenLine size={16} /> {tx('Запись', 'Entry')}</button>
-					<button disabled={!chosen.length} title={tx('Одна форма — гипотеза для каждой выбранной', 'One form — a hypothesis for each of the chosen')} onclick={() => hypotheses(chosen, curList?.name ?? '')}><Lightbulb size={16} /> {tx('Гипотезы', 'Hypotheses')}</button>
-					<button disabled={chosen.length < 2} title={tx('Карта связей только между выбранными; портфели прикрепляются там же', 'A map of ties among the chosen alone; portfolios are attached there')} onclick={() => whatIf(chosen)}><Waypoints size={16} /> {tx('Что если?', 'What if?')}</button>
-					<button disabled={!chosen.length} title={tx('Выбранные — линиями на одном графике', 'The chosen as lines on one chart')} onclick={() => toChart(chosen)}><ChartSpline size={16} /> {tx('График', 'Chart')}</button>
-					<button disabled={!chosen.length} onclick={() => openListPicker(chosen.map((x) => x.id), papers(chosen.length))}><ListPlus size={16} /> {tx('В список…', 'To a list…')}</button>
-					{#if curList}<button disabled={!chosen.length} onclick={() => offList(chosen)}><ListX size={16} /> {tx('Из списка', 'Off the list')}</button>{/if}
-					<button class="danger" disabled={!chosen.length} onclick={() => unpickMany(chosen)}><StarOff size={16} /> {tx('Снять отметки', 'Unpick')}</button>
+					<IconButton framed icon={ACT.write} disabled={!chosen.length} label={tx('Запись дневника обо всех выбранных', 'A diary entry about all the chosen')} onclick={() => writeAbout(chosen)} />
+					<IconButton framed icon={ACT.hypothesis} disabled={!chosen.length} label={tx('Гипотезы: одна форма — гипотеза для каждой выбранной', 'Hypotheses: one form — a hypothesis for each of the chosen')} onclick={() => hypotheses(chosen, curList?.name ?? '')} />
+					<IconButton framed icon={ACT.whatIf} disabled={chosen.length < 2} label={tx('Что если? — карта связей только между выбранными', 'What if? — a map of ties among the chosen alone')} onclick={() => whatIf(chosen)} />
+					<IconButton framed icon={ACT.chart} disabled={!chosen.length} label={tx('Выбранные — линиями на одном графике', 'The chosen as lines on one chart')} onclick={() => toChart(chosen)} />
+					<IconButton framed icon={ACT.toList} disabled={!chosen.length} label={tx('В список…', 'To a list…')} onclick={() => openListPicker(chosen.map((x) => x.id), papers(chosen.length))} />
+					{#if curList}<IconButton framed icon={ACT.offList} disabled={!chosen.length} label={tx('Убрать из этого списка', 'Take off this list')} onclick={() => offList(chosen)} />{/if}
+					<span class="gap"></span>
+					<IconButton framed icon={ACT.unpick} tone="danger" disabled={!chosen.length} label={tx('Снять отметки с выбранных', 'Unpick the chosen')} onclick={() => unpickMany(chosen)} />
 				</div>
 			{/if}
 		</div>
@@ -556,15 +551,13 @@
 		opacity: 0.45;
 		cursor: default;
 	}
-	.tools .danger {
-		color: var(--down);
+	.tools .gap {
+		flex: 1;
 	}
 	.bulk {
 		position: sticky;
 		top: 6px;
 		z-index: 5;
-		/* the menu button of the app is fixed in the top right corner */
-		margin-inline-end: 44px;
 		padding: var(--s2);
 		border: 1px solid var(--accent);
 		border-radius: var(--r2);
@@ -577,6 +570,10 @@
 		justify-content: space-between;
 		gap: var(--s2);
 		width: 100%;
+		box-sizing: border-box;
+		/* stuck to the top, this line stands beside the app's menu button (fixed in the corner); the icons go under it */
+		min-height: 38px;
+		padding-inline-end: 44px;
 		margin: 0;
 		font-size: var(--fs-s);
 	}

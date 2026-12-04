@@ -49,13 +49,9 @@
 	import type { SnapshotDraft } from './screen.svelte.js';
 	import AlarmClock from '@lucide/svelte/icons/alarm-clock';
 	import Reply from '@lucide/svelte/icons/reply';
-	import Pencil from '@lucide/svelte/icons/pencil';
-	import Footprints from '@lucide/svelte/icons/footprints';
-	import Lightbulb from '@lucide/svelte/icons/lightbulb';
-	import Archive from '@lucide/svelte/icons/archive';
-	import Undo2 from '@lucide/svelte/icons/undo-2';
-	import Trash from '@lucide/svelte/icons/trash';
 	import MessagesSquare from '@lucide/svelte/icons/messages-square';
+	import IconButton from '../IconButton.svelte';
+	import { ACT } from '../actions.js';
 	import HelpIcon from '../HelpIcon.svelte';
 	import { loc, tl, tx } from '../i18n.js';
 	import { priceText, money } from '../portfolio.js';
@@ -235,17 +231,17 @@
 	{#if reminding}<ReminderForm entryId={e.id} links={e.links} onclose={() => ((reminding = false), onchange())} />{/if}
 	<footer>
 		{#if e.status === 'archived'}
-			<button class="ib" aria-label={tx('Вернуть из архива', 'Restore')} title={tx('Вернуть из архива', 'Restore')} onclick={() => archive(false)}><Undo2 size={18} /></button>
-			<button class="ib danger" aria-label={tx('Удалить навсегда', 'Delete for good')} title={tx('Удалить навсегда', 'Delete for good')} onclick={() => (deleting = !deleting)}><Trash size={18} /></button>
+			<IconButton icon={ACT.restore} label={tx('Вернуть из архива', 'Restore')} onclick={() => archive(false)} />
+			<IconButton icon={ACT.delete} tone="danger" label={tx('Удалить навсегда', 'Delete for good')} onclick={() => (deleting = !deleting)} />
 		{:else}
-			{#if !reply}<button class="ib" aria-label={tx('Продолжить тему: ответить', 'Continue the thread: reply')} title={tx('Продолжить тему', 'Continue the thread')} onclick={continueThread}><Reply size={18} /></button>{/if}
-			<button class="ib" aria-label={tx('Править', 'Edit')} title={tx('Править', 'Edit')} onclick={() => ((text = e.html), (editing = true))}><Pencil size={18} /></button>
+			{#if !reply}<IconButton icon={ACT.reply} label={tx('Продолжить тему: ответить', 'Continue the thread: reply')} hint={tx('Продолжить тему', 'Continue the thread')} onclick={continueThread} />{/if}
+			<IconButton icon={ACT.edit} label={tx('Править', 'Edit')} onclick={() => ((text = e.html), (editing = true))} />
 			{#if !reply}
-				{#if !e.step}<button class="ib" aria-label={tx('Сделать следующим шагом', 'Make it a next step')} title={tx('Сделать следующим шагом', 'Make it a next step')} onclick={() => setStep('open')}><Footprints size={18} /></button>{/if}
-				<button class="ib" aria-label={tx('Напомнить', 'Remind')} title={tx('Напомнить', 'Remind')} onclick={() => (reminding = true)}><AlarmClock size={18} /></button>
-				{#if !e.links.some((l) => l.type === 'hypothesis')}<a class="ib" aria-label={tx('Сделать гипотезой', 'Make a hypothesis of it')} title={tx('Сделать гипотезой', 'Make a hypothesis of it')} href="/new?entry={e.id}"><Lightbulb size={18} /></a>{/if}
+				{#if !e.step}<IconButton icon={ACT.step} label={tx('Сделать следующим шагом', 'Make it a next step')} onclick={() => setStep('open')} />{/if}
+				<IconButton icon={ACT.remind} label={tx('Напомнить', 'Remind')} onclick={() => (reminding = true)} />
+				{#if !e.links.some((l) => l.type === 'hypothesis')}<IconButton icon={ACT.hypothesis} label={tx('Сделать гипотезой', 'Make a hypothesis of it')} href="/new?entry={e.id}" />{/if}
 			{/if}
-			<button class="ib" aria-label={tx('В архив', 'Archive')} title={tx('В архив', 'Archive')} onclick={() => archive(true)}><Archive size={18} /></button>
+			<IconButton icon={ACT.archive} label={tx('В архив', 'Archive')} onclick={() => archive(true)} />
 		{/if}
 	</footer>
 	{#if deleting}
@@ -410,26 +406,6 @@
 		color: var(--c);
 	}
 	/* the controls of an entry: icons, each named for a screen reader and by a hint */
-	.ib {
-		display: inline-grid;
-		place-items: center;
-		width: 34px;
-		height: 32px;
-		padding: 0;
-		border: none;
-		border-radius: var(--r1);
-		background: none;
-		color: var(--muted);
-		cursor: pointer;
-	}
-	.ib:hover,
-	.ib:active {
-		background: var(--surface-2);
-		color: var(--text);
-	}
-	.ib.danger {
-		color: var(--down);
-	}
 	footer {
 		gap: 2px !important;
 		margin-inline-start: -8px;

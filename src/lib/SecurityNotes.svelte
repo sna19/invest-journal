@@ -1,8 +1,7 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import NotebookText from '@lucide/svelte/icons/notebook-text';
-	import BookOpen from '@lucide/svelte/icons/book-open';
-	import PenLine from '@lucide/svelte/icons/pen-line';
+	import { ACT } from './actions.js';
 	import Sheet from './Sheet.svelte';
 	import Entry, { type EntryData } from './journal/Entry.svelte';
 	import { journalVersion, openComposer } from './journal/screen.svelte.js';
@@ -71,8 +70,8 @@
 		{#each items as e (e.id)}<Entry {e} onchange={changed} />{/each}
 	{/if}
 	<p class="foot">
-		<a href="/journal?scope=security:{id}" aria-label={tx('Весь дневник бумаги', 'The security\'s whole diary')} title={tx('Весь дневник бумаги', 'The security\'s whole diary')}><BookOpen size={18} />{#if n > SHOW}<span>{tx(`все ${n}`, `all ${n}`)}</span>{/if}</a>
-		<button aria-label={tx('Записать о бумаге', 'Write about the security')} title={tx('Записать о бумаге', 'Write about the security')} onclick={write}><PenLine size={18} /></button>
+		<a href="/journal?scope=security:{id}" aria-label={tx('Весь дневник бумаги', 'The security\'s whole diary')} title={tx('Весь дневник бумаги', 'The security\'s whole diary')}><ACT.diary size={18} />{#if n > SHOW}<span>{tx(`все ${n}`, `all ${n}`)}</span>{/if}</a>
+		<button aria-label={tx('Записать о бумаге', 'Write about the security')} title={tx('Записать о бумаге', 'Write about the security')} onclick={write}><ACT.write size={18} /></button>
 	</p>
 {/snippet}
 

@@ -11,7 +11,7 @@
 - **Period and words.** A day, three days, a week, a month. The search field looks for words in the headline, the text and the publisher's name.
 - **Ask the feeds.** The circular arrow: the app goes round the securities of the set and shows how many are asked already. If the feeds were not asked for more than six hours, it does so by itself when the screen opens — the stored news are in sight at once.
 - **One security.** «All the news →» in the security card opens the feed about it alone; the cross returns to the set.
-- **What to do with a news item.** The headline opens the article in a new tab. The ticker — the security card. The pen — a diary entry about these securities. The light bulb — a hypothesis from this news.
+- **What to do with a news item.** The headline opens the article in a new tab. The ticker — the security card. The sheet with a pen — a diary entry about these securities. The light bulb — a hypothesis from this news.
 - The chosen set, the circle of news and the period are remembered on the device.
 
 **Reminder.** News explains the past. One question: is my thesis broken?

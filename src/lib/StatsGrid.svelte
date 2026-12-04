@@ -255,9 +255,14 @@
 	}
 	.cmp .r {
 		display: grid;
-		grid-template-columns: 1fr auto 72px;
+		/* a value can be words («активно покупать»): the two columns of values share the width and wrap */
+		grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);
 		gap: var(--s2);
 		text-align: right;
+	}
+	.cmp .r b {
+		white-space: normal;
+		overflow-wrap: anywhere;
 	}
 	.cmp .r span {
 		text-align: left;

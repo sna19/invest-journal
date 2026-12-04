@@ -1,12 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
-	import PenLine from '@lucide/svelte/icons/pen-line';
-	import Lightbulb from '@lucide/svelte/icons/lightbulb';
-	import Waypoints from '@lucide/svelte/icons/waypoints';
-	import ChartSpline from '@lucide/svelte/icons/chart-spline';
-	import ListPlus from '@lucide/svelte/icons/list-plus';
-	import StarOff from '@lucide/svelte/icons/star-off';
+	import { ACT } from './actions.js';
 	import Sheet from './Sheet.svelte';
 	import { openComposer } from './journal/screen.svelte.js';
 	import { openListPicker, setPicked } from './picked.svelte.js';
@@ -45,14 +40,14 @@
 {#if open}
 	<Sheet title="{label} · {papers(n)}" onclose={() => (open = false)}>
 		<nav class="menu" aria-label={label}>
-			<button disabled={n < 2} onclick={() => go(`/charts/work?ids=${ids.slice(0, 30).join(',')}&view=map`)}><Waypoints size={20} /><span>{tx('Что если? — карта связей между ними', 'What if? — a map of ties among them')}{#if n < 2}<small>{tx('нужно хотя бы две', 'at least two are needed')}</small>{/if}</span></button>
-			<button onclick={() => go(`/charts/work?ids=${ids.slice(0, 30).join(',')}&view=chart`)}><ChartSpline size={20} /><span>{tx('Показать на графике', 'Show on the chart')}{#if n > 8}<small>{tx('линиями — первые 8, остальные в таблице', 'the first 8 as lines, the rest in the table')}</small>{/if}</span></button>
+			<button disabled={n < 2} onclick={() => go(`/charts/work?ids=${ids.slice(0, 30).join(',')}&view=map`)}><ACT.whatIf size={20} /><span>{tx('Что если? — карта связей между ними', 'What if? — a map of ties among them')}{#if n < 2}<small>{tx('нужно хотя бы две', 'at least two are needed')}</small>{/if}</span></button>
+			<button onclick={() => go(`/charts/work?ids=${ids.slice(0, 30).join(',')}&view=chart`)}><ACT.chart size={20} /><span>{tx('Показать на графике', 'Show on the chart')}{#if n > 8}<small>{tx('линиями — первые 8, остальные в таблице', 'the first 8 as lines, the rest in the table')}</small>{/if}</span></button>
 			<hr />
-			<button onclick={write}><PenLine size={20} /><span>{tx('Записать в дневник — обо всех', 'Write to the diary — about all')}</span></button>
-			<button onclick={() => go(n === 1 ? `/new?security=${ids[0]}` : `/new?securities=${ids.slice(0, 50).join(',')}&gname=${encodeURIComponent(label)}`)}><Lightbulb size={20} /><span>{tx('Гипотезы — одна форма для всех', 'Hypotheses — one form for all')}</span></button>
+			<button onclick={write}><ACT.write size={20} /><span>{tx('Записать в дневник — обо всех', 'Write to the diary — about all')}</span></button>
+			<button onclick={() => go(n === 1 ? `/new?security=${ids[0]}` : `/new?securities=${ids.slice(0, 50).join(',')}&gname=${encodeURIComponent(label)}`)}><ACT.hypothesis size={20} /><span>{tx('Гипотезы — одна форма для всех', 'Hypotheses — one form for all')}</span></button>
 			<hr />
-			<button onclick={() => ((open = false), openListPicker(ids, papers(n)))}><ListPlus size={20} /><span>{tx('В отмеченные: список…', 'To the picked: a list…')}</span></button>
-			{#if unpick}<button class="danger" onclick={unpickAll}><StarOff size={20} /><span>{tx('Снять отметки со всех', 'Unpick all')}</span></button>{/if}
+			<button onclick={() => ((open = false), openListPicker(ids, papers(n)))}><ACT.toList size={20} /><span>{tx('В отмеченные: список…', 'To the picked: a list…')}</span></button>
+			{#if unpick}<button class="danger" onclick={unpickAll}><ACT.unpick size={20} /><span>{tx('Снять отметки со всех', 'Unpick all')}</span></button>{/if}
 		</nav>
 	</Sheet>
 {/if}

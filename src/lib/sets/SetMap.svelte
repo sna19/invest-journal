@@ -7,6 +7,8 @@
 	import TickerSearch, { type Security } from '../TickerSearch.svelte';
 	import type { SetItem } from './types.js';
 	import { createComposition } from './composition.svelte.js';
+	import IconButton from '../IconButton.svelte';
+	import { ACT } from '../actions.js';
 
 	/**
 	 * A set's map of ties (the picked ones, a saved set): close — they move together (weekly returns over 2 years, in
@@ -129,8 +131,8 @@
 	{#each ports as p (p.id)}
 		<button class:on={portsOn.includes(p.id)} aria-pressed={portsOn.includes(p.id)} onclick={() => togglePort(p.id)}>{p.name}</button>
 	{/each}
-	<button class="add" onclick={() => (picking = true)}>+ {tx('акция', 'share')}</button>
-	{#if clearable && (items.length || portsOn.length)}<button class="clear" onclick={clearAll}>{tx('Очистить', 'Clear')}</button>{/if}
+	<IconButton framed icon={ACT.add} label={tx('Добавить бумагу в набор', 'Add a security to the set')} onclick={() => (picking = true)} />
+	{#if clearable && (items.length || portsOn.length)}<span class="sp"></span><IconButton framed icon={ACT.clear} label={tx('Очистить набор', 'Clear the set')} onclick={clearAll} />{/if}
 </div>
 <div class="members">
 	{#each items as it (it.id)}
@@ -241,10 +243,6 @@
 		border-color: var(--text);
 		color: var(--bg);
 	}
-	.ctl .add {
-		border-style: dashed;
-		color: var(--link);
-	}
 	.members {
 		display: flex;
 		flex-wrap: wrap;
@@ -330,10 +328,8 @@
 		color: var(--link);
 		text-decoration: none;
 	}
-	.clear {
-		margin-inline-start: auto;
-		border-style: dashed !important;
-		color: var(--muted) !important;
+	.sp {
+		flex: 1;
 	}
 	/* the circle tapped: who it is, and who moves with it — a ticker never stands without its name */
 	.ties {

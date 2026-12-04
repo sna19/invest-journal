@@ -2,13 +2,12 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { replaceState } from '$app/navigation';
-	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
-	import PenLine from '@lucide/svelte/icons/pen-line';
-	import Lightbulb from '@lucide/svelte/icons/lightbulb';
 	import Search from '@lucide/svelte/icons/search';
 	import X from '@lucide/svelte/icons/x';
 	import TopBar from '#lib/TopBar.svelte';
 	import HelpIcon from '#lib/HelpIcon.svelte';
+	import IconButton from '#lib/IconButton.svelte';
+	import { ACT } from '#lib/actions.js';
 	import PickGlyph from '#lib/PickGlyph.svelte';
 	import { openComposer } from '#lib/journal/screen.svelte.js';
 	import { wantPicked } from '#lib/picked.svelte.js';
@@ -196,7 +195,7 @@
 			<option value={7}>{tx('неделя', 'a week')}</option>
 			<option value={30}>{tx('месяц', 'a month')}</option>
 		</select>
-		<button class="ib" class:spin={!!progress} disabled={!!progress || !info.securities} aria-label={tx('Спросить источники сейчас', 'Ask the feeds now')} title={tx('Спросить источники сейчас', 'Ask the feeds now')} onclick={refresh}><RefreshCw size={18} /></button>
+		<IconButton icon={ACT.refresh} framed spin={!!progress} disabled={!!progress || !info.securities} label={tx('Спросить источники сейчас', 'Ask the feeds now')} onclick={refresh} />
 	</div>
 	<div class="line">
 		<div class="chips" role="group" aria-label={tx('Чьи это новости', 'Whose news it is')}>
@@ -238,8 +237,8 @@
 					{#if it.about.length > 5}<span class="muted">+{it.about.length - 5}</span>{/if}
 				</p>
 				<footer>
-					<button class="ib" aria-label={tx('Записать в дневник об этих бумагах', 'Write to the diary about these securities')} title={tx('Записать в дневник', 'Write to the diary')} onclick={() => write(it)}><PenLine size={18} /></button>
-					<a class="ib" aria-label={tx('Гипотеза из этой новости', 'A hypothesis from this news')} title={tx('Гипотеза из новости', 'A hypothesis from the news')} href="/new?security={it.about[0].id}&signal=news&url={encodeURIComponent(it.url)}"><Lightbulb size={18} /></a>
+					<IconButton icon={ACT.write} label={tx('Записать в дневник об этих бумагах', 'Write to the diary about these securities')} hint={tx('Записать в дневник', 'Write to the diary')} onclick={() => write(it)} />
+					<IconButton icon={ACT.hypothesis} label={tx('Гипотеза из этой новости', 'A hypothesis from this news')} hint={tx('Гипотеза из новости', 'A hypothesis from the news')} href="/new?security={it.about[0].id}&signal=news&url={encodeURIComponent(it.url)}" />
 				</footer>
 				</div>
 			</article>
@@ -307,34 +306,6 @@
 		background: none;
 		color: var(--muted);
 		cursor: pointer;
-	}
-	.ib {
-		display: inline-grid;
-		place-items: center;
-		flex: none;
-		width: 36px;
-		height: 34px;
-		padding: 0;
-		border: none;
-		border-radius: var(--r1);
-		background: none;
-		color: var(--muted);
-		cursor: pointer;
-	}
-	.bar .ib {
-		border: 1px solid var(--line);
-		background: var(--surface);
-	}
-	.ib:disabled {
-		opacity: 0.5;
-	}
-	.ib.spin :global(svg) {
-		animation: turn 1s linear infinite;
-	}
-	@keyframes turn {
-		to {
-			transform: rotate(360deg);
-		}
 	}
 	.chips {
 		display: flex;

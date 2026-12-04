@@ -1,8 +1,8 @@
 <script lang="ts">
-	import PenLine from '@lucide/svelte/icons/pen-line';
-	import BookOpen from '@lucide/svelte/icons/book-open';
 	import { openComposer } from '#lib/journal/screen.svelte.js';
 	import Stethoscope from '@lucide/svelte/icons/stethoscope';
+	import IconButton from '#lib/IconButton.svelte';
+	import { ACT } from '#lib/actions.js';
 	import StrategyReview from '#lib/StrategyReview.svelte';
 	import { reviewStrategy } from '#lib/strategyReview.js';
 	import { onMount } from 'svelte';
@@ -418,11 +418,11 @@
 				</div>
 				<!-- owner 3.12.2026: «для каждой стратегии — кнопка с изложением»: what its numbers say and what is done about it -->
 				<div class="cardacts">
-					<button class="review {reviewStrategy(r, rows, todayIso).verdict}" onclick={() => (reviewing = r)}><Stethoscope size={16} /> {tx('Разбор', 'Review')}<span class="muted small">{tx(...VERDICT[reviewStrategy(r, rows, todayIso).verdict])}</span></button>
+					<button class="review {reviewStrategy(r, rows, todayIso).verdict}" aria-label="{tx('Разбор стратегии', 'The review of the strategy')}: {tx(...VERDICT[reviewStrategy(r, rows, todayIso).verdict])}" title={tx('Разбор: что говорят числа стратегии', 'The review: what the strategy\'s numbers say')} onclick={() => (reviewing = r)}><Stethoscope size={16} /><span class="muted small">{tx(...VERDICT[reviewStrategy(r, rows, todayIso).verdict])}</span></button>
 					{#if r.id !== 0}
 						<!-- owner 3.12.2026: «не могу перейти от стратегии к дневнику — сделать запись или посмотреть записи» -->
-						<button class="review" onclick={() => openComposer({ links: [{ type: 'strategy', id: String(r.id), label: r.name }] })}><PenLine size={16} /> {tx('Записать', 'Write')}</button>
-						<a class="review" href="/journal?scope=strategy:{r.id}"><BookOpen size={16} /> {tx('Дневник', 'Diary')}</a>
+						<IconButton framed icon={ACT.write} label={tx('Записать в дневник стратегии', 'Write into the strategy\'s diary')} onclick={() => openComposer({ links: [{ type: 'strategy', id: String(r.id), label: r.name }] })} />
+						<IconButton framed icon={ACT.diary} label={tx('Дневник стратегии', 'The strategy\'s diary')} href="/journal?scope=strategy:{r.id}" />
 					{/if}
 				</div>
 
@@ -570,6 +570,7 @@
 	.cardacts {
 		display: flex;
 		flex-wrap: wrap;
+		align-items: center;
 		gap: 6px;
 		margin-top: var(--s2);
 	}
@@ -577,7 +578,7 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
-		min-height: 36px;
+		min-height: 34px;
 		text-decoration: none;
 		padding: 0 12px;
 		border: 1px solid var(--line);
