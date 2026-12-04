@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3';
-import { googleLines, type TranslateLines } from '../translate.js';
+import { googleLines, translatorPaused, type TranslateLines } from '../translate.js';
 
 /**
  * The news in Russian (owner 4.12.2026: «можно ли автоматом переводить английский на русский (иврит оставить)?»).
@@ -24,19 +24,29 @@ export function untranslated(market: Database.Database, ids: number[] | null, da
 	return (market.prepare(`select count(*) as n from news_items n where n.title_ru is null and n.published_at >= ? ${scopeSql(list)}`).get(since(days, now), ...(list ?? [])) as { n: number }).n;
 }
 
+/** how many titles one request to the translator carries */
+const PER_REQUEST = 50;
+
 /**
- * Translates what is not translated yet, the newest first, for as long as `budgetMs` lasts. Returns how many items
- * were settled (translated, or found to need no translation) and how many are left.
+ * Translates what is not translated yet, the newest first: `maxRequests` requests to the translator at most (one by
+ * default — it refuses a hurry), and not longer than `budgetMs`. Returns how many items were settled (translated, or
+ * found to need no translation), how many are left, and whether the translator is resting after a refusal.
  */
-export async function translateNews(market: Database.Database, opts: { ids?: number[] | null; roles?: string[]; days?: number; budgetMs?: number; translate?: TranslateLines } = {}, now = new Date()) {
+export async function translateNews(
+	market: Database.Database,
+	opts: { ids?: number[] | null; roles?: string[]; days?: number; budgetMs?: number; maxRequests?: number; translate?: TranslateLines } = {},
+	now = new Date()
+) {
 	// the roles asked for come first (what the screen shows now); the rest of the set is left to the next rounds
 	const roles = (opts.roles ?? []).filter((r) => ROLES.includes(r));
 	const ids = opts.ids ? opts.ids.slice(0, 400) : null;
 	const days = opts.days ?? 30;
-	if (ids && !ids.length) return { done: 0, left: 0 };
+	if (ids && !ids.length) return { done: 0, left: 0, paused: false };
 	const started = Date.now();
-	const budget = opts.budgetMs ?? 4000;
+	const budget = opts.budgetMs ?? 8000;
 	const translate = opts.translate ?? googleLines;
+	const resting = () => !opts.translate && translatorPaused();
+	let requests = opts.maxRequests ?? 1;
 	const rows = market
 		.prepare(`select n.id, n.title, n.snippet from news_items n where n.title_ru is null and n.published_at >= ? ${scopeSql(ids, roles)} order by n.published_at desc limit 300`)
 		.all(since(days, now), ...(ids ?? [])) as { id: number; title: string; snippet: string | null }[];
@@ -49,8 +59,8 @@ export async function translateNews(market: Database.Database, opts: { ids?: num
 		done++;
 		return false;
 	});
-	for (let i = 0; i < todo.length && Date.now() - started < budget; i += 12) {
-		const part = todo.slice(i, i + 12);
+	for (let i = 0; i < todo.length && Date.now() - started < budget && requests-- > 0 && !resting(); i += PER_REQUEST) {
+		const part = todo.slice(i, i + PER_REQUEST);
 		// a fragment that only repeats the title is not sent twice
 		const withSnippet = part.map((r) => needsRu(r.snippet) && r.snippet!.trim() !== r.title.trim());
 		const lines = part.flatMap((r, k) => (withSnippet[k] ? [r.title, r.snippet!] : [r.title]));
@@ -68,5 +78,5 @@ export async function translateNews(market: Database.Database, opts: { ids?: num
 		// the translator refused: no more requests this time
 		if (!any) break;
 	}
-	return { done, left: untranslated(market, ids, days, now) };
+	return { done, left: untranslated(market, ids, days, now), paused: resting() };
 }

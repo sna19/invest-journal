@@ -807,13 +807,18 @@ export function runMovesJob(now = new Date()) {
 }
 
 /**
- * 4.12.2026: the news titles in Latin letters — into Russian, a portion at a time (the translator is a public
- * endpoint that refuses a hurry): whatever was collected by the jobs and the screens is translated within minutes,
- * whether the «Новости» screen is open or not.
+ * 4.12.2026: the news titles in Latin letters — into Russian, one request to the translator a run (it is a public
+ * endpoint that refuses a hurry and is left alone for a while after a refusal). Only what the owner can meet: the
+ * news of the securities he follows, of the last week — their own first, then their sector's and market's. Whatever
+ * the jobs and the screens collected is translated within the hour, whether «Новости» is open or not.
  */
 export function runNewsRuJob() {
 	return single('news-ru', async () => {
-		const r = await translateNews(getMarket().sqlite, { ids: null, days: 14, budgetMs: 12_000 });
+		const m = getMarket().sqlite;
+		const ids = [...new Set((await forEachUser(() => watchedIds(getApp().sqlite))).flat())];
+		if (!ids.length) return 0;
+		let r = await translateNews(m, { ids, roles: ['stock'], days: 7 });
+		if (!r.done && !r.paused) r = await translateNews(m, { ids, days: 7 });
 		if (r.done) console.log(`news-ru: ${r.done} titles settled, ${r.left} left`);
 		return r.done;
 	});
@@ -1196,8 +1201,8 @@ export function startScheduler() {
 	at('*/15 * * * *', 'moves', () => runMovesJob());
 	// T-015: the trade discipline's signals to the phones (Web Push)
 	at('*/5 * * * *', 'push', () => runPushJob());
-	// the news titles into Russian: a portion every few minutes
-	at('2-59/4 * * * *', 'news-ru', () => runNewsRuJob());
+	// the news titles into Russian: one request every five minutes
+	at('2-59/5 * * * *', 'news-ru', () => runNewsRuJob());
 	at('30 6 * * 0', 'listings', runListingsJob);
 	at('20 8 * * *', 'profiles', runProfilesJob);
 	// monthly bars for the model: every night hour, a portion each, until all are fresh

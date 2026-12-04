@@ -24,19 +24,21 @@ export function GET({ url }) {
 }
 
 /**
- * POST { scope?, security?, roles?, left? } — ask the feeds for the news of the set now, then translate what is new. It works
- * for a few seconds and answers with what is left: the screen asks again (with `left` and the same scope) until no
- * security is left to ask about and no title to translate.
+ * POST { scope?, security?, roles?, left? } — ask the feeds for the news of the set now, then translate what is new
+ * (one request to the translator). It works for a few seconds and answers with what is left: the screen asks again
+ * with `left` and the same scope until no security is left to ask about.
+ * POST { …, translateOnly: true } — the feeds are not asked: only the titles of the set are translated (first those
+ * of the circles of news the screen shows). `paused` — the translator is resting after a refusal.
  */
 export async function POST({ request }) {
 	const b = await body(request);
 	const market = getMarket().sqlite;
 	const all = idsOf(getApp().sqlite, typeof b.scope === 'string' ? b.scope : null, Number(b.security) || 0).ids;
 	const ids = Array.isArray(b.left) ? b.left.map(Number).filter((x) => Number.isInteger(x) && x > 0).slice(0, 400) : all;
-	const r = await collectMany(market, ids, 5000);
-	// the titles in Latin letters — into Russian, once (4.12.2026); a refusal of the translator leaves the originals
-	// — first what the screen shows (its circles of news), the rest of the set by the background job
+	const r = b.translateOnly ? { added: 0, left: [] as number[] } : await collectMany(market, ids, 5000);
+	// the titles in Latin letters — into Russian, once (4.12.2026); a refusal of the translator leaves the originals.
+	// While securities are left to ask about, the translation waits for the last round: one request, not one a round.
 	const roles = typeof b.roles === 'string' ? b.roles.split(',') : [];
-	const t = await translateNews(market, { ids: all, roles, budgetMs: 4000 }).catch(() => ({ done: 0, left: untranslated(market, all) }));
-	return json({ added: r.added, left: r.left, total: ids.length, translated: t.done, untranslated: t.left });
+	const t = r.left.length ? { done: 0, left: untranslated(market, all), paused: false } : await translateNews(market, { ids: all, roles }).catch(() => ({ done: 0, left: untranslated(market, all), paused: false }));
+	return json({ added: r.added, left: r.left, total: ids.length, translated: t.done, untranslated: t.left, paused: t.paused });
 }

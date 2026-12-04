@@ -88,7 +88,8 @@
 			/* private mode */
 		}
 	}
-	const changed = () => (remember(), void load());
+	// another set, circle or period shows other titles: those not in Russian yet are asked for once
+	const changed = () => (remember(), void load().then(() => translateShown(true)));
 	let typing: ReturnType<typeof setTimeout> | undefined;
 	const onSearch = () => (clearTimeout(typing), (typing = setTimeout(() => void load(), 300)));
 	function toggleRole(r: Role) {
@@ -103,32 +104,67 @@
 	}
 
 	// ── asking the feeds: a few seconds at a time, until every security of the set has been asked ──────────────
-	let progress = $state<{ done: number; total: number; added: number; toTranslate: number } | null>(null);
+	let progress = $state<{ done: number; total: number; added: number } | null>(null);
 	let alive = true;
 	onDestroy(() => ((alive = false), clearTimeout(typing)));
-	/** shown, written in Latin letters and not translated yet: the screen goes on asking while there are such */
-	const missing = () => ru && (items ?? []).some((it) => !it.titleRu && !/[\u0400-\u04FF\u0590-\u05FF]/.test(it.title) && /[A-Za-z]{3}/.test(it.title));
+	/** shown, written in Latin letters and not translated yet */
+	const missingCount = () => (ru ? (items ?? []).filter((it) => !it.titleRu && !/[\u0400-\u04FF\u0590-\u05FF]/.test(it.title) && /[A-Za-z]{3}/.test(it.title)).length : 0);
+	const whose = (): Record<string, unknown> => ({ ...(security ? { security } : { scope }), roles: roles.join(',') });
+	const post = async (body: Record<string, unknown>): Promise<{ total: number; left: number[]; added: number; untranslated?: number; translated?: number; paused?: boolean } | null> => {
+		const r = await fetch('/api/news', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
+		return r?.ok ? await r.json() : null;
+	};
+	/** the feeds: asked by the button, and by the screen itself when they are stale */
 	async function refresh() {
 		if (progress) return;
-		progress = { done: 0, total: info.securities, added: 0, toTranslate: 0 };
-		const whose: Record<string, unknown> = { ...(security ? { security } : { scope }), roles: roles.join(',') };
+		progress = { done: 0, total: info.securities, added: 0 };
 		let left: number[] | null = null;
-		// after the feeds are asked: a few rounds for the titles on the screen. The translator may refuse a round
-		// («too many») — a pause and another try; what is left the server translates in the background within minutes
-		let rounds = 0;
 		for (let i = 0; i < 80 && alive; i++) {
-			const r: Response | null = await fetch('/api/news', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(left ? { ...whose, left } : whose) }).catch(() => null);
-			const j: { total: number; left: number[]; added: number; untranslated?: number; translated?: number } | null = r?.ok ? await r.json() : null;
+			const j = await post(left ? { ...whose(), left } : whose());
 			if (!j) break;
 			const total: number = i === 0 ? j.total : progress.total;
-			progress = { total, done: total - j.left.length, added: progress.added + j.added, toTranslate: j.untranslated ?? 0 };
+			progress = { total, done: total - j.left.length, added: progress.added + j.added };
 			left = j.left;
-			if (j.left.length) continue;
-			await load();
-			if (!alive || !missing() || ++rounds >= 8) break;
-			if (!(j.translated ?? 0)) await new Promise((r) => setTimeout(r, 2500));
+			if (!j.left.length) break;
 		}
 		progress = null;
+		if (alive) await load();
+		if (alive) void translateShown();
+	}
+	/**
+	 * The titles on the screen that are not in Russian yet: one request for them, a second if the first did not cover
+	 * all — and no more. A translation is made once and kept: what was translated is never asked for again. What the
+	 * translator did not take (it rests after a refusal) the server translates in the background; the screen does
+	 * not try again for a few minutes, so that coming back to it is quiet.
+	 */
+	let translating = $state(false);
+	let waiting = $state(0);
+	const WAIT = 'news-ru-tried';
+	async function translateShown(force = false) {
+		waiting = missingCount();
+		if (!waiting || translating || progress) return;
+		let last = 0;
+		try {
+			last = Number(sessionStorage.getItem(WAIT)) || 0;
+		} catch {
+			/* private mode */
+		}
+		if (!force && Date.now() - last < 5 * 60_000) return;
+		translating = true;
+		for (let i = 0; i < 2 && alive && missingCount(); i++) {
+			const j = await post({ ...whose(), translateOnly: true });
+			if (!j || !(j.translated ?? 0)) break;
+			await load();
+			if (j.paused) break;
+		}
+		translating = false;
+		waiting = missingCount();
+		try {
+			if (waiting) sessionStorage.setItem(WAIT, String(Date.now()));
+			else sessionStorage.removeItem(WAIT);
+		} catch {
+			/* private mode */
+		}
 	}
 	onMount(async () => {
 		wantPicked();
@@ -146,8 +182,9 @@
 		}
 		await load();
 		// stale or never asked: ask the feeds without being told to — the stored items are on the screen meanwhile
-		const stale = !info.fetchedAt || Date.now() - Date.parse(info.fetchedAt) > 6 * 3600_000 || info.never > 0 || missing();
+		const stale = !info.fetchedAt || Date.now() - Date.parse(info.fetchedAt) > 6 * 3600_000 || info.never > 0;
 		if (info.securities && stale) void refresh();
+		else void translateShown();
 	});
 
 	const dayOf = (s: string) => new Date(s).toLocaleDateString('sv-SE');
@@ -223,12 +260,10 @@
 	</div>
 </div>
 <p class="status">
-	{#if progress && progress.done >= progress.total && progress.toTranslate > 0}
-		{tx('Перевожу заголовки…', 'Translating the titles…')}
-	{:else if progress}
+	{#if progress}
 		{tx(`Спрашиваю источники: ${progress.done} из ${progress.total} бумаг${progress.added ? `, новых — ${progress.added}` : ''}…`, `Asking the feeds: ${progress.done} of ${progress.total} securities${progress.added ? `, ${progress.added} new` : ''}…`)}
 	{:else if info.securities}
-		{tx(`Бумаг: ${info.securities}`, `${info.securities} securities`)}{#if info.fetchedAt}{' · '}{tx('источники спрошены', 'the feeds asked')} {ago(info.fetchedAt)}{/if}{#if info.never}{' · '}{tx(`ещё не спрошены: ${info.never}`, `${info.never} not asked yet`)}{/if}
+		{tx(`Бумаг: ${info.securities}`, `${info.securities} securities`)}{#if info.fetchedAt}{' · '}{tx('источники спрошены', 'the feeds asked')} {ago(info.fetchedAt)}{/if}{#if info.never}{' · '}{tx(`ещё не спрошены: ${info.never}`, `${info.never} not asked yet`)}{/if}{#if translating}{' · '}{tx('перевожу заголовки…', 'translating the titles…')}{:else if waiting}{' · '}{tx(`ждут перевода: ${waiting} — переведутся в фоне`, `${waiting} wait for translation — it is made in the background`)}{/if}
 	{:else}
 		{tx('В этом наборе нет бумаг.', 'This set holds no securities.')}
 	{/if}
@@ -263,7 +298,7 @@
 			</article>
 		{/each}
 	{/each}
-	{#if next}<button class="more" disabled={loading} onclick={() => load(true)}>{loading ? '…' : tx('Показать ещё', 'Show more')}</button>{/if}
+	{#if next}<button class="more" disabled={loading} onclick={() => load(true).then(() => translateShown(true))}>{loading ? '…' : tx('Показать ещё', 'Show more')}</button>{/if}
 {/if}
 
 <style>

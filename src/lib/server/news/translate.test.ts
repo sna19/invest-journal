@@ -35,7 +35,7 @@ describe('the news in Russian', () => {
 		expect(untranslated(s.market, [s.id], 30, NOW)).toBe(4);
 		const log: string[][] = [];
 		const r = await translateNews(s.market, { ids: [s.id], translate: fake(log) }, NOW);
-		expect(r).toEqual({ done: 4, left: 0 });
+		expect(r).toEqual({ done: 4, left: 0, paused: false });
 		// one request: two titles and the one fragment that is not its title again
 		expect(log).toEqual([['AAA beats the forecast', 'The company raised its outlook for the year', 'AAA opens a plant']]);
 		const feed = newsFeed(s.market, { ids: [s.id] }, NOW).items;
@@ -58,15 +58,21 @@ describe('the news in Russian', () => {
 		s.news('AAA beats the forecast', 1);
 		s.news('AAA opens a plant', 2);
 		const refused = await translateNews(s.market, { ids: [s.id], translate: async (l) => l.map(() => null) }, NOW);
-		expect(refused).toEqual({ done: 0, left: 2 });
+		expect(refused).toEqual({ done: 0, left: 2, paused: false });
 		expect(newsFeed(s.market, { ids: [s.id] }, NOW).items.map((x) => x.titleRu)).toEqual([null, null]);
 		const thrown = await translateNews(s.market, { ids: [s.id], translate: async () => Promise.reject(new Error('429')) }, NOW);
 		expect(thrown.left).toBe(2);
 		expect((await translateNews(s.market, { ids: [s.id], translate: fake() }, NOW)).left).toBe(0);
 		// asked for the share's own news only, the sector's are left for later
 		storeItems(s.market, [{ url: 'https://example.test/sector', title: 'Chip makers rally', publisher: 'Reuters', publishedAt: at(1), snippet: null }], 'google', s.id, 'sector', NOW);
-		expect(await translateNews(s.market, { ids: [s.id], roles: ['stock'], translate: fake() }, NOW)).toEqual({ done: 0, left: 1 });
-		expect(await translateNews(s.market, { ids: [s.id], roles: ['sector', 'x'], translate: fake() }, NOW)).toEqual({ done: 1, left: 0 });
+		expect(await translateNews(s.market, { ids: [s.id], roles: ['stock'], translate: fake() }, NOW)).toEqual({ done: 0, left: 1, paused: false });
+		expect(await translateNews(s.market, { ids: [s.id], roles: ['sector', 'x'], translate: fake() }, NOW)).toEqual({ done: 1, left: 0, paused: false });
+		// one request a call unless more are allowed: sixty titles take two calls
+		for (let i = 0; i < 60; i++) s.news(`AAA story number ${i} of the day`, 1);
+		const log: string[][] = [];
+		expect(await translateNews(s.market, { ids: [s.id], translate: fake(log) }, NOW)).toMatchObject({ done: 50, left: 10 });
+		expect(await translateNews(s.market, { ids: [s.id], maxRequests: 3, translate: fake(log) }, NOW)).toMatchObject({ done: 10, left: 0 });
+		expect(log.map((l) => l.length)).toEqual([50, 10]);
 		// other securities' news are not touched by a scope
 		expect(untranslated(s.market, [s.id + 1], 30, NOW)).toBe(0);
 		expect(untranslated(s.market, [], 30, NOW)).toBe(0);

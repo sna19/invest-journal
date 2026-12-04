@@ -39,26 +39,42 @@ export const googleTranslate: Translate = async (text) => {
 
 /**
  * Several texts in one request (the endpoint takes `q` many times and answers with a translation for each, in order —
- * unlike lines joined into one text, which it may merge or split): up to 12 texts and 1 500 letters a request.
- * A request refused leaves its texts and all after them untranslated.
+ * unlike lines joined into one text, which it may merge or split): up to 50 texts and 4 500 letters a request.
+ *
+ * The endpoint is free and counts the requests of an address: a few a minute it refuses («429»), and asking again
+ * while refused only prolongs it (seen on the server 4.12.2026: most of the runs came back empty). So the requests
+ * are few and large, and a refusal pauses the translator for twenty minutes — for every caller: what is not
+ * translated meanwhile stays as written and is tried again later.
  */
+const PAUSE_MS = 20 * 60_000;
+let pausedUntil = 0;
+/** whether the translator is resting after a refusal */
+export const translatorPaused = (now = Date.now()) => now < pausedUntil;
+
 export const googleLines: TranslateLines = async (lines) => {
 	const clean = lines.map((l) => l.replace(/\s+/g, ' ').trim());
 	const out: (string | null)[] = clean.map(() => null);
 	let from = 0;
-	while (from < clean.length) {
+	while (from < clean.length && !translatorPaused()) {
 		let to = from;
 		let size = 0;
-		while (to < clean.length && to - from < 12 && (to === from || size + clean[to].length <= 1500)) size += clean[to++].length;
+		while (to < clean.length && to - from < 50 && (to === from || size + clean[to].length <= 4500)) size += clean[to++].length;
 		const q = clean.slice(from, to).map((x) => `&q=${encodeURIComponent(x)}`).join('');
 		const url = `https://translate.googleapis.com/translate_a/t?client=gtx&sl=auto&tl=ru${q}`;
 		const get = () => fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(15_000) }).catch(() => null);
-		// the endpoint answers «too many» now and then without a reason one could see: one more try after a pause,
-		// and no hurry between the requests
-		if (from > 0) await pause(350);
+		if (from > 0) await pause(1000);
+		// a connection that failed is tried once more; a refusal is not
 		let r = await get();
-		if (r?.status === 429) (await pause(1500), (r = await get()));
-		if (!r?.ok) break;
+		if (!r) (await pause(1500), (r = await get()));
+		if (r?.status === 429) {
+			pausedUntil = Date.now() + PAUSE_MS;
+			console.error('translate: refused (429) — resting for 20 minutes');
+			break;
+		}
+		if (!r?.ok) {
+			console.error(`translate: ${r ? `HTTP ${r.status}` : 'no connection'}`);
+			break;
+		}
 		// [["перевод", "en"], …] — or bare strings when the language was not guessed
 		const j = (await r.json().catch(() => null)) as (string | [string, string])[] | null;
 		if (!Array.isArray(j) || j.length !== to - from) break;
