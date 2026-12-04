@@ -3,7 +3,8 @@
 	import { openListPicker, picked as pickedStore, setPicked as storePick } from '#lib/picked.svelte.js';
 	import { openHypAdd } from '#lib/hypAdd.svelte.js';
 	import { setScreenActions } from '#lib/journal/screen.svelte.js';
-	import OrderSheet from '#lib/OrderSheet.svelte';
+	import GripVertical from '@lucide/svelte/icons/grip-vertical';
+	import { sortable } from '#lib/sortable.js';
 	import { tl, tx } from '#lib/i18n.js';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
@@ -76,7 +77,7 @@
 		security: { id: number; symbol: string; name: string; exchange: string; currency: string; priceUnit: string; type?: string };
 		benchmark: { id: number; label: string } | null;
 		points: { date: string; value: number }[];
-		sma: Record<"20" | "50" | "200", { date: string; value: number }[]> | null;
+		sma: Record<"20" | "50" | "200" | "e20" | "e50", { date: string; value: number }[]> | null;
 		bench: { date: string; value: number }[];
 		markers: { id: string; date: string; price: number; kind: Mark['kind']; label: string; sourceId?: number; hypothesisId?: number; positionId?: number; direction?: string }[];
 		change: number | null;
@@ -331,25 +332,34 @@
 		});
 		return out;
 	});
-	const ord = $derived(Object.fromEntries(order.map((k, i) => [k, i + 1])) as Record<string, number>);
+	/** the order while a block is being dragged */
+	let preview = $state<string[] | null>(null);
+	const ord = $derived(Object.fromEntries((preview ?? order).map((k, i) => [k, i + 1])) as Record<string, number>);
+	/**
+	 * «Порядок» (owner 4.12.2026: «почему просто не перетаскивание? на других экранах упорядочивание сделано
+	 * перетаскиванием — почему не одинаково для всех?»): the card folds into a bar a block, and the bars are dragged
+	 * right on the page — by ≡ or after a hold, the same gesture and the same code as on «Статистика». Outside this
+	 * mode a hold does nothing: the card's blocks are long and full of things that answer a hold themselves (the
+	 * chart shows a price), so they are moved only while folded.
+	 */
 	let ordering = $state(false);
-	/** the blocks the card shows now, in their order: an empty wrapper is not offered */
-	let shownBlocks = $state<{ key: string; label: string }[]>([]);
-	function readShown() {
-		const there = new Set([...document.querySelectorAll<HTMLElement>('.blocks > .blk')].filter((el) => el.offsetHeight > 0).map((el) => el.dataset.k));
-		shownBlocks = order.filter((k) => there.has(k)).map((k) => ({ key: k, label: tx(BLOCKS.find((b) => b[0] === k)![1], BLOCKS.find((b) => b[0] === k)![2]) }));
+	/** the blocks the card shows now: an empty wrapper gets no bar */
+	let shownKeys = $state<string[]>([]);
+	const blockName = (k: string) => tx(BLOCKS.find((b) => b[0] === k)![1], BLOCKS.find((b) => b[0] === k)![2]);
+	function setOrdering(on: boolean) {
+		if (on) shownKeys = [...document.querySelectorAll<HTMLElement>('.blocks > .blk')].filter((el) => el.offsetHeight > 0).map((el) => el.dataset.key!);
+		ordering = on;
+		preview = null;
+		window.scrollTo({ top: 0 });
+		window.dispatchEvent(new Event('sections:order'));
 	}
-	function setOrder(shown: string[]) {
-		// the blocks not on this card (a fund's composition on a share's card) keep their places among the others
-		const queue = [...shown];
-		saved = order.map((k) => (shown.includes(k) ? queue.shift()! : k));
+	function saveOrder(keys: string[]) {
+		saved = keys.filter((k) => DEFAULT_ORDER.includes(k));
 		try {
 			localStorage.setItem(ORDER_KEY, JSON.stringify(saved));
 		} catch {
 			/* private mode */
 		}
-		readShown();
-		window.dispatchEvent(new Event('sections:order'));
 	}
 	function resetOrder() {
 		saved = [];
@@ -358,8 +368,6 @@
 		} catch {
 			/* private mode */
 		}
-		readShown();
-		window.dispatchEvent(new Event('sections:order'));
 	}
 	// what the menu on top offers for this security (4.12.2026): the picked and its lists, a hypothesis, the steps of
 	// a position that used to stand as six buttons at the bottom of the card
@@ -377,9 +385,11 @@
 				{ label: tx('Хочу купить', 'Want to buy'), href: add('plan_buy') },
 				{ label: tx('Купил', 'Bought'), href: add('buy') },
 				{ label: tx('Не покупаю', 'Not buying'), act: () => (deciding = 'skip') },
-				{ label: tx('Отложить', 'Defer'), act: () => (deciding = 'defer') }
+				{ label: tx('Отложить', 'Defer'), act: () => (deciding = 'defer') },
+				{ label: ordering ? tx('Порядок: готово', 'Order: done') : tx('Порядок разделов', 'Order of the sections'), act: () => setOrdering(!ordering) }
 			],
-			() => (readShown(), (ordering = true))
+			() => setOrdering(!ordering),
+			ordering
 		);
 	});
 	// T-030: the positions of this security open here, «Моя позиция» on top — the one opened from first
@@ -509,16 +519,28 @@
 <RecentCards current={Number(page.params.id)} />
 
 <!-- owner 4.12.2026: the blocks of the card stand in his own order («Порядок» in the row of sections); the wrappers carry it -->
-<div class="blocks">
-<div class="blk" data-k="score" style:order={ord.score}>
+{#snippet obar(k: string)}
+	{#if ordering && shownKeys.includes(k)}
+		<div class="obar"><span class="grip" data-handle aria-hidden="true"><GripVertical size={20} /></span><b>{blockName(k)}</b></div>
+	{/if}
+{/snippet}
+<div class="blocks" class:ordering use:sortable={{ disabled: !ordering, preview: (k) => (preview = k), drop: saveOrder }}>
+	{#if ordering}
+		<div class="ohead" style:order={0}>
+			<span>{tx('Разделы свёрнуты. Тяни за ≡ или удерживай раздел и перетаскивай — как на «Статистике».', 'The sections are folded. Drag by ≡, or hold a section and drag — as on «Statistics».')}</span>
+			<button class="ghost" onclick={resetOrder}>{tx('Как было', 'As it was')}</button>
+			<button class="primary" onclick={() => setOrdering(false)}>{tx('Готово', 'Done')}</button>
+		</div>
+	{/if}
+<div class="blk" data-key="score" style:order={ord.score}>{@render obar('score')}
 {#if c && c.security.type === 'stock'}<ScoreBar id={Number(page.params.id)} />{/if}
 </div>
 
-<div class="blk" data-k="protection" style:order={ord.protection}>
+<div class="blk" data-key="protection" style:order={ord.protection}>{@render obar('protection')}
 <Protection securityId={Number(page.params.id)} version={protV} />
 </div>
 
-<div class="blk" data-k="positions" style:order={ord.positions}>
+<div class="blk" data-key="positions" style:order={ord.positions}>{@render obar('positions')}
 {#each myIds as id (id)}
 	<section class="mypos">
 		<PositionCard positionId={id} compact start={id === wanted ? startStep : null} onchange={() => (protV++, load())} ondeleted={() => (protV++, load())} />
@@ -527,7 +549,7 @@
 </div>
 
 {#if c}
-<div class="blk" data-k="model" style:order={ord.model}>
+<div class="blk" data-key="model" style:order={ord.model}>{@render obar('model')}
 	{#if model}
 		<Fold key="sec-model" title={`${tx('Квартальная модель', 'Quarterly model')} · ${tx(...VARIANT_NAME[model.variant])} · Q${model.quarter} ${model.forYear}`} summary={model.rank ? tx(`Кандидат №${model.rank}`, `Candidate №${model.rank}`) : undefined} remind="model.quarterly">
 			{#snippet aside()}<HelpIcon topicKey="model.quarterly" label={tx('как считается', 'how it is computed')} />{/snippet}
@@ -574,7 +596,7 @@
 	{/if}
 </div>
 
-<div class="blk" data-k="price" style:order={ord.price}>
+<div class="blk" data-key="price" style:order={ord.price}>{@render obar('price')}
 	<div class="head">
 		<b class="price">{#if c.security.priceUnit === 'ILA'}{priceText((c.today?.price ?? c.last?.close ?? 0) / 100, 'ILS')}{:else}{priceText(c.today?.price ?? c.last?.close, c.security.priceUnit)}{/if}</b>
 		{#if c.security.priceUnit === 'ILA'}<span class="muted small">{priceText(c.today?.price ?? c.last?.close, 'ILA')}</span>{/if}
@@ -602,7 +624,7 @@
 	{/if}
 </div>
 
-<div class="blk" data-k="about" style:order={ord.about}>
+<div class="blk" data-key="about" style:order={ord.about}>{@render obar('about')}
 	<!-- what the company or the fund does (owner 26.11.2026) -->
 	<Fold key="sec-about" title={c.security.type === 'etf' ? tx('О фонде', 'About the fund') : tx('О компании', 'About the company')} remind="security.about">
 		{#snippet aside()}<HelpIcon topicKey="security.about" label={tx('о компании', 'about the company')} />{/snippet}
@@ -610,7 +632,7 @@
 	</Fold>
 </div>
 
-<div class="blk" data-k="fund" style:order={ord.fund}>
+<div class="blk" data-key="fund" style:order={ord.fund}>{@render obar('fund')}
 	{#if c.security.type === 'etf'}
 		<!-- T-016: what the fund is made of — sectors, countries, industries, top holdings; editable -->
 		<Fold key="sec-fund" title={tx('Состав фонда — из чего он', 'Fund composition — what it holds')} remind="portfolio.exposure">
@@ -619,14 +641,14 @@
 		</Fold>
 	{/if}
 </div>
-<div class="blk" data-k="path" style:order={ord.path}>
+<div class="blk" data-key="path" style:order={ord.path}>{@render obar('path')}
 	<PathBlock securityId={Number(page.params.id)} positionId={myIds[0] ?? null} onmonth={showMonth} />
 </div>
-<div class="blk" data-k="dividends" style:order={ord.dividends}>
+<div class="blk" data-key="dividends" style:order={ord.dividends}>{@render obar('dividends')}
 	<!-- owner 28.11.2026: the dividends by year, growing or falling -->
 	{#key page.params.id}<SecurityDividends securityId={Number(page.params.id)} priceUnit={c.security.priceUnit} />{/key}
 </div>
-<div class="blk" data-k="chart" style:order={ord.chart}>
+<div class="blk" data-key="chart" style:order={ord.chart}>{@render obar('chart')}
 	<div id="sec-chart-anchor"></div>
 	<Fold key="sec-chart" remind="security.chart" title={tx('График', 'Chart')} summary={PERIODS.find((p) => p[0] === period)?.[1]}>
 	<!-- owner 27.11.2026: one chart widget — here and in «Сохранённые графики» -->
@@ -662,7 +684,7 @@
 	</Fold>
 </div>
 
-<div class="blk" data-k="history" style:order={ord.history}>
+<div class="blk" data-key="history" style:order={ord.history}>{@render obar('history')}
 	<!-- T-032 Д-20: the history — hypotheses, observations, decisions and conclusions on one line with the price -->
 	<Fold key="sec-history" title={tx('История', 'History')} open={false} remind="decision.history">
 		{#snippet aside()}<HelpIcon topicKey="decision.history" label={tx('история', 'history')} />{/snippet}
@@ -670,7 +692,7 @@
 	</Fold>
 </div>
 
-<div class="blk" data-k="journal" style:order={ord.journal}>
+<div class="blk" data-key="journal" style:order={ord.journal}>{@render obar('journal')}
 	<!-- T-032 Д-08: the diary of the security; an ETF or an index sees its shares' entries too -->
 	<Fold key="sec-journal" title={tx('Дневник', 'Diary')} remind="journal.inherit">
 		{#snippet aside()}<HelpIcon topicKey="journal.inherit" label={tx('дневник бумаги', 'the security\'s diary')} />{/snippet}
@@ -684,7 +706,7 @@
 	</Fold>
 </div>
 
-<div class="blk" data-k="stats" style:order={ord.stats}>
+<div class="blk" data-key="stats" style:order={ord.stats}>{@render obar('stats')}
 	{#if statsLoaded}
 		<Fold key="sec-stats" title={tx('Показатели', 'Ratios')} summary={stats ? [stats.pe !== null && stats.pe !== undefined ? `P/E ${Number(stats.pe).toFixed(1)}` : '', stats.ps ? `P/S ${Number(stats.ps).toFixed(1)}` : '', stats.beta !== null && stats.beta !== undefined ? `${tx('бета', 'beta')} ${Number(stats.beta).toFixed(2)}` : ''].filter(Boolean).join(' · ') : tx('нет данных', 'no data')} remind="security.stats">
 			{#snippet aside()}<HelpIcon topicKey="security.stats" label={tx('показатели', 'ratios')} />{/snippet}
@@ -696,7 +718,7 @@
 	{/if}
 </div>
 
-<div class="blk" data-k="news" style:order={ord.news}>
+<div class="blk" data-key="news" style:order={ord.news}>{@render obar('news')}
 	{#if news}
 		{@const at = news.attribution}
 		<div id="news"></div>
@@ -771,7 +793,7 @@
 	{/if}
 </div>
 
-<div class="blk" data-k="compare" style:order={ord.compare}>
+<div class="blk" data-key="compare" style:order={ord.compare}>{@render obar('compare')}
 	{#if cmp && cmp.refs.length}
 		<Fold key="sec-compare" remind="security.compare" title={tx('С чем сравнить', 'Compare with')} summary={cmp.refs.map((r) => r.symbol).join(' · ')}>
 			{#snippet aside()}<HelpIcon topicKey="security.compare" label={tx('сравнение', 'comparison')} />{/snippet}
@@ -812,7 +834,7 @@
 	{/if}
 </div>
 
-<div class="blk" data-k="lev" style:order={ord.lev}>
+<div class="blk" data-key="lev" style:order={ord.lev}>{@render obar('lev')}
 	{#if lev && lev.length}
 		{@const ups = lev.filter((l) => l.dir === 'long')}
 		{@const downs = lev.filter((l) => l.dir === 'short')}
@@ -854,10 +876,9 @@
 	{/if}
 </div>
 
-	{#if ordering}<OrderSheet items={shownBlocks} onchange={setOrder} onreset={resetOrder} onclose={() => (ordering = false)} />{/if}
 	{#if deciding}<DecisionForm securityId={c.security.id} symbol={c.security.symbol} type={deciding} onclose={() => (deciding = null)} />{/if}
 
-<div class="blk" data-k="hyps" style:order={ord.hyps}>
+<div class="blk" data-key="hyps" style:order={ord.hyps}>{@render obar('hyps')}
 	{#if c.hypotheses.length}
 		<Fold key="sec-hyps" remind="hypothesis.list" title={tx('Гипотезы', 'Hypotheses')} summary={String(c.hypotheses.length)}>
 		<ul class="list">
@@ -876,7 +897,7 @@
 		</Fold>
 	{/if}
 </div>
-<div class="blk" data-k="closed" style:order={ord.closed}>
+<div class="blk" data-key="closed" style:order={ord.closed}>{@render obar('closed')}
 	{#if pastPositions.length}
 		<Fold key="sec-positions" remind="security.position" title={tx('Закрытые позиции', 'Closed positions')} summary={pastPositions.map((p) => p.portfolio).join(' · ')}>
 		<ul class="list">
@@ -1296,6 +1317,73 @@
 	}
 	.blk {
 		min-width: 0;
+	}
+	/* «Порядок»: every block is a bar with its name, dragged by ≡ or after a hold; what is inside waits hidden */
+	.blocks.ordering .blk > :global(:not(.obar)) {
+		display: none !important;
+	}
+	.ohead {
+		position: sticky;
+		top: 52px;
+		z-index: 11;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--s2);
+		margin-bottom: var(--s3);
+		padding: var(--s2) var(--s3);
+		border: 1px solid var(--accent);
+		border-radius: var(--r2);
+		background: var(--surface);
+		font-size: var(--fs-s);
+	}
+	.ohead span {
+		flex: 1 1 200px;
+		color: var(--muted);
+	}
+	.ohead button {
+		min-height: 36px;
+		padding: 0 14px;
+		border-radius: var(--r2);
+		font: inherit;
+		font-size: var(--fs-s);
+		cursor: pointer;
+	}
+	.ohead .primary {
+		border: none;
+		background: var(--accent);
+		color: var(--accent-text);
+		font-weight: 600;
+	}
+	.ohead .ghost {
+		border: 1px solid var(--line);
+		background: none;
+		color: var(--text);
+	}
+	.obar {
+		display: flex;
+		align-items: center;
+		gap: var(--s2);
+		min-height: 52px;
+		margin-bottom: 6px;
+		padding-inline-end: var(--s4);
+		border-radius: var(--r2);
+		background: var(--surface);
+		-webkit-touch-callout: none;
+		user-select: none;
+		cursor: grab;
+	}
+	.grip {
+		display: grid;
+		place-items: center;
+		align-self: stretch;
+		width: 48px;
+		color: var(--muted);
+		touch-action: none;
+	}
+	.blk:global(.dragging) .obar {
+		outline: 2px solid var(--accent);
+		box-shadow: var(--shadow);
 	}
 	.list {
 		list-style: none;

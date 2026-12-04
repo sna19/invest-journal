@@ -11,7 +11,8 @@
 		security: { id: number; symbol: string; name: string; exchange: string; currency: string; priceUnit: string; type?: string };
 		benchmark: { id: number; label: string } | null;
 		points: { date: string; value: number }[];
-		sma: Record<'20' | '50' | '200', { date: string; value: number }[]> | null;
+		/** the moving averages: simple of 20, 50 and 200 days, exponential («e…») of 20 and 50 */
+		sma: Record<'20' | '50' | '200' | 'e20' | 'e50', { date: string; value: number }[]> | null;
 		bench: { date: string; value: number }[];
 	}
 	export interface CmpRef {
@@ -140,7 +141,7 @@
 			try {
 				if (!config.sma) {
 					const v = JSON.parse(localStorage.getItem('chart-sma') ?? '[]');
-					if (Array.isArray(v)) smaOn = v.filter((x) => ['20', '50', '200'].includes(x));
+					if (Array.isArray(v)) smaOn = v.filter((x) => MA.includes(x));
 				}
 				if (!config.shown) {
 					const v = JSON.parse(localStorage.getItem(key('chart-shown')) ?? '[]');
@@ -172,6 +173,10 @@
 		if (onperiod) onperiod(p);
 		else void loadOwn();
 	}
+	// the simple averages, then the exponential ones (4.12.2026): each a switch, all off until chosen
+	const MA = ['20', '50', '200', 'e20', 'e50'] as const;
+	const MA_COLOR: Record<(typeof MA)[number], string> = { '20': '--series-5', '50': '--series-6', '200': '--series-7', e20: '--series-2', e50: '--series-8' };
+	const maLabel = (n: string) => (n.startsWith('e') ? `EMA ${n.slice(1)}` : `SMA ${n}`);
 	function toggleSma(n: string) {
 		smaOn = smaOn.includes(n) ? smaOn.filter((x) => x !== n) : [...smaOn, n];
 		remember();
@@ -220,9 +225,7 @@
 			? [
 					{ key: 'sec', label: c.security.symbol, points: c.points, main: true },
 					...(c.benchmark && c.bench.length ? [{ key: 'bench', label: tl(c.benchmark.label), points: c.bench, color: css('--muted'), dashed: true, href: `/security/${c.benchmark.id}` }] : []),
-					...(['20', '50', '200'] as const)
-						.filter((n) => smaOn.includes(n) && c!.sma?.[n]?.length)
-						.map((n, i) => ({ key: `sma${n}`, label: `SMA${n}`, points: c!.sma![n], color: css(`--series-${i + 5}`) || css('--accent') })),
+					...MA.filter((n) => smaOn.includes(n) && c!.sma?.[n]?.length).map((n) => ({ key: `sma${n}`, label: maLabel(n).replace(' ', ''), points: c!.sma![n], color: css(MA_COLOR[n]) || css('--accent') })),
 					...refList
 						.filter((r) => shown.includes(r.id) && refLines[r.id]?.length && !c!.monthly)
 						.map((r, i) => ({ key: `ref${r.id}`, label: r.symbol, points: scaled(refLines[r.id]), color: css(`--series-${(i % 6) + 2}`), dashed: true, href: `/security/${r.id}` })),
@@ -313,8 +316,8 @@
 	<LineChart {lines} {marks} {onmarker} {bands} height={full ? Math.max(320, vh - 300) : 260} format={(v) => priceText(v, c!.security.priceUnit)} />
 	{#if c.sma}
 		<div class="smas" role="group" aria-label={tx('Скользящие средние', 'Moving averages')}>
-			{#each ['20', '50', '200'] as n (n)}
-				<button class:on={smaOn.includes(n)} aria-pressed={smaOn.includes(n)} onclick={() => toggleSma(n)}>SMA {n}</button>
+			{#each MA.filter((n) => c!.sma?.[n]) as n (n)}
+				<button class:on={smaOn.includes(n)} aria-pressed={smaOn.includes(n)} onclick={() => toggleSma(n)}>{maLabel(n)}</button>
 			{/each}
 			<HelpIcon topicKey="chart.sma" label={tx('скользящие средние', 'moving averages')} />
 		</div>
@@ -472,8 +475,9 @@
 	}
 	.smas {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--s2);
+		gap: 6px var(--s2);
 		margin: var(--s2) 0;
 	}
 	.smas.refs {
@@ -487,6 +491,7 @@
 		background: var(--surface);
 		color: var(--text);
 		font-size: var(--fs-xs);
+		white-space: nowrap;
 		cursor: pointer;
 	}
 	.smas button:disabled {

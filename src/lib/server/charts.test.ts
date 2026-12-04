@@ -77,3 +77,29 @@ describe('charts (section 19)', () => {
 		expect(ch.series[1].points.at(-1)!.value).toBeCloseTo(6, 6);
 	});
 });
+
+describe('moving averages of the security chart (4.12.2026: EMA beside SMA)', () => {
+	it('the simple average weighs the days evenly, the exponential one leans to the last days', () => {
+		const app = openApp(':memory:').sqlite;
+		const market = openMarket(':memory:').sqlite;
+		const id = (market.prepare(`insert into ref_securities (exchange_code, type, symbol, name_en, currency, price_unit, search) values ('NASDAQ', 'stock', 'EEE', 'E Corp', 'USD', 'USD', 'eee') returning id`).get() as { id: number }).id;
+		const px = market.prepare(`insert into market_prices_daily (security_id, date, low, high, close, provider_code) values (?, ?, ?, ?, ?, 'test')`);
+		// 60 days at 100, then 20 days at 120: a step up
+		const day = (i: number) => new Date(Date.UTC(2026, 0, 1) + i * 86_400_000).toISOString().slice(0, 10);
+		for (let i = 0; i < 80; i++) px.run(id, day(i), 1, 1000, i < 60 ? 100 : 120);
+		const c = securityChart(app, market, id, '1Y', day(79))!;
+		const last = (k: '20' | '50' | 'e20' | 'e50') => c.sma![k].at(-1)!.value;
+		// 20 days after the step: the simple 20 is wholly at the new price, the simple 50 holds 30 old days
+		expect(last('20')).toBe(120);
+		expect(last('50')).toBe(108);
+		// the exponential 20 is almost there (1 − (19/21)^20 of the step), the exponential 50 is ahead of the simple 50
+		expect(last('e20')).toBeCloseTo(100 + 20 * (1 - Math.pow(19 / 21, 20)), 3);
+		expect(last('e50')).toBeCloseTo(100 + 20 * (1 - Math.pow(49 / 51, 20)), 3);
+		expect(last('e50')).toBeGreaterThan(last('50'));
+		// before the step every average is the flat price; the lines start where their days are enough
+		expect(c.sma!.e20[0]).toEqual({ date: day(19), value: 100 });
+		expect(c.sma!.e50[0]).toEqual({ date: day(49), value: 100 });
+		expect(c.sma!['200']).toEqual([]);
+	});
+});
+

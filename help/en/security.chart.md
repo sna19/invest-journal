@@ -12,7 +12,7 @@
 
 A tap on a mark opens the hypothesis or the position. Periods — 1 month … 10 years.
 
-**The order of the sections, and the actions.** The row of sections under the title has «⇅ Order»: a list of the card's sections to drag by the handle or move with the arrows; put what you use more often higher. The order is kept on the device for the cards of all securities. The buttons at the bottom of the card are gone: «Watching», «Want to buy», «Bought», «Not buying», «Defer», and «To the picked…» and «To hypotheses…» too — are in the menu on top (three lines), under the security's ticker.
+**The order of the sections, and the actions.** The row of sections under the title (and the menu on top) has «⇅ Order»: the card folds into bars with the sections' names, and they are dragged right on the screen — by ≡ or after holding a bar, as the blocks on «Statistics». Put what you use more often higher; «Done» unfolds the card again. The order is kept on the device for the cards of all securities. The buttons at the bottom of the card are gone: «Watching», «Want to buy», «Bought», «Not buying», «Defer», and «To the picked…» and «To hypotheses…» too — are in the menu on top (three lines), under the security's ticker.
 
 **Gestures.** Two fingers — zoom, a finger left-right — scroll, a long press — the price on a date.
 

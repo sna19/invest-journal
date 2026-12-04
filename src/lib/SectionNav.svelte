@@ -82,7 +82,7 @@
 	<nav class="sn" bind:this={row} aria-label={tx('Разделы экрана', 'The screen\'s sections')}>
 		<button class="up" aria-label={tx('Наверх', 'To the top')} onclick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>↑</button>
 		{#key tickN}<button class="fold" onclick={() => foldAll(!allClosed())}>{allClosed() ? tx('⊞ Развернуть всё', '⊞ Unfold all') : tx('⊟ Свернуть всё', '⊟ Fold all')}</button>{/key}
-		{#if screen.reorder}<button class="fold" onclick={() => screen.reorder?.()}>⇅ {tx('Порядок', 'Order')}</button>{/if}
+		{#if screen.reorder}<button class="fold" class:on={screen.reordering} aria-pressed={screen.reordering} onclick={() => screen.reorder?.()}>{screen.reordering ? `✓ ${tx('Готово', 'Done')}` : `⇅ ${tx('Порядок', 'Order')}`}</button>{/if}
 		{#each items as it, i (i)}
 			<button class="chip" class:on={i === current} onclick={() => go(it)}>{it.label}</button>
 		{/each}

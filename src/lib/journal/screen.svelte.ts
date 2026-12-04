@@ -22,14 +22,15 @@ export interface ScreenAction {
 	href?: string;
 	act?: () => void;
 }
-export const screen = $state<{ links: ScreenLink[]; title: string; actions: ScreenAction[]; reorder: (() => void) | null }>({ links: [], title: '', actions: [], reorder: null });
+export const screen = $state<{ links: ScreenLink[]; title: string; actions: ScreenAction[]; reorder: (() => void) | null; reordering: boolean }>({ links: [], title: '', actions: [], reorder: null, reordering: false });
 
-export function setScreenActions(title: string, actions: ScreenAction[], reorder: (() => void) | null = null) {
+export function setScreenActions(title: string, actions: ScreenAction[], reorder: (() => void) | null = null, reordering = false) {
 	screen.title = title;
 	screen.actions = actions;
 	screen.reorder = reorder;
+	screen.reordering = reordering;
 	return () => {
-		if (screen.actions === actions) ((screen.actions = []), (screen.title = ''), (screen.reorder = null));
+		if (screen.actions === actions) ((screen.actions = []), (screen.title = ''), (screen.reorder = null), (screen.reordering = false));
 	};
 }
 

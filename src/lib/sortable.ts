@@ -1,11 +1,14 @@
 /**
- * Spec section 13 — blocks of the «Статистика» screen change places by long press and drag. Put it on the
+ * Spec section 13 — blocks of the «Статистика» screen change places by long press and drag; since 4.12.2026 the
+ * blocks of a security's card too (owner: «почему не одинаково для всех?») — the same gesture everywhere. Put it on the
  * list; its children carry `data-key`. Dragging starts after holding a child (or at once on its `data-handle`,
  * the ≡ icon); `preview` gets the live order, `drop` the final one when it changed.
  */
 export interface SortableParams {
 	preview?: (keys: string[] | null) => void;
 	drop: (keys: string[]) => void;
+	/** the list is not being ordered now (a screen that lets its blocks be moved only in a mode of its own) */
+	disabled?: boolean;
 }
 
 const HOLD_MS = 450;
@@ -23,7 +26,8 @@ export function sortable(node: HTMLElement, params: SortableParams) {
 	let timer: ReturnType<typeof setTimeout> | null = null;
 	let origin: { x: number; y: number } | null = null;
 
-	const items = () => [...node.children].filter((c) => (c as HTMLElement).dataset.key) as HTMLElement[];
+	// as they stand on the screen: a list may show its children in another order than it holds them (CSS `order`)
+	const items = () => ([...node.children].filter((c) => (c as HTMLElement).dataset.key) as HTMLElement[]).sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
 
 	function begin(item: HTMLElement) {
 		dragKey = item.dataset.key!;
@@ -34,7 +38,7 @@ export function sortable(node: HTMLElement, params: SortableParams) {
 	}
 
 	function down(e: PointerEvent) {
-		if (e.pointerType === 'mouse' && e.button !== 0) return;
+		if (p.disabled || (e.pointerType === 'mouse' && e.button !== 0)) return;
 		const item = (e.target as HTMLElement).closest('[data-key]') as HTMLElement | null;
 		if (!item || item.parentElement !== node) return;
 		if ((e.target as HTMLElement).closest('a, button:not([data-handle]), input, select, textarea, [role="button"]')) return;

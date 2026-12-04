@@ -22,7 +22,7 @@ export function cleanConfig(x: unknown): ChartConfig {
 	const h = Number(o.highlight);
 	return {
 		period: PERIODS.includes(String(o.period)) ? String(o.period) : '1Y',
-		sma: Array.isArray(o.sma) ? o.sma.map(String).filter((s) => ['20', '50', '200'].includes(s)) : [],
+		sma: Array.isArray(o.sma) ? o.sma.map(String).filter((s) => ['20', '50', '200', 'e20', 'e50'].includes(s)) : [],
 		shown: ids(o.shown, 20),
 		peers: ids(o.peers, 12),
 		highlight: h >= 1 && h <= 4 ? h : null
