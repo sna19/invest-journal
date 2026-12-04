@@ -7,7 +7,7 @@
 	import { ACT } from '#lib/actions.js';
 	import GripVertical from '@lucide/svelte/icons/grip-vertical';
 	import { sortable } from '#lib/sortable.js';
-	import { tl, tx } from '#lib/i18n.js';
+	import { lang, tl, tx } from '#lib/i18n.js';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -194,6 +194,8 @@
 		provider: string;
 		publishedAt: string;
 		snippet: string | null;
+		titleRu: string | null;
+		snippetRu: string | null;
 		roles: Role[];
 	}
 	interface Attr {
@@ -214,6 +216,10 @@
 		fetchedAt: string | null;
 	}
 	let news = $state<NewsView | null>(null);
+	// 4.12.2026: the titles in Latin letters are shown in Russian (the same translation the «Новости» screen shows);
+	// «оригинал» under an item shows it as written
+	let newsAsWritten = $state<number[]>([]);
+	const newsRu = (n: NewsItem) => lang() !== 'en' && !!n.titleRu && !newsAsWritten.includes(n.id);
 	let newsBusy = $state(false);
 	let newsRole = $state<Role>('stock');
 	let newsDays = $state(7);
@@ -787,11 +793,12 @@
 			<ul class="newslist">
 				{#each newsShown.slice(0, newsLimit) as n (n.id)}
 					<li class:hl={moveDays.has(dayOf(n.publishedAt))}>
-						<a href={n.url} target="_blank" rel="noopener noreferrer">{n.title}</a>
+						<a href={n.url} target="_blank" rel="noopener noreferrer" title={newsRu(n) ? n.title : undefined}>{newsRu(n) ? n.titleRu : n.title}</a>
 						<span class="muted small">{ago(n.publishedAt)}{n.publisher ? ` · ${n.publisher}` : ''}</span>
-						{#if n.snippet}<span class="small snip">{n.snippet}</span>{/if}
+						{#if n.snippet}<span class="small snip">{newsRu(n) && n.snippetRu ? n.snippetRu : n.snippet}</span>{/if}
 						<!-- the same two actions a news item has on the «Новости» screen -->
 						<span class="nacts">
+							{#if lang() !== 'en' && n.titleRu}<IconButton icon={ACT.original} pressed={newsAsWritten.includes(n.id)} label={newsAsWritten.includes(n.id) ? tx('Показать перевод', 'Show the translation') : tx('Показать оригинал', 'Show the original')} onclick={() => (newsAsWritten = newsAsWritten.includes(n.id) ? newsAsWritten.filter((x) => x !== n.id) : [...newsAsWritten, n.id])} />{/if}
 							<IconButton icon={ACT.write} label={tx('Записать в дневник об этой бумаге', 'Write to the diary about this security')} hint={tx('Записать в дневник', 'Write to the diary')} onclick={() => openComposer({ links: [{ type: 'security', id: String(c!.security.id), label: c!.security.symbol }] })} />
 							<IconButton icon={ACT.hypothesis} label={tx('Гипотеза из этой новости', 'A hypothesis from this news')} hint={tx('Гипотеза из новости', 'A hypothesis from the news')} href="/new?url={encodeURIComponent(n.url)}&security={c.security.id}&signal=news" />
 						</span>

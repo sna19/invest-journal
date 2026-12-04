@@ -342,6 +342,10 @@ export const newsItems = sqliteTable(
 		provider: text().notNull(),
 		publishedAt: text().notNull(),
 		snippet: text(),
+		/** 4.12.2026: the title and the fragment in Russian (machine translation, lib/server/news/translate.ts);
+		 *  null — not looked at yet; '' — needs none (Russian, Hebrew) */
+		titleRu: text(),
+		snippetRu: text(),
 		fetchedAt: text().notNull()
 	},
 	(t) => [index('news_items_title_key').on(t.titleKey), index('news_items_published').on(t.publishedAt)]

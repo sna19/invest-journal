@@ -12,7 +12,7 @@
 	import { openComposer } from '#lib/journal/screen.svelte.js';
 	import { wantPicked } from '#lib/picked.svelte.js';
 	import { flagColorName } from '#lib/flags.js';
-	import { loc, tx } from '#lib/i18n.js';
+	import { lang, loc, tx } from '#lib/i18n.js';
 
 	/**
 	 * «Новости» (owner 4.12.2026: «отдельная страница новостей: по портфелю, по акции, по всему, что я хочу или должен
@@ -29,6 +29,8 @@
 		publisher: string | null;
 		publishedAt: string;
 		snippet: string | null;
+		titleRu: string | null;
+		snippetRu: string | null;
 		about: { id: number; symbol: string; role: Role }[];
 	}
 	interface Scope {
@@ -47,7 +49,13 @@
 	let securityName = $state('');
 	let items = $state<Item[] | null>(null);
 	let next = $state<string | null>(null);
-	let info = $state<{ securities: number; fetchedAt: string | null; never: number }>({ securities: 0, fetchedAt: null, never: 0 });
+	let info = $state<{ securities: number; fetchedAt: string | null; never: number; untranslated: number }>({ securities: 0, fetchedAt: null, never: 0, untranslated: 0 });
+	// owner 4.12.2026: «автоматом переводить английский на русский (иврит оставить)» — the Russian text where there is
+	// one; a tap on the item's «оригинал» shows it as written. With the app in English nothing is translated.
+	const ru = $derived(lang() !== 'en');
+	let asWritten = $state<number[]>([]);
+	const translated = (it: Item) => ru && !!it.titleRu && !asWritten.includes(it.id);
+	const flip = (id: number) => (asWritten = asWritten.includes(id) ? asWritten.filter((x) => x !== id) : [...asWritten, id]);
 	let loading = $state(false);
 	const KEY = 'news-view';
 
@@ -70,7 +78,7 @@
 		items = more ? [...(items ?? []), ...j.items] : j.items;
 		next = j.next;
 		scopes = j.scopes;
-		info = { securities: j.securities, fetchedAt: j.fetchedAt, never: j.never };
+		info = { securities: j.securities, fetchedAt: j.fetchedAt, never: j.never, untranslated: j.untranslated ?? 0 };
 		if (!scopes.some((s) => s.key === scope)) scope = 'all';
 	}
 	function remember() {
@@ -95,24 +103,32 @@
 	}
 
 	// ── asking the feeds: a few seconds at a time, until every security of the set has been asked ──────────────
-	let progress = $state<{ done: number; total: number; added: number } | null>(null);
+	let progress = $state<{ done: number; total: number; added: number; toTranslate: number } | null>(null);
 	let alive = true;
 	onDestroy(() => ((alive = false), clearTimeout(typing)));
+	/** shown, written in Latin letters and not translated yet: the screen goes on asking while there are such */
+	const missing = () => ru && (items ?? []).some((it) => !it.titleRu && !/[\u0400-\u04FF\u0590-\u05FF]/.test(it.title) && /[A-Za-z]{3}/.test(it.title));
 	async function refresh() {
 		if (progress) return;
-		progress = { done: 0, total: info.securities, added: 0 };
-		let body: Record<string, unknown> = security ? { security } : { scope };
+		progress = { done: 0, total: info.securities, added: 0, toTranslate: 0 };
+		const whose: Record<string, unknown> = { ...(security ? { security } : { scope }), roles: roles.join(',') };
+		let left: number[] | null = null;
+		// after the feeds are asked: a few rounds for the titles on the screen. The translator may refuse a round
+		// («too many») — a pause and another try; what is left the server translates in the background within minutes
+		let rounds = 0;
 		for (let i = 0; i < 80 && alive; i++) {
-			const r = await fetch('/api/news', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
-			const j = r?.ok ? await r.json() : null;
+			const r: Response | null = await fetch('/api/news', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(left ? { ...whose, left } : whose) }).catch(() => null);
+			const j: { total: number; left: number[]; added: number; untranslated?: number; translated?: number } | null = r?.ok ? await r.json() : null;
 			if (!j) break;
 			const total: number = i === 0 ? j.total : progress.total;
-			progress = { total, done: total - j.left.length, added: progress.added + j.added };
-			if (!j.left.length) break;
-			body = { left: j.left };
+			progress = { total, done: total - j.left.length, added: progress.added + j.added, toTranslate: j.untranslated ?? 0 };
+			left = j.left;
+			if (j.left.length) continue;
+			await load();
+			if (!alive || !missing() || ++rounds >= 8) break;
+			if (!(j.translated ?? 0)) await new Promise((r) => setTimeout(r, 2500));
 		}
 		progress = null;
-		if (alive) void load();
 	}
 	onMount(async () => {
 		wantPicked();
@@ -130,7 +146,7 @@
 		}
 		await load();
 		// stale or never asked: ask the feeds without being told to — the stored items are on the screen meanwhile
-		const stale = !info.fetchedAt || Date.now() - Date.parse(info.fetchedAt) > 6 * 3600_000 || info.never > 0;
+		const stale = !info.fetchedAt || Date.now() - Date.parse(info.fetchedAt) > 6 * 3600_000 || info.never > 0 || missing();
 		if (info.securities && stale) void refresh();
 	});
 
@@ -207,7 +223,9 @@
 	</div>
 </div>
 <p class="status">
-	{#if progress}
+	{#if progress && progress.done >= progress.total && progress.toTranslate > 0}
+		{tx('Перевожу заголовки…', 'Translating the titles…')}
+	{:else if progress}
 		{tx(`Спрашиваю источники: ${progress.done} из ${progress.total} бумаг${progress.added ? `, новых — ${progress.added}` : ''}…`, `Asking the feeds: ${progress.done} of ${progress.total} securities${progress.added ? `, ${progress.added} new` : ''}…`)}
 	{:else if info.securities}
 		{tx(`Бумаг: ${info.securities}`, `${info.securities} securities`)}{#if info.fetchedAt}{' · '}{tx('источники спрошены', 'the feeds asked')} {ago(info.fetchedAt)}{/if}{#if info.never}{' · '}{tx(`ещё не спрошены: ${info.never}`, `${info.never} not asked yet`)}{/if}
@@ -226,8 +244,8 @@
 		<h2 class="day">{dayLabel(d.day)}</h2>
 		{#each d.items as it (it.id)}
 			<article class="item">
-				<a class="title" href={it.url} target="_blank" rel="noopener noreferrer">{it.title}</a>
-				{#if it.snippet && it.snippet !== it.title}<p class="snip">{it.snippet}</p>{/if}
+				<a class="title" href={it.url} target="_blank" rel="noopener noreferrer" title={translated(it) ? it.title : undefined}>{translated(it) ? it.titleRu : it.title}</a>
+				{#if it.snippet && it.snippet !== it.title}<p class="snip">{translated(it) && it.snippetRu ? it.snippetRu : it.snippet}</p>{/if}
 				<div class="foot">
 				<p class="meta">
 					<span>{it.publisher ?? tx('источник не назван', 'publisher unnamed')} · {time(it.publishedAt)}</span>
@@ -237,6 +255,7 @@
 					{#if it.about.length > 5}<span class="muted">+{it.about.length - 5}</span>{/if}
 				</p>
 				<footer>
+					{#if ru && it.titleRu}<IconButton icon={ACT.original} pressed={asWritten.includes(it.id)} label={asWritten.includes(it.id) ? tx('Показать перевод', 'Show the translation') : tx('Показать оригинал', 'Show the original')} onclick={() => flip(it.id)} />{/if}
 					<IconButton icon={ACT.write} label={tx('Записать в дневник об этих бумагах', 'Write to the diary about these securities')} hint={tx('Записать в дневник', 'Write to the diary')} onclick={() => write(it)} />
 					<IconButton icon={ACT.hypothesis} label={tx('Гипотеза из этой новости', 'A hypothesis from this news')} hint={tx('Гипотеза из новости', 'A hypothesis from the news')} href="/new?security={it.about[0].id}&signal=news&url={encodeURIComponent(it.url)}" />
 				</footer>

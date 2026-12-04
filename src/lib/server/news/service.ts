@@ -227,6 +227,9 @@ export interface NewsRow {
 	provider: string;
 	publishedAt: string;
 	snippet: string | null;
+	/** in Russian where translated (lib/server/news/translate.ts) */
+	titleRu: string | null;
+	snippetRu: string | null;
 	roles: Role[];
 }
 
@@ -235,7 +238,7 @@ export function listNews(market: Database.Database, id: number, days = 30, now =
 	const from = new Date(now.getTime() - days * 86_400_000).toISOString();
 	const rows = market
 		.prepare(
-			`select n.id, n.url, n.title, n.publisher, n.provider, n.published_at as publishedAt, n.snippet, group_concat(l.role) as roles
+			`select n.id, n.url, n.title, n.publisher, n.provider, n.published_at as publishedAt, n.snippet, nullif(n.title_ru, '') as titleRu, nullif(n.snippet_ru, '') as snippetRu, group_concat(l.role) as roles
 			   from news_links l join news_items n on n.id = l.news_id
 			  where l.security_id = ? and n.published_at >= ? group by n.id order by n.published_at desc limit 400`
 		)

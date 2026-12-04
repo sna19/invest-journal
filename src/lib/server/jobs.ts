@@ -11,6 +11,7 @@ import { heldSecurities, loadQuotes, marketsOpen, readSchedule, type QuotesSumma
 import { begin, breathe } from './activity.js';
 import { asUser, currentUserId, forEachUser, listUsers } from './auth.js';
 import { notifyOnce, pushKinds, sendSignals } from './push.js';
+import { translateNews } from './news/translate.js';
 import { syncDecisions } from './decisions.js';
 import { momentumIds, momentumSymbols, momentumView, recordMomentum } from './model/momentumService.js';
 import { monthAdd as monthAddJ } from './model/momentum.js';
@@ -805,6 +806,19 @@ export function runMovesJob(now = new Date()) {
 	});
 }
 
+/**
+ * 4.12.2026: the news titles in Latin letters — into Russian, a portion at a time (the translator is a public
+ * endpoint that refuses a hurry): whatever was collected by the jobs and the screens is translated within minutes,
+ * whether the «Новости» screen is open or not.
+ */
+export function runNewsRuJob() {
+	return single('news-ru', async () => {
+		const r = await translateNews(getMarket().sqlite, { ids: null, days: 14, budgetMs: 12_000 });
+		if (r.done) console.log(`news-ru: ${r.done} titles settled, ${r.left} left`);
+		return r.done;
+	});
+}
+
 /** T-015: every 5 minutes — new signals of the trade discipline go to each journal's devices */
 export function runPushJob() {
 	return single('push', async () => {
@@ -1182,6 +1196,8 @@ export function startScheduler() {
 	at('*/15 * * * *', 'moves', () => runMovesJob());
 	// T-015: the trade discipline's signals to the phones (Web Push)
 	at('*/5 * * * *', 'push', () => runPushJob());
+	// the news titles into Russian: a portion every few minutes
+	at('2-59/4 * * * *', 'news-ru', () => runNewsRuJob());
 	at('30 6 * * 0', 'listings', runListingsJob);
 	at('20 8 * * *', 'profiles', runProfilesJob);
 	// monthly bars for the model: every night hour, a portion each, until all are fresh

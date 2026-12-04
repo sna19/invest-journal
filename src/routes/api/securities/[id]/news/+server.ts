@@ -2,6 +2,7 @@ import { error, json } from '@sveltejs/kit';
 import { getMarket } from '#lib/server/db.js';
 import { marketView } from '#lib/server/portfolio.js';
 import { attribution, collect, listNews, peersOf, secOf, setPeers } from '#lib/server/news/service.js';
+import { translateNews, untranslated } from '#lib/server/news/translate.js';
 import { body } from '#lib/server/respond.js';
 
 /** the card's «Новости» (T-022): the day move split, the news of the share, its sector and market, its strong days */
@@ -31,6 +32,8 @@ export async function GET({ params, url }) {
 	const m = getMarket().sqlite;
 	const any = m.prepare('select 1 from news_links where security_id = ? limit 1').get(id);
 	if (!any) await collect(m, id).catch(() => null);
+	// the titles in Latin letters — into Russian, once; a short try here, the rest on «Что происходит?» and on «Новости»
+	if (untranslated(m, [id])) await translateNews(m, { ids: [id], budgetMs: 2500 }).catch(() => null);
 	return json(view(id, days, date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : undefined));
 }
 
@@ -38,6 +41,7 @@ export async function GET({ params, url }) {
 export async function POST({ params, url }) {
 	const id = Number(params.id);
 	const r = await collect(getMarket().sqlite, id, { minutes: 10 });
+	await translateNews(getMarket().sqlite, { ids: [id], budgetMs: 4000 }).catch(() => null);
 	return json({ ...view(id, Math.min(Number(url.searchParams.get('days')) || 30, 365)), added: r.added, errors: r.errors });
 }
 

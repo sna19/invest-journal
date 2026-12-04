@@ -6,6 +6,7 @@ import ChartSpline from '@lucide/svelte/icons/chart-spline';
 import Eraser from '@lucide/svelte/icons/eraser';
 import ExternalLink from '@lucide/svelte/icons/external-link';
 import Footprints from '@lucide/svelte/icons/footprints';
+import Languages from '@lucide/svelte/icons/languages';
 import Lightbulb from '@lucide/svelte/icons/lightbulb';
 import ListPlus from '@lucide/svelte/icons/list-plus';
 import ListX from '@lucide/svelte/icons/list-x';
@@ -63,6 +64,8 @@ export const ACT = {
 	saveSet: BookmarkPlus,
 	/** the same thing as a screen of its own */
 	openApart: ExternalLink,
+	/** the text as it was written, or its translation again */
+	original: Languages,
 	fullScreen: Maximize2,
 	fullScreenOff: Minimize2
 } as const;

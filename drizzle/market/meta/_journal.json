@@ -99,6 +99,13 @@
       "when": 1795701513297,
       "tag": "0013_fund_holdings",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1796390640184,
+      "tag": "0014_news_ru",
+      "breakpoints": true
     }
   ]
 }

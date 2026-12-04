@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3';
 import { fetchGet, session, type ProfileGet } from './profiles.js';
 import { securitiesForPrices } from './prices.js';
+import { googleTranslate, type Translate } from '../translate.js';
 
 /**
  * «О компании» (owner 26.11.2026: «для каждой бумаги я хотел бы знать что это за фирма и что она делает»). Yahoo's
@@ -55,29 +56,8 @@ async function yahooSession(get: ProfileGet) {
 	return yahoo;
 }
 
-export type Translate = (text: string) => Promise<string | null>;
-
-/** Google's public endpoint (the one the translate widget uses); the text in parts of up to 1 800 letters by sentences */
-export const googleTranslate: Translate = async (text) => {
-	const parts: string[] = [];
-	let cur = '';
-	for (const s of text.split(/(?<=[.!?])\s+/)) {
-		if ((cur + ' ' + s).length > 1800 && cur) (parts.push(cur), (cur = s));
-		else cur = cur ? `${cur} ${s}` : s;
-	}
-	if (cur) parts.push(cur);
-	const out: string[] = [];
-	for (const p of parts) {
-		const r = await fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=ru&dt=t&q=${encodeURIComponent(p)}`, {
-			headers: { 'User-Agent': 'Mozilla/5.0' },
-			signal: AbortSignal.timeout(15_000)
-		});
-		if (!r.ok) return null;
-		const j = (await r.json()) as [[string, string][]];
-		out.push(j[0].map((x) => x[0]).join(''));
-	}
-	return out.join(' ').trim() || null;
-};
+// the translator lives in ../translate.ts; kept exported from here for what imports it by this path
+export { googleTranslate, type Translate };
 
 const DAY = 86_400_000;
 

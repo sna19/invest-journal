@@ -48,6 +48,9 @@ export interface FeedItem {
 	publisher: string | null;
 	publishedAt: string;
 	snippet: string | null;
+	/** the title and the fragment in Russian where they were translated (null — shown as written) */
+	titleRu: string | null;
+	snippetRu: string | null;
 	/** the securities of the asked set the item is about, the share's own news first */
 	about: { id: number; symbol: string; role: Role }[];
 }
@@ -69,7 +72,7 @@ export function newsFeed(market: Database.Database, opts: { ids: number[]; roles
 	// and pages that are not news, stored before they were recognised
 	const cap = words.length ? 2000 : limit * 4;
 	const read = market.prepare(
-		`select n.id, n.url, n.title, n.publisher, n.published_at as publishedAt, n.snippet,
+		`select n.id, n.url, n.title, n.publisher, n.published_at as publishedAt, n.snippet, nullif(n.title_ru, '') as titleRu, nullif(n.snippet_ru, '') as snippetRu,
 		        group_concat(l.security_id || ':' || l.role) as links
 		   from news_links l join news_items n on n.id = l.news_id
 		  where l.security_id in (${ids.map(() => '?').join(',')}) and l.role in (${roles.map(() => '?').join(',')}) and n.published_at >= ? and n.published_at < ?
@@ -81,7 +84,7 @@ export function newsFeed(market: Database.Database, opts: { ids: number[]; roles
 	let exhausted = false;
 	for (let round = 0; round < 6 && hit.length <= limit; round++) {
 		const rows = read.all(...ids, ...roles, from, before, cap) as Row[];
-		hit.push(...rows.filter((r) => !isQuotePage(r.title) && words.every((w) => `${r.title} ${r.snippet ?? ''} ${r.publisher ?? ''}`.toLowerCase().includes(w))));
+		hit.push(...rows.filter((r) => !isQuotePage(r.title) && words.every((w) => `${r.title} ${r.snippet ?? ''} ${r.publisher ?? ''} ${r.titleRu ?? ''} ${r.snippetRu ?? ''}`.toLowerCase().includes(w))));
 		if (rows.length < cap) {
 			exhausted = true;
 			break;
