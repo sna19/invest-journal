@@ -489,6 +489,10 @@ export function portfolioView(app: Database.Database, market: Database.Database,
 			fromFx: h.fromFx,
 			realized: fi.realized,
 			realizedPc: fi.realizedPc,
+			/** 5.12.2026: the realized profit as a percent of what the shares sold had cost — in the portfolio's
+			 *  currency, like the money beside it (so a move of the rate is in it too); null — nothing was sold */
+			soldCostPc: fi.soldCostPc,
+			realizedPct: fi.soldCostPc > EPS ? (fi.realizedPc / fi.soldCostPc) * 100 : null,
 			plan: plan ? { kind: plan.kind, date: plan.date, price: plan.price, amount: plan.amount, note: plan.note } : null,
 			hypotheses: hyps,
 			lastEventAt: live.at(-1)?.date ?? r.opened_at,

@@ -154,6 +154,9 @@ export interface Fifo {
 	/** realized profit in the position's currency and in the portfolio's (each side at its own date's rate) */
 	realized: number;
 	realizedPc: number;
+	/** what the shares sold had cost (with buy fees), in both currencies: what the realized profit is a percent of */
+	soldCost: number;
+	soldCostPc: number;
 	/** what was put in, in the position's currency, for the shares still held (with buy fees) */
 	cost: number;
 	costPc: number;
@@ -181,6 +184,8 @@ export function fifo(list: Trade[], f: number, until?: string): Fifo {
 	const lots: Lot[] = [];
 	let realized = 0;
 	let realizedPc = 0;
+	let soldCost = 0;
+	let soldCostPc = 0;
 	let bought = 0;
 	let sold = 0;
 	for (const t of [...list].sort((a, b) => a.date.localeCompare(b.date) || (IN(a.kind) === IN(b.kind) ? a.id - b.id : IN(a.kind) ? -1 : 1))) {
@@ -208,6 +213,8 @@ export function fifo(list: Trade[], f: number, until?: string): Fifo {
 			const cost = q * (lot.price * f + lot.feeEach);
 			realized += proceeds - cost;
 			realizedPc += proceeds * t.fx - cost * lot.fx;
+			soldCost += cost;
+			soldCostPc += cost * lot.fx;
 			lot.qty -= q;
 			left -= q;
 			if (lot.qty <= EPS) lots.shift();
@@ -216,7 +223,7 @@ export function fifo(list: Trade[], f: number, until?: string): Fifo {
 	}
 	const cost = lots.reduce((n, l) => n + l.qty * (l.price * f + l.feeEach), 0);
 	const costPc = lots.reduce((n, l) => n + l.qty * (l.price * f + l.feeEach) * l.fx, 0);
-	return { lots, qty: lots.reduce((n, l) => n + l.qty, 0), realized, realizedPc, cost, costPc, bought, sold, fromTransfer: lots.some((l) => l.fromTransfer) };
+	return { lots, qty: lots.reduce((n, l) => n + l.qty, 0), realized, realizedPc, soldCost, soldCostPc, cost, costPc, bought, sold, fromTransfer: lots.some((l) => l.fromTransfer) };
 }
 
 /** One sale matched with the lot it took (FIFO): what the report of closed trades is made of. */
@@ -497,3 +504,66 @@ export function priceText(p: number | null | undefined, priceUnit: string) {
 
 /** Quantities keep six decimals: some brokers hold fractional shares (section 18). */
 export const qtyText = (q: number) => q.toLocaleString(loc(), { maximumFractionDigits: 6 });
+
+// ── closed positions: how the trades that are over have done ──────────────────────────────────────────────────
+
+/**
+ * The record of the positions that are closed (owner 5.12.2026: «закрытые показывают, сколько каждая сделала в
+ * долларах, но не в процентах, и нет общей статистики по закрытым»). A closed position counts where something was
+ * sold (a plan dropped before a purchase is closed too, and is no trade). Money — in the portfolio's currency; a
+ * percent — of what the shares sold had cost.
+ */
+export interface ClosedStats {
+	n: number;
+	wins: number;
+	losses: number;
+	/** the sum of the results, what the shares sold had cost, and the one as a percent of the other */
+	profit: number;
+	cost: number;
+	pct: number | null;
+	/** the share of trades closed with a gain, % */
+	winRate: number;
+	/** the mean gain and the mean loss — in money and as the mean of the trades' percents; null — there were none */
+	avgWin: number | null;
+	avgWinPct: number | null;
+	avgLoss: number | null;
+	avgLossPct: number | null;
+	/** all the gains over all the losses: over 1 — the gains outweigh; null — no loss yet */
+	profitFactor: number | null;
+	best: { symbol: string; pct: number; money: number } | null;
+	worst: { symbol: string; pct: number; money: number } | null;
+	/** the mean days from opening to closing; null — the days are not known */
+	avgDays: number | null;
+}
+export function closedStats(rows: { symbol: string; realizedPc: number; soldCostPc?: number | null; realizedPct?: number | null; openedAt?: string | null; closedAt?: string | null }[]): ClosedStats | null {
+	const t = rows.filter((r) => (r.soldCostPc ?? 0) > 0 && r.realizedPct !== null && r.realizedPct !== undefined) as (typeof rows[number] & { soldCostPc: number; realizedPct: number })[];
+	if (!t.length) return null;
+	const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+	const mean = (xs: number[]) => (xs.length ? sum(xs) / xs.length : null);
+	const wins = t.filter((r) => r.realizedPc > 0);
+	const losses = t.filter((r) => r.realizedPc < 0);
+	const profit = sum(t.map((r) => r.realizedPc));
+	const cost = sum(t.map((r) => r.soldCostPc));
+	const lost = -sum(losses.map((r) => r.realizedPc));
+	const byPct = [...t].sort((a, b) => b.realizedPct - a.realizedPct);
+	const side = (r: (typeof t)[number]) => ({ symbol: r.symbol, pct: r.realizedPct, money: r.realizedPc });
+	const days = t.filter((r) => r.openedAt && r.closedAt).map((r) => Math.max(0, Math.round((Date.parse(r.closedAt!.slice(0, 10)) - Date.parse(r.openedAt!.slice(0, 10))) / 86_400_000)));
+	return {
+		n: t.length,
+		wins: wins.length,
+		losses: losses.length,
+		profit,
+		cost,
+		pct: cost > 0 ? (profit / cost) * 100 : null,
+		winRate: (wins.length / t.length) * 100,
+		avgWin: mean(wins.map((r) => r.realizedPc)),
+		avgWinPct: mean(wins.map((r) => r.realizedPct)),
+		avgLoss: mean(losses.map((r) => r.realizedPc)),
+		avgLossPct: mean(losses.map((r) => r.realizedPct)),
+		profitFactor: lost > 0 ? sum(wins.map((r) => r.realizedPc)) / lost : null,
+		best: side(byPct[0]),
+		worst: t.length > 1 ? side(byPct.at(-1)!) : null,
+		avgDays: days.length ? Math.round(sum(days) / days.length) : null
+	};
+}
+

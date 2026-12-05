@@ -29,7 +29,7 @@
 	import StrategyReview from '#lib/StrategyReview.svelte';
 	import { reviewStrategy, type ReviewInput } from '#lib/strategyReview.js';
 	import { israelDate } from '#lib/hypothesis.js';
-	import { CASH_LABEL, money, priceText, qtyText, STAGE_LABEL, STAGES, type Stage } from '#lib/portfolio.js';
+	import { CASH_LABEL, closedStats, money, priceText, qtyText, STAGE_LABEL, STAGES, type Stage } from '#lib/portfolio.js';
 	import { watchActivity } from '#lib/activity.svelte.js';
 	import { showToast } from '#lib/toast.svelte.js';
 	import TradeSignals from '#lib/TradeSignals.svelte';
@@ -84,6 +84,10 @@
 		unrealizedPct: number | null;
 		unrealizedPc: number;
 		realizedPc: number;
+		/** the realized profit as a percent of what the shares sold had cost; null — nothing was sold */
+		realizedPct: number | null;
+		soldCostPc: number;
+		openedAt: string | null;
 		fromTransfer: boolean;
 		eventPrice: boolean;
 		livePrice?: boolean;
@@ -604,6 +608,16 @@
 	/** «за день» today, «за 19 нояб.» when the change is of an earlier trading day (the exchange has not opened) */
 	const dayWord = (date: string | null) => (!date || date >= israelDate() ? tx('за день', 'today') : `${tx('за', 'on')} ${d(date)}`);
 	const by = (s: Stage) => sorted(v?.positions.filter((p) => p.stage === s) ?? []);
+	/**
+	 * owner 5.12.2026: «закрытые показывают, сколько каждая сделала в долларах, но не в процентах, и нет общей
+	 * статистики по закрытым» — each closed row carries its percent, and the fold opens with the record of them all
+	 * (lib/portfolio.ts, closedStats).
+	 */
+	const closed = $derived(closedStats(v?.positions.filter((p) => p.stage === 'closed') ?? []));
+	const pp = (x: number | null, digits = 1) => (x === null ? '—' : `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x).toLocaleString(loc(), { maximumFractionDigits: digits })}%`);
+	const closedLine = $derived(
+		closed ? `${money(closed.profit, v!.summary.currency, true)} · ${pp(closed.pct)} · ${tx(`в плюс ${closed.wins} из ${closed.n}`, `${closed.wins} of ${closed.n} with a gain`)}` : ''
+	);
 	// «17 нояб.» this year, «17 нояб. 2025» before it
 	const d = (s: string) =>
 		new Date(s + 'T12:00:00').toLocaleDateString(loc(), { day: 'numeric', month: 'short', ...(s.slice(0, 4) !== String(new Date().getFullYear()) ? { year: 'numeric' } : {}) });
@@ -730,8 +744,35 @@
 	{#each STAGES as st (st)}
 		{@const rows = by(st)}
 		{#if rows.length}
-			<Fold key="portfolio-stage-{st}" remind="portfolio.stages" title={`${STAGE_LABEL[st]} · ${rows.length}`} open={st !== 'closed'} summary={rows.map((r) => r.symbol).join(' · ')}>
-				{#snippet aside()}{#if st === 'holding'}<HelpIcon topicKey="portfolio.stages" label={tx('этапы позиции', 'position stages')} />{/if}{/snippet}
+			<Fold key="portfolio-stage-{st}" remind="portfolio.stages" title={`${STAGE_LABEL[st]} · ${rows.length}`} open={st !== 'closed'} summary={st === 'closed' && closed ? closedLine : rows.map((r) => r.symbol).join(' · ')}>
+				{#snippet aside()}{#if st === 'holding'}<HelpIcon topicKey="portfolio.stages" label={tx('этапы позиции', 'position stages')} />{:else if st === 'closed'}<HelpIcon topicKey="portfolio.closed" label={tx('итог закрытых', 'the record of the closed')} />{/if}{/snippet}
+				{#if st === 'closed' && closed}
+					{@const c = closed}
+					{@const cur = v.summary.currency}
+					<div class="cstats">
+						<p class="total">
+							<b class:up={c.profit > 0} class:down={c.profit < 0}>{money(c.profit, cur, true)}</b>
+							<Pct value={c.pct} />
+							<span class="muted">{tx('на вложенные в них', 'on the')} {money(c.cost, cur)}{tx('', ' put into them')} · {tx(`сделок: ${c.n}`, `${c.n} trades`)}</span>
+						</p>
+						<dl>
+							<div><dt>{tx('В плюс', 'With a gain')}</dt><dd>{c.wins} {tx('из', 'of')} {c.n} · {Math.round(c.winRate)}%</dd></div>
+							{#if c.avgWin !== null}<div><dt>{tx('Средняя прибыль', 'Mean gain')}</dt><dd class="up">{pp(c.avgWinPct)} · {money(c.avgWin, cur, true)}</dd></div>{/if}
+							{#if c.avgLoss !== null}<div><dt>{tx('Средний убыток', 'Mean loss')}</dt><dd class="down">{pp(c.avgLossPct)} · {money(c.avgLoss, cur, true)}</dd></div>{/if}
+							{#if c.profitFactor !== null}<div><dt>{tx('Прибыли к убыткам', 'Gains to losses')}</dt><dd class:up={c.profitFactor > 1} class:down={c.profitFactor < 1}>{c.profitFactor.toLocaleString(loc(), { maximumFractionDigits: 1 })} : 1</dd></div>{/if}
+							{#if c.best}<div><dt>{tx('Лучшая', 'The best')}</dt><dd>{c.best.symbol} {pp(c.best.pct)}</dd></div>{/if}
+							{#if c.worst}<div><dt>{tx('Худшая', 'The worst')}</dt><dd>{c.worst.symbol} {pp(c.worst.pct)}</dd></div>{/if}
+							{#if c.avgDays !== null}<div><dt>{tx('Держал в среднем', 'Held on average')}</dt><dd>{c.avgDays} {tx('дн.', 'days')}</dd></div>{/if}
+						</dl>
+						{#if c.profitFactor !== null && c.profitFactor < 1}
+							<p class="read">{tx('Убытки закрытых сделок больше их прибылей. Посмотри на худшие: что было общего — вход без стопа, усреднение, поздний выход?', 'The losses of the closed trades outweigh their gains. Look at the worst ones: what did they share — an entry without a stop, averaging down, a late exit?')}</p>
+						{:else if c.avgWin !== null && c.avgLoss !== null && -c.avgLoss > c.avgWin}
+							<p class="read">{tx('Средний убыток больше средней прибыли: прибыль берётся рано, убыток держится долго. Счёт пока спасает число прибыльных сделок.', 'The mean loss is larger than the mean gain: gains are taken early, losses are held long. So far the number of winning trades saves the score.')}</p>
+						{:else if c.winRate < 50 && c.profitFactor !== null && c.profitFactor > 1}
+							<p class="read">{tx('Прибыльных меньше половины, но прибыли больше убытков — так и выглядит счёт, где убытки режут, а прибыли дают расти.', 'Fewer than half are winners, yet the gains outweigh the losses — that is what a record looks like where losses are cut and gains are let run.')}</p>
+						{/if}
+					</div>
+				{/if}
 				<ul class="list">
 					<!-- the row stands in the plain list and under a strategy: declared inside the list, whose styles it wears -->
 					{#snippet posRow(p: Pos, part: number | null)}
@@ -753,7 +794,7 @@
 													</span>
 												{:else if st === 'closed'}
 													<span class="sub">{p.closedAt ? d(p.closedAt) : ''}</span>
-													{#if p.realizedPc}<b class="res">{money(p.realizedPc, v!.summary.currency, true)}</b>{/if}
+													{#if p.realizedPc || p.realizedPct !== null}<span class="nums closed"><b class="res" class:up={p.realizedPc > 0} class:down={p.realizedPc < 0}>{money(p.realizedPc, v!.summary.currency, true)}</b><span class="res"><Pct value={p.realizedPct} /></span></span>{/if}
 												{:else if p.plan?.price}
 													<span class="sub">{tx('по', 'at')} {priceText(p.plan.price, p.priceUnit)} · {tx('сейчас', 'now')} {priceText(p.lastPrice, p.priceUnit)}</span>
 												{:else}
@@ -1208,6 +1249,63 @@ cash ILS 5290.91 · cash USD 663.15 · tax 2881.45`)}</pre>
 		background: none;
 		color: var(--text);
 		font-size: var(--fs-s);
+	}
+	/* the record of the closed positions: the sum, then the numbers a trader's record is read by */
+	.cstats {
+		margin: var(--s2) 0 var(--s3);
+		padding: var(--s3);
+		border-radius: var(--r2);
+		background: var(--surface-2);
+	}
+	.cstats .total {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 4px 10px;
+		margin: 0 0 var(--s2);
+		font-size: var(--fs-s);
+	}
+	.cstats .total > b {
+		font-size: var(--fs-l, 1.15rem);
+		font-variant-numeric: tabular-nums;
+	}
+	.cstats dl {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+		gap: 6px var(--s3);
+		margin: 0;
+		font-size: var(--fs-s);
+	}
+	.cstats dl div {
+		display: flex;
+		justify-content: space-between;
+		gap: var(--s2);
+		border-bottom: 1px dotted var(--line);
+	}
+	.cstats dt {
+		color: var(--muted);
+	}
+	.cstats dd {
+		margin: 0;
+		font-weight: 600;
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+	}
+	.cstats .up,
+	.nums.closed .up {
+		color: var(--up);
+	}
+	.cstats .down,
+	.nums.closed .down {
+		color: var(--down);
+	}
+	.cstats .muted {
+		color: var(--muted);
+	}
+	.cstats .read {
+		margin: var(--s2) 0 0;
+		font-size: var(--fs-s);
+		color: var(--muted);
 	}
 	/* a strategy's heading inside the list: its sign and name, how many stand under it, its value and share */
 	.list .sgh {

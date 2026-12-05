@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cashFlow, effective, fifo, holding, OversellError, stageOf, trades, twr, valueOn, type Book, type Ev, type Market } from './portfolio.js';
+import { cashFlow, effective, fifo, holding, OversellError, stageOf, trades, twr, valueOn, type Book, type Ev, type Market, closedStats } from './portfolio.js';
 
 /**
  * Stage 7 criterion — a shekel portfolio with partial buys and sells, a dividend and a dollar position; every
@@ -76,6 +76,29 @@ describe('portfolio arithmetic (stage 7 criterion)', () => {
 		expect(u.realized).toBeCloseTo(78.6, 6);
 		expect(u.realizedPc).toBeCloseTo(370.9, 6);
 		expect(u.qty).toBe(6);
+		// what the shares sold had cost: the realized profit is a percent of it
+		expect(a.soldCost).toBeGreaterThan(0);
+		expect(u.soldCostPc).toBeGreaterThan(0);
+		expect(fifo([], 1)).toMatchObject({ soldCost: 0, soldCostPc: 0 });
+	});
+
+	it('closed positions: the sum, the share of gains, the mean gain and loss, gains over losses, the best and the worst', () => {
+		const rows = [
+			{ symbol: 'WIN', realizedPc: 300, soldCostPc: 1000, realizedPct: 30, openedAt: '2026-01-01', closedAt: '2026-03-02' },
+			{ symbol: 'BIG', realizedPc: 500, soldCostPc: 1000, realizedPct: 50, openedAt: '2026-01-01', closedAt: '2026-01-31' },
+			{ symbol: 'LOSS', realizedPc: -200, soldCostPc: 2000, realizedPct: -10, openedAt: '2026-02-01', closedAt: '2026-02-11' },
+			// a plan dropped before any purchase is closed too, and is no trade
+			{ symbol: 'PLAN', realizedPc: 0, soldCostPc: 0, realizedPct: null, openedAt: '2026-02-01', closedAt: '2026-02-02' }
+		];
+		const st = closedStats(rows)!;
+		expect(st).toMatchObject({ n: 3, wins: 2, losses: 1, profit: 600, cost: 4000, pct: 15, avgWin: 400, avgWinPct: 40, avgLoss: -200, avgLossPct: -10, profitFactor: 4 });
+		expect(st.winRate).toBeCloseTo(66.67, 1);
+		expect(st.best).toEqual({ symbol: 'BIG', pct: 50, money: 500 });
+		expect(st.worst).toEqual({ symbol: 'LOSS', pct: -10, money: -200 });
+		expect(st.avgDays).toBe(33); // 60, 30 and 10 days
+		// no loss yet: nothing to divide the gains by; one trade has no «worst»
+		expect(closedStats(rows.slice(0, 1))).toMatchObject({ n: 1, profitFactor: null, avgLoss: null, worst: null, winRate: 100 });
+		expect(closedStats(rows.slice(3))).toBeNull();
 	});
 
 	it('holdings in shekels; the US one splits into price and rate', () => {
