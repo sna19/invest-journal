@@ -35,7 +35,7 @@
 		assessment?: string | null;
 		snapshots: (SnapshotDraft & { id: number; photo: string | null; createdAt: string })[];
 		reminders: { id: number; title: string; what: string; state: string; nextDue: string | null; snoozes: number }[];
-		decision: { id: number; type: string; basis: string; expectation: string | null; reviewDate: string | null; outcome: string | null; noReason: number; cancelledAt: string | null; canCancel: boolean } | null;
+		decision: { id: number; type: string; basis: string; expectation: string | null; reviewDate: string | null; outcome: string | null; noReason: number; cancelledAt: string | null; canCancel: boolean; round?: import('../server/portfolio.js').SaleView | null } | null;
 		answers: EntryData[];
 	}
 </script>
@@ -51,6 +51,7 @@
 	import Reply from '@lucide/svelte/icons/reply';
 	import MessagesSquare from '@lucide/svelte/icons/messages-square';
 	import IconButton from '../IconButton.svelte';
+	import SaleRound from '../portfolio/SaleRound.svelte';
 	import { ACT } from '../actions.js';
 	import HelpIcon from '../HelpIcon.svelte';
 	import { loc, tl, tx } from '../i18n.js';
@@ -156,6 +157,8 @@
 			{#if dd.noReason}<span class="flag">{tx('без обоснования', 'no reason')}</span>{/if}
 			{#if dd.cancelledAt}<span class="flag">{tx('отменено', 'cancelled')}</span>{:else if dd.canCancel}<button class="lnk small" onclick={cancelDecision}>{tx('отменить решение', 'cancel the decision')}</button>{/if}
 		</p>
+		<!-- 5.12.2026: a sale tells what its round made, and what the price has done since -->
+		{#if dd.round}<SaleRound sale={dd.round} />{/if}
 	{/if}
 	{#if editing}
 		<RichEditor bind:value={text} autofocus minHeight="6em" />

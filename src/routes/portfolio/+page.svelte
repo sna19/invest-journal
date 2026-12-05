@@ -756,8 +756,8 @@
 					{@const cur = v.summary.currency}
 					<div class="cstats">
 						<p class="total">
-							<b class:up={c.profit > 0} class:down={c.profit < 0}>{money(c.profit, cur, true)}</b>
-							<Pct value={c.pct} />
+							<b><Pct value={c.pct} /></b>
+							<span class:up={c.profit > 0} class:down={c.profit < 0}>{money(c.profit, cur, true)}</span>
 							<span class="muted">{tx('на вложенные в них', 'on the')} {money(c.cost, cur)}{tx('', ' put into them')} · {tx(`сделок: ${c.n}`, `${c.n} trades`)}</span>
 						</p>
 						<dl>
@@ -799,7 +799,7 @@
 													</span>
 												{:else if st === 'closed'}
 													<span class="sub">{p.closedAt ? d(p.closedAt) : ''}</span>
-													{#if p.realizedPc || p.realizedPct !== null}<span class="nums closed"><b class="res" class:up={p.realizedPc > 0} class:down={p.realizedPc < 0}>{money(p.realizedPc, v!.summary.currency, true)}</b><span class="res"><Pct value={p.realizedPct} /></span></span>{/if}
+													{#if p.realizedPc || p.realizedPct !== null}<span class="nums closed"><b class="res big"><Pct value={p.realizedPct} /></b><span class="small" class:up={p.realizedPc > 0} class:down={p.realizedPc < 0}>{money(p.realizedPc, v!.summary.currency, true)}</span></span>{/if}
 												{:else if p.plan?.price}
 													<span class="sub">{tx('по', 'at')} {priceText(p.plan.price, p.priceUnit)} · {tx('сейчас', 'now')} {priceText(p.lastPrice, p.priceUnit)}</span>
 												{:else}
@@ -1303,6 +1303,14 @@ cash ILS 5290.91 · cash USD 663.15 · tax 2881.45`)}</pre>
 	.cstats .down,
 	.nums.closed .down {
 		color: var(--down);
+	}
+	/* a closed row: the percent is what is read first, the money stands smaller beside it */
+	.nums.closed .big {
+		font-size: var(--fs-l, 1.15rem);
+	}
+	.nums.closed .small {
+		font-size: var(--fs-s);
+		font-weight: 400;
 	}
 	.cstats .muted {
 		color: var(--muted);

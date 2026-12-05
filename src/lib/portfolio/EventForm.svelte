@@ -4,6 +4,8 @@
 	import TickerSearch, { rememberSecurity, type Security } from '../TickerSearch.svelte';
 	import { israelDate } from '../hypothesis.js';
 	import { EVENT_LABEL, money, qtyText, unitFactor } from '../portfolio.js';
+	import SaleRound from './SaleRound.svelte';
+	import type { SaleView } from '../server/portfolio.js';
 	import RiskLabel from '../RiskLabel.svelte';
 	import Fold from '../Fold.svelte';
 	import HelpIcon from '../HelpIcon.svelte';
@@ -78,6 +80,21 @@
 	let formError = $state<string | null>(null);
 
 	const trade = $derived(kind === 'buy' || kind === 'sell' || kind === 'opening');
+	// what the sale being typed would realize: the oldest shares at their cost, by the server's own count
+	let salePreview = $state<SaleView | null>(null);
+	let saleTimer: ReturnType<typeof setTimeout> | undefined;
+	$effect(() => {
+		const id = position?.id;
+		const q = { date, qty, price, fee };
+		clearTimeout(saleTimer);
+		if (kind !== 'sell' || !id || edit || !qty.trim() || !price.trim()) return void (salePreview = null);
+		saleTimer = setTimeout(async () => {
+			const r = await fetch(`/api/positions/${id}/sale?${new URLSearchParams(q)}`).catch(() => null);
+			const j = r?.ok ? await r.json() : null;
+			if (q.qty === qty && q.price === price && q.date === date && q.fee === fee) salePreview = j;
+		}, 250);
+		return () => clearTimeout(saleTimer);
+	});
 
 	// T-015: the conditions of a purchase, the review at a sale
 	const withPlan = $derived(!edit && (kind === 'buy' || kind === 'plan_buy'));
@@ -433,6 +450,8 @@
 			</div>
 		{/if}
 
+		<!-- owner 5.12.2026: «при продаже я хочу уже видеть сумму заработка» — what this sale makes, before it is saved -->
+		{#if salePreview}<SaleRound sale={salePreview} draft />{/if}
 		{#if total !== null && kind !== 'opening'}
 			<p class="total">
 				{kind === 'buy' ? tx('Списано', 'Paid') : tx('Получено', 'Received')}: <b>{money(total, sec.currency)}</b>

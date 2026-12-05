@@ -15,6 +15,7 @@
 	import { openListPicker, picked, setPicked, wantPicked } from './picked.svelte.js';
 	import { openHypAdd } from './hypAdd.svelte.js';
 	import { showToast } from './toast.svelte.js';
+	import { addToWork, readComposition, WORK, writeComposition } from './sets/composition.svelte.js';
 	import { tradingViewUrl } from './tradingview.js';
 	import { tx } from './i18n.js';
 
@@ -49,6 +50,26 @@
 		e.preventDefault();
 		e.stopPropagation();
 		open = true;
+	}
+	// the working set as it stands on this device: read when the menu opens, so the label and the count are true
+	let workIds = $state<number[]>([]);
+	$effect(() => {
+		if (open) workIds = readComposition(WORK).extra;
+	});
+	const inWork = $derived(workIds.includes(id));
+	const workN = $derived(workIds.length);
+	function toWork() {
+		if (inWork) {
+			const c = readComposition(WORK);
+			writeComposition(WORK, { ...c, extra: c.extra.filter((x) => x !== id) });
+			showToast(tx(`${symbol} убрана из рабочего набора`, `${symbol} is off the working set`));
+		} else {
+			addToWork(id);
+			const n = readComposition(WORK).extra.length;
+			// stays where one is: the next security can be added at once; the way to the set is in the same menu
+			showToast(tx(`${symbol} — в рабочем наборе · бумаг: ${n}`, `${symbol} is in the working set · ${n} securities`));
+		}
+		open = false;
 	}
 	function write() {
 		open = false;
@@ -119,8 +140,10 @@
 				<button onclick={() => setPicked(id, !on, 'меню')}><Star size={20} fill={on ? 'currentColor' : 'none'} /><span>{on ? tx('Снять отметку', 'Unpick') : tx('Отметить', 'Pick')}</span></button>
 				<hr />
 				<!-- owner 4.12.2026: «в любой акции, в любом окне я могу послать её в „Что если?“» — into the working set of «Наборы и графики» -->
-				<a href="/charts/work?add={id}&view=map" onclick={() => (open = false)}><ACT.whatIf size={20} /><span>{tx('Что если? — в рабочий набор, карта связей', 'What if? — to the working set, the map of ties')}</span></a>
-				<a href="/charts/work?add={id}&view=chart" onclick={() => (open = false)}><ACT.chart size={20} /><span>{tx('На график — в рабочий набор', 'Onto the chart — to the working set')}</span></a>
+<!-- owner 5.12.2026: «добавляя на график или в карту связей из тикеров или скринеров, не переходи сразу — дай
+				     добавить несколько; добавь „перейти на…“ — когда закончу, перейду»: adding stays where one is -->
+				<button onclick={toWork}><ACT.add size={20} /><span>{inWork ? tx('Уже в рабочем наборе — убрать', 'In the working set already — take it off') : tx('В рабочий набор: график, карта связей', 'To the working set: chart, map of ties')}</span></button>
+				<a href="/charts/work" onclick={() => (open = false)}><ACT.whatIf size={20} /><span>{tx('Перейти в рабочий набор', 'Go to the working set')}{workN ? ` · ${workN}` : ''} →</span></a>
 				<a href="/tags?g=stocks&v=list" onclick={() => (open = false)}><Tags size={20} /><span>{tx('Теги бумаг', 'Tags of securities')}</span></a>
 				<a href={tradingViewUrl(exchange, symbol)} target="_blank" rel="noopener noreferrer" onclick={() => (open = false)}><ChartCandlestick size={20} /><span>{tx('График на TradingView', 'The chart on TradingView')}</span></a>
 			</nav>

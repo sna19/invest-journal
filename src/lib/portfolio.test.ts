@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cashFlow, effective, fifo, holding, OversellError, stageOf, trades, twr, valueOn, type Book, type Ev, type Market, closedStats } from './portfolio.js';
+import { cashFlow, effective, fifo, holding, OversellError, stageOf, trades, twr, valueOn, type Book, type Ev, type Market, closedStats, saleResult } from './portfolio.js';
 
 /**
  * Stage 7 criterion — a shekel portfolio with partial buys and sells, a dividend and a dollar position; every
@@ -80,6 +80,23 @@ describe('portfolio arithmetic (stage 7 criterion)', () => {
 		expect(a.soldCost).toBeGreaterThan(0);
 		expect(u.soldCostPc).toBeGreaterThan(0);
 		expect(fifo([], 1)).toMatchObject({ soldCost: 0, soldCostPc: 0 });
+	});
+
+	it('one sale: the oldest shares are sold — their cost, their mean price, the result and its percent', () => {
+		const T = (id: number, kind: 'buy' | 'sell', date: string, qty: number, price: number, fee = 0) => ({ id, kind, date, qty, price, fee, fx: 1 });
+		const list = [T(1, 'buy', '2026-01-10', 10, 100, 5), T(2, 'buy', '2026-02-10', 10, 120), T(3, 'sell', '2026-03-12', 15, 130, 3)];
+		const r = saleResult(list, 1, list[2])!;
+		// ten at 100 (+5 of fee) and five at 120: 1605; 15 × 130 − 3 = 1947
+		expect(r).toMatchObject({ qty: 15, date: '2026-03-12', price: 130, proceeds: 1947, cost: 1605, firstBuy: '2026-01-10', lastBuy: '2026-02-10', days: 61, fromTransfer: false });
+		expect(r.avgBuy).toBeCloseTo((10 * 100 + 5 * 120) / 15, 6);
+		expect(r.profit).toBeCloseTo(342, 6);
+		expect(r.pct).toBeCloseTo((342 / 1605) * 100, 6);
+		// a sale not entered yet is judged the same way; more than is held — nothing to say
+		expect(saleResult(list.slice(0, 2), 1, T(Number.MAX_SAFE_INTEGER, 'sell', '2026-03-12', 5, 90))).toMatchObject({ cost: 502.5, profit: -52.5 });
+		expect(saleResult(list.slice(0, 2), 1, T(99, 'sell', '2026-03-12', 25, 90))).toBeNull();
+		// a second sale takes what the first one left
+		const second = T(4, 'sell', '2026-04-01', 5, 150);
+		expect(saleResult([...list, second], 1, second)).toMatchObject({ cost: 600, firstBuy: '2026-02-10', profit: 150, pct: 25 });
 	});
 
 	it('closed positions: the sum, the share of gains, the mean gain and loss, gains over losses, the best and the worst', () => {

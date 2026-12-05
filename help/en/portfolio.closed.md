@@ -1,6 +1,6 @@
 # Closed positions — the record of the trades
 
-**What it is.** The block «Closed» of a portfolio: every closed position with its result — in money and in percent, and above the list — the record of all the closed trades together. A percent is counted of what the shares sold had cost (with the buy fees), in the portfolio's currency — like the sum beside it.
+**What it is.** The block «Closed» of a portfolio: every closed position with its result — large in percent, the money beside it, and above the list — the record of all the closed trades together. A percent is counted of what the shares sold had cost (with the buy fees), in the portfolio's currency — like the sum beside it.
 
 **The idea.** One trade tells nothing about you: it may have been luck or bad luck. The record of all the closed ones shows how you really trade: how often you are right, how much you take when you are, and how much you give away when you are not. There is no paper gain here — only what has already become money or a loss.
 

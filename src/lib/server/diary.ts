@@ -3,7 +3,7 @@ import { marked } from 'marked';
 import { israelDate, type Errors } from '../hypothesis.js';
 import { SECTORS } from '../allocation.js';
 import { InputError } from './journal.js';
-import { benchmarkId, marketView, portfolioView } from './portfolio.js';
+import { benchmarkId, marketView, portfolioView, saleOf } from './portfolio.js';
 import { compareRefs } from './compare.js';
 import { plainText, sanitize } from './richtext.js';
 import { remindersOf } from './reminders.js';
@@ -571,7 +571,7 @@ function describe(app: Database.Database, market: Database.Database, rows: Row[]
 	const revQ = app.prepare('select count(*) as n from entry_revisions where entry_id = ?');
 	// 11б: the decision whose thesis the entry is
 	const decQ = app.prepare(
-		`select id, type, basis, basis_ref as basisRef, expectation, review_date as reviewDate, outcome, no_reason as noReason, cancelled_at as cancelledAt, created_at as createdAt from decisions where thesis_entry_id = ?`
+		`select id, type, basis, basis_ref as basisRef, expectation, review_date as reviewDate, outcome, no_reason as noReason, cancelled_at as cancelledAt, created_at as createdAt, position_id as positionId, event_id as eventId from decisions where thesis_entry_id = ?`
 	);
 	const rems = remindersOf(app, [...rows.map((r) => r.id), ...(rows.length ? (app.prepare(`select id from journal_entries where parent_entry_id in (${rows.map(() => '?').join(',')})`).all(...rows.map((r) => r.id)) as { id: number }[]).map((x) => x.id) : [])]);
 	const snaps = snapshotsOf(app, [...rows.map((r) => r.id), ...(rows.length ? (app.prepare(`select id from journal_entries where parent_entry_id in (${rows.map(() => '?').join(',')})`).all(...rows.map((r) => r.id)) as { id: number }[]).map((x) => x.id) : [])]);
@@ -595,8 +595,11 @@ function describe(app: Database.Database, market: Database.Database, rows: Row[]
 			reminders: rems.get(r.id) ?? [],
 			snapshots: snaps.get(r.id) ?? [],
 			decision: (() => {
-				const d = decQ.get(r.id) as { createdAt: string; cancelledAt: string | null } | undefined;
-				return d ? { ...d, canCancel: !d.cancelledAt && Date.now() - Date.parse(d.createdAt) < 24 * 3600_000 } : null;
+				const d = decQ.get(r.id) as { createdAt: string; cancelledAt: string | null; type: string; positionId: number | null; eventId: number | null } | undefined;
+				if (!d) return null;
+				// 5.12.2026: a sale tells what its round made — bought, sold, the result — and what the price has done since
+				const round = (d.type === 'sell' || d.type === 'trim') && d.positionId && d.eventId && !d.cancelledAt ? saleOf(app, market, d.positionId, { eventId: d.eventId }) : null;
+				return { ...d, round, canCancel: !d.cancelledAt && Date.now() - Date.parse(d.createdAt) < 24 * 3600_000 };
 			})(),
 			answers: deep ? (kidsQ.all(r.id) as Row[]).map((k) => one(k, true)) : []
 		};

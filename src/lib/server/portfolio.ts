@@ -10,6 +10,7 @@ import {
 	fifo,
 	holding,
 	OversellError,
+	saleResult,
 	splitFactor,
 	stageOf,
 	trades,
@@ -19,8 +20,10 @@ import {
 	type Book,
 	type CashEv,
 	type Market,
+	type SaleResult,
 	type Split,
-	type Stage
+	type Stage,
+	type Trade
 } from '../portfolio.js';
 import { RATED_TYPES } from '../stats.js';
 import { InputError, LockedError } from './journal.js';
@@ -417,6 +420,67 @@ function benchReturn(m: ReturnType<typeof marketView>, market: Database.Database
 	const x = id && from ? m.price(id, from) : null;
 	const y = id ? m.price(id, to) : null;
 	return { key: b.key, label: b.label, returnPct: x && y ? (y / x - 1) * 100 : null };
+}
+
+/**
+ * A sale of a position and what has become of the price since (owner 5.12.2026: «в заметке о проданном не хватает,
+ * сколько сделал этот круг: куплено, продано, прибыль… и как изменилась цена с продажи до сих пор — это даст
+ * индикацию о правильности стоп-лосса»). `eventId` — a sale entered; `draft` — one being typed into the form.
+ */
+export interface SaleView extends SaleResult {
+	symbol: string;
+	currency: string;
+	priceUnit: string;
+	portfolioCurrency: string;
+	/** since the sale: the latest price against the sale's, the highest and the lowest close since, %; null — a draft, or no price after it yet */
+	since: { date: string; price: number; pct: number; maxPct: number; minPct: number; days: number; aboveBuy: boolean } | null;
+}
+export function saleOf(
+	app: Database.Database,
+	market: Database.Database,
+	positionId: number,
+	what: { eventId: number } | { draft: { date: string; qty: number; price: number; fee: number } },
+	today = israelDate()
+): SaleView | null {
+	const r = positionRow(app, positionId);
+	if (!r) return null;
+	const m = marketView(market);
+	const f = unitFactor(r.price_unit);
+	const splits = m.splits(r.security_id);
+	const list = trades(eventsOf(app, positionId), splits, f);
+	const pc = (app.prepare('select currency from portfolios where id = ?').get(r.portfolio_id) as { currency: string }).currency;
+	let sale: Trade | undefined;
+	if ('eventId' in what) sale = list.find((t) => t.id === what.eventId && t.kind === 'sell');
+	else {
+		const d = what.draft;
+		if (!(d.qty > 0) || !(d.price > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(d.date)) return null;
+		// each side at its own day's rate, as a saved sale is counted
+		sale = { id: Number.MAX_SAFE_INTEGER, kind: 'sell', date: d.date, qty: d.qty, price: d.price, fee: d.fee > 0 ? d.fee : 0, fx: m.conv(r.currency, pc, d.date) };
+	}
+	if (!sale) return null;
+	const res = saleResult(list, f, sale);
+	if (!res) return null;
+	let since: SaleView['since'] = null;
+	if ('eventId' in what) {
+		const rows = market.prepare('select date, close from market_prices_daily where security_id = ? and date > ? order by date').all(r.security_id, sale.date) as { date: string; close: number }[];
+		const closes = rows.map((x) => ({ date: x.date, close: x.close / splitFactor(x.date, splits) }));
+		const live = m.live(r.security_id);
+		if (live && (!closes.length || live.date >= closes.at(-1)!.date)) closes.push({ date: live.date, close: live.price });
+		if (closes.length) {
+			const last = closes.at(-1)!;
+			const pct = (x: number) => (x / sale!.price - 1) * 100;
+			since = {
+				date: last.date,
+				price: last.close,
+				pct: pct(last.close),
+				maxPct: pct(Math.max(...closes.map((x) => x.close))),
+				minPct: pct(Math.min(...closes.map((x) => x.close))),
+				days: Math.max(0, Math.round((Date.parse(today) - Date.parse(sale.date)) / 86_400_000)),
+				aboveBuy: last.close > res.avgBuy
+			};
+		}
+	}
+	return { ...res, symbol: r.symbol, currency: r.currency, priceUnit: r.price_unit, portfolioCurrency: pc, since };
 }
 
 /** Spec section 18 — the «Портфель» screen: money, value and return in the portfolio's currency, positions by stage. */

@@ -180,6 +180,9 @@ const round = (x: number, d = 2) => Math.round(x * 10 ** d) / 10 ** d;
 const IN = (k: Trade['kind']) => k === 'buy' || k === 'opening';
 
 /** FIFO over the trades, up to `until` (inclusive) when given. Selling more than is held throws. */
+/** the order the trades are counted in: by day; within a day what came in before what went out, then as entered */
+export const tradeOrder = (a: Trade, b: Trade) => a.date.localeCompare(b.date) || (IN(a.kind) === IN(b.kind) ? a.id - b.id : IN(a.kind) ? -1 : 1);
+
 export function fifo(list: Trade[], f: number, until?: string): Fifo {
 	const lots: Lot[] = [];
 	let realized = 0;
@@ -188,7 +191,7 @@ export function fifo(list: Trade[], f: number, until?: string): Fifo {
 	let soldCostPc = 0;
 	let bought = 0;
 	let sold = 0;
-	for (const t of [...list].sort((a, b) => a.date.localeCompare(b.date) || (IN(a.kind) === IN(b.kind) ? a.id - b.id : IN(a.kind) ? -1 : 1))) {
+	for (const t of [...list].sort(tradeOrder)) {
 		if (until && t.date > until) break;
 		if (IN(t.kind)) {
 			lots.push({
@@ -247,7 +250,7 @@ export function matches(list: Trade[], f: number): Match[] {
 	type L = { id: number; date: string; qty: number; cost: number; fx: number; fromTransfer: boolean; opening: boolean };
 	const lots: L[] = [];
 	const out: Match[] = [];
-	for (const t of [...list].sort((a, b) => a.date.localeCompare(b.date) || (IN(a.kind) === IN(b.kind) ? a.id - b.id : IN(a.kind) ? -1 : 1))) {
+	for (const t of [...list].sort(tradeOrder)) {
 		if (IN(t.kind)) {
 			lots.push({ id: t.id, date: t.date, qty: t.qty, cost: (t.basis ?? t.price) * f + (t.qty ? t.fee / t.qty : 0), fx: t.fx, fromTransfer: t.kind === 'opening' && t.basis === undefined, opening: t.kind === 'opening' });
 			continue;
@@ -504,6 +507,85 @@ export function priceText(p: number | null | undefined, priceUnit: string) {
 
 /** Quantities keep six decimals: some brokers hold fractional shares (section 18). */
 export const qtyText = (q: number) => q.toLocaleString(loc(), { maximumFractionDigits: 6 });
+
+// ── one sale: what the round made ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * What one sale realized (owner 5.12.2026: «при продаже я хочу уже видеть сумму заработка»; «в заметке о проданном
+ * не хватает, сколько сделал этот круг: куплено, продано, прибыль»): the shares it sells are the oldest held (FIFO,
+ * as everywhere), so it has a purchase price, a first purchase day and a result of its own. Money — in the
+ * position's currency, and the result in the portfolio's too (each side at its own day's rate).
+ */
+export interface SaleResult {
+	qty: number;
+	/** the sale: its day, its price; what came in after the fee */
+	date: string;
+	price: number;
+	proceeds: number;
+	/** the shares sold: what they cost with the buy fees, their mean purchase price, the days they were bought on */
+	cost: number;
+	avgBuy: number;
+	firstBuy: string;
+	lastBuy: string;
+	/** the result and its percent of the cost — in the position's currency and in the portfolio's */
+	profit: number;
+	pct: number | null;
+	profitPc: number;
+	pctPc: number | null;
+	/** days from the first of these purchases to the sale */
+	days: number;
+	/** some of the shares came by a transfer with no purchase price: their cost is the transfer day's price */
+	fromTransfer: boolean;
+}
+export function saleResult(list: Trade[], f: number, sale: Trade): SaleResult | null {
+	const sorted = [...list.filter((t) => t.id !== sale.id), sale].sort(tradeOrder);
+	const before = sorted.slice(0, sorted.indexOf(sale));
+	let lots: Lot[];
+	try {
+		lots = fifo(before, f).lots.map((l) => ({ ...l }));
+	} catch {
+		return null;
+	}
+	if (!(sale.qty > 0) || sale.qty > lots.reduce((n, l) => n + l.qty, 0) + EPS) return null;
+	let left = sale.qty;
+	let cost = 0;
+	let costPc = 0;
+	let priceQty = 0;
+	let firstBuy = '';
+	let lastBuy = '';
+	let fromTransfer = false;
+	for (const lot of lots) {
+		if (left <= EPS) break;
+		const q = Math.min(lot.qty, left);
+		const c = q * (lot.price * f + lot.feeEach);
+		cost += c;
+		costPc += c * lot.fx;
+		priceQty += q * lot.price;
+		firstBuy ||= lot.date;
+		lastBuy = lot.date;
+		fromTransfer ||= !!lot.fromTransfer;
+		left -= q;
+	}
+	const proceeds = sale.qty * sale.price * f - sale.fee;
+	const profit = proceeds - cost;
+	const profitPc = proceeds * sale.fx - costPc;
+	return {
+		qty: sale.qty,
+		date: sale.date,
+		price: sale.price,
+		proceeds,
+		cost,
+		avgBuy: priceQty / sale.qty,
+		firstBuy,
+		lastBuy,
+		profit,
+		pct: cost > EPS ? (profit / cost) * 100 : null,
+		profitPc,
+		pctPc: costPc > EPS ? (profitPc / costPc) * 100 : null,
+		days: Math.max(0, Math.round((Date.parse(sale.date) - Date.parse(firstBuy)) / 86_400_000)),
+		fromTransfer
+	};
+}
 
 // ── closed positions: how the trades that are over have done ──────────────────────────────────────────────────
 
