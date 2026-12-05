@@ -10,7 +10,6 @@
 	import TopBar from '#lib/TopBar.svelte';
 	import Sheet from '#lib/Sheet.svelte';
 	import TickerSearch, { type Security } from '#lib/TickerSearch.svelte';
-	import RecentCards from '#lib/RecentCards.svelte';
 	import Catalog from '#lib/Catalog.svelte';
 	import ScreenSwitch from '#lib/ScreenSwitch.svelte';
 	import { keepScroll } from '#lib/scroll.js';
@@ -89,7 +88,6 @@
 {#if problem}<p class="warn" role="alert">{problem}</p>{/if}
 
 <ScreenSwitch />
-<RecentCards />
 
 <section class="search">
 	<TickerSearch includeInactive filters menu label={tx('Найти бумагу', 'Find a security')} onselect={(s) => (picked = s)} />

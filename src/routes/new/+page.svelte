@@ -912,7 +912,7 @@
 	   security and one tap — needs no scrolling, and a fold opened far down does not hide the way out */
 	.actions {
 		position: sticky;
-		bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
+		bottom: calc(var(--tabbar-h) + var(--dock-h, 0px) + env(safe-area-inset-bottom));
 		z-index: 4;
 		display: flex;
 		flex-direction: column;

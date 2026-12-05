@@ -30,7 +30,7 @@
 		position: fixed;
 		left: 50%;
 		transform: translateX(-50%);
-		bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 8px);
+		bottom: calc(var(--tabbar-h) + var(--dock-h, 0px) + env(safe-area-inset-bottom) + 8px);
 		z-index: 40;
 		width: min(640px, calc(100% - 24px));
 		box-sizing: border-box;

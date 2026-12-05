@@ -14,7 +14,7 @@
 	import TopBar from '#lib/TopBar.svelte';
 	import HelpIcon from '#lib/HelpIcon.svelte';
 	import Fold from '#lib/Fold.svelte';
-	import RecentCards, { rememberCard } from '#lib/RecentCards.svelte';
+	import { dockOpen } from '#lib/dock.svelte.js';
 	import StatsGrid from '#lib/StatsGrid.svelte';
 	import ChartWidget from '#lib/charts/ChartWidget.svelte';
 	import TrendLine from '#lib/TrendLine.svelte';
@@ -284,7 +284,8 @@
 		c = await r.json();
 		loadMs = Math.round(performance.now() - t0);
 		problem = null;
-		rememberCard({ id: c!.security.id, symbol: c!.security.symbol });
+		// 5.12.2026: a card opened is a tab of the dock
+		dockOpen({ id: c!.security.id, symbol: c!.security.symbol });
 		// a model's candidate opened from the model is picked by that (owner 26.11.2026)
 		if (modelVariant && !picked) void setPicked(true, `модель ${modelVariant} Q${page.url.searchParams.get('q') ?? ''}`);
 		void scroll.restore();
@@ -525,7 +526,6 @@
 
 {#if problem}<p class="warn" role="alert">{problem}</p>{/if}
 
-<RecentCards current={Number(page.params.id)} />
 
 <!-- owner 4.12.2026: the blocks of the card stand in his own order («Порядок» in the row of sections); the wrappers carry it -->
 {#snippet obar(k: string)}

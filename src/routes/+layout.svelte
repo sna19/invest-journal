@@ -1,6 +1,7 @@
 <script lang="ts">
 	import '#lib/styles/tokens.css';
 	import TabBar from '#lib/TabBar.svelte';
+	import SecurityDock from '#lib/SecurityDock.svelte';
 	import Toast from '#lib/Toast.svelte';
 	import ActivityBar from '#lib/ActivityBar.svelte';
 	import Composer from '#lib/journal/Composer.svelte';
@@ -17,7 +18,7 @@
 </script>
 
 <main>{@render children()}</main>
-{#if page.url.pathname !== '/login'}<TabBar />{/if}
+{#if page.url.pathname !== '/login'}<SecurityDock /><TabBar />{/if}
 <Toast />
 {#if page.url.pathname !== '/login'}<ActivityBar />{/if}
 {#if composer.open}<Composer />{/if}
@@ -28,7 +29,7 @@
 	main {
 		max-width: 640px;
 		margin: 0 auto;
-		padding: 0 var(--s4) calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 96px);
+		padding: 0 var(--s4) calc(var(--tabbar-h) + var(--dock-h, 0px) + env(safe-area-inset-bottom) + 96px);
 		box-sizing: border-box;
 	}
 </style>

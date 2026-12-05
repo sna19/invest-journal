@@ -24,7 +24,6 @@
 	import Fold from '#lib/Fold.svelte';
 	import HelpIcon from '#lib/HelpIcon.svelte';
 	import ScreenSwitch from '#lib/ScreenSwitch.svelte';
-	import RecentCards from '#lib/RecentCards.svelte';
 	import TvLink from '#lib/TvLink.svelte';
 	import SecurityMenu from '#lib/SecurityMenu.svelte';
 	import { sectorName } from '#lib/allocation.js';
@@ -224,7 +223,6 @@
 
 <TopBar title={tx('Отмеченные', 'Picked')} help="shortlist.screen" back={{ href: '/more', label: tx('Ещё', 'More') }} />
 <ScreenSwitch />
-<RecentCards />
 
 {#if items === null}
 	<div class="skeleton"></div>

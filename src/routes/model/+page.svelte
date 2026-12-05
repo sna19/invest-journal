@@ -22,7 +22,6 @@
 	import TvLink from '#lib/TvLink.svelte';
 	import SecurityMenu from '#lib/SecurityMenu.svelte';
 	import RiskLabel from '#lib/RiskLabel.svelte';
-	import RecentCards from '#lib/RecentCards.svelte';
 	import ScreenSwitch from '#lib/ScreenSwitch.svelte';
 	import CommodityFunds from '#lib/CommodityFunds.svelte';
 	import { keepScroll } from '#lib/scroll.js';
@@ -458,7 +457,6 @@
 {/if}
 
 <ScreenSwitch />
-<RecentCards />
 
 <div class="seg" role="radiogroup" aria-label={tx('Выборка', 'Universe')}>
 	<button role="radio" aria-checked={pool === 'stocks'} class:on={pool === 'stocks'} onclick={() => setPool('stocks')}>{tx('Акции', 'Shares')}</button>

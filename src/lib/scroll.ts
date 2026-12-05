@@ -7,7 +7,9 @@ import { tick } from 'svelte';
  * data are on it, `restore()` scrolls back once. Kept for the browser tab's life (sessionStorage).
  */
 export function keepScroll(key: () => string) {
-	let done = false;
+	// the key whose place was restored last: a screen that shows another thing (a card after a card — the dock's tabs)
+	// restores that thing's place too
+	let done: string | null = null;
 	beforeNavigate(() => {
 		try {
 			sessionStorage.setItem(`scroll:${key()}`, String(Math.round(window.scrollY)));
@@ -17,8 +19,8 @@ export function keepScroll(key: () => string) {
 	});
 	return {
 		async restore() {
-			if (done) return;
-			done = true;
+			if (done === key()) return;
+			done = key();
 			await tick();
 			let y = 0;
 			try {

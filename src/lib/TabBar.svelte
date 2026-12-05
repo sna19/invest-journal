@@ -330,7 +330,7 @@
 	.pop {
 		position: fixed;
 		right: max(var(--s2), env(safe-area-inset-right));
-		bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + var(--s2));
+		bottom: calc(var(--tabbar-h) + var(--dock-h, 0px) + env(safe-area-inset-bottom) + var(--s2));
 		z-index: 13;
 		box-sizing: border-box;
 		width: min(400px, calc(100vw - 2 * var(--s2)));
@@ -425,7 +425,7 @@
 	.plus {
 		position: fixed;
 		right: var(--s4);
-		bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + var(--s3));
+		bottom: calc(var(--tabbar-h) + var(--dock-h, 0px) + env(safe-area-inset-bottom) + var(--s3));
 		z-index: 11;
 		width: 56px;
 		height: 56px;

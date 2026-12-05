@@ -10,7 +10,6 @@
 	import Fold from '#lib/Fold.svelte';
 	import Feed from '#lib/journal/Feed.svelte';
 	import HelpIcon from '#lib/HelpIcon.svelte';
-	import RecentCards from '#lib/RecentCards.svelte';
 	import LineChart, { type Line } from '#lib/charts/LineChart.svelte';
 	import { sectorName } from '#lib/allocation.js';
 	import { loc, tx } from '#lib/i18n.js';
@@ -107,7 +106,6 @@
 <svelte:head><title>{title} · {tx('Журнал гипотез', 'Hypothesis journal')}</title></svelte:head>
 
 <TopBar title={title} subtitle={industry && sector ? sectorName(sector, tx) : undefined} help="sector.screen" />
-<RecentCards />
 
 <div class="mk" role="radiogroup" aria-label={tx('Рынок', 'Market')}>
 	{#each [[null, tx('Все', 'All')], ['US', tx('США', 'US')], ['IL', tx('Израиль', 'Israel')]] as [c, l] (String(c))}
