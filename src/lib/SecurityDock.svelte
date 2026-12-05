@@ -44,7 +44,7 @@
 	});
 	// what stands over the bottom bar (the «+», a toast, a form's «Сохранить») moves up by the dock's height
 	$effect(() => {
-		document.documentElement.style.setProperty('--dock-h', dock.tabs.length ? '40px' : '0px');
+		document.documentElement.style.setProperty('--dock-h', dock.tabs.length ? '44px' : '0px');
 	});
 	const pct = (x: number | null | undefined) => (x === null || x === undefined ? '' : `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x).toLocaleString(loc(), { maximumFractionDigits: 1 })}%`);
 	function tap(e: MouseEvent, id: number) {
@@ -105,7 +105,7 @@
 		display: grid;
 		gap: 4px;
 		box-sizing: border-box;
-		height: 40px;
+		height: 44px;
 		padding: 4px max(var(--s2), env(safe-area-inset-left)) 4px max(var(--s2), env(safe-area-inset-right));
 		background: color-mix(in oklab, var(--surface) 92%, transparent);
 		-webkit-backdrop-filter: blur(14px);
@@ -118,14 +118,18 @@
 			justify-content: center;
 		}
 	}
+	/* a tab: the ticker whole on top, the day's change under it — five of them fit a phone without cutting a ticker
+	   (seen cut to «IS…», «D…» on a phone, 5.12.2026) */
 	a {
 		position: relative;
 		display: flex;
+		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		gap: 5px;
+		gap: 0;
+		line-height: 1.15;
 		min-width: 0;
-		padding: 0 6px;
+		padding: 0 4px;
 		border: 1px solid var(--line);
 		border-radius: var(--r2);
 		background: var(--bg);
@@ -164,14 +168,20 @@
 		box-shadow: inset 0 -2px 0 var(--text);
 	}
 	a b {
-		min-width: 0;
+		max-width: 100%;
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
 	.d {
 		flex: none;
+		font-size: 10px;
 		font-variant-numeric: tabular-nums;
 		color: var(--muted);
+	}
+	/* the way back keeps to one line */
+	a.back {
+		flex-direction: row;
+		gap: 4px;
 	}
 	.up .d {
 		color: var(--up);
@@ -180,7 +190,9 @@
 		color: var(--down);
 	}
 	.pin {
-		flex: none;
+		position: absolute;
+		top: 2px;
+		inset-inline-start: 3px;
 		display: inline-grid;
 		color: var(--muted);
 	}
@@ -205,7 +217,7 @@
 		/* as wide as its buttons, centred over the dock */
 		left: 12px;
 		right: 12px;
-		bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 46px);
+		bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 50px);
 		z-index: 12;
 		width: fit-content;
 		margin: 0 auto;

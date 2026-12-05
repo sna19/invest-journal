@@ -2,6 +2,7 @@
 	import { tx } from '#lib/i18n.js';
 	import type { Snippet } from 'svelte';
 	import X from '@lucide/svelte/icons/x';
+	import { portal } from './portal.js';
 
 	/**
 	 * Spec section 13 — a bottom sheet: cards, forms and help on the phone open from below and close by a swipe
@@ -20,6 +21,8 @@
 	let startY: number | null = null;
 
 	function down(e: PointerEvent) {
+		// a press on the × is a press on the ×: capturing the pointer for the swipe would take its click away
+		if ((e.target as HTMLElement).closest('button')) return;
 		startY = e.clientY;
 		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 	}
@@ -36,6 +39,8 @@
 
 <svelte:window onkeydown={(e) => e.key === 'Escape' && onclose()} />
 
+<!-- drawn in the page's body, whatever it was opened from: over every layer of the screen (lib/portal.ts) -->
+<div class="portal" use:portal>
 <div class="scrim" role="presentation" onclick={onclose}></div>
 <div class="sheet" role="dialog" aria-modal="true" aria-labelledby={id} style:transform={dy ? `translateY(${dy}px)` : undefined}>
 	<div class="grab" role="presentation" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
@@ -47,8 +52,12 @@
 	</div>
 	<div class="body">{@render children()}</div>
 </div>
+</div>
 
 <style>
+	.portal {
+		display: contents;
+	}
 	.scrim {
 		position: fixed;
 		inset: 0;
