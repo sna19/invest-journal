@@ -6,7 +6,7 @@
 
 **How to use it.**
 
-- **Send a security.** «⋯» by any security → «To the working set». The security is added to what the set already holds, and you stay where you were — in the tickers, the screener, a list — and add the next one. When done — «⋯» → «Go to the working set» (the number of its securities stands beside). Choosing it again by a security already in the set takes it off.
+- **Send a security.** Wherever a ticker stands: «⋯» by a security in any list, the menu of the security's own card (the button at the top right), the menu of its tab over the bottom bar — the item «Onto the chart and into the comparison». The security is added to what the set already holds, and you stay where you were and add the next one. When done — «Open the chart and the comparison · N» in the same menu. By a security already in the set the item reads «Take off the chart and the comparison».
 - **Send several.** «Picked» → «Choose» → tick securities → «What if?» or «Chart»: a new working set of exactly these. The same — «⋯» over a group and by a chosen list. The «Open separately» icon (an arrow pointing out) under the chart on a security's card — the security, its index and the lines turned on beside it.
 - **Build on the spot.** On «Chart» and «Map of ties»: «+» opens the ticker search (tap one after another), the buttons with the portfolios' names attach a portfolio, a cross takes off, «Clear» takes everything off. What is added in one view is there in the others.
 - **Read the «Map of ties».** On top — the answer in words: «Independent bets: 3.2 of 8» and the pairs tied above 0.7 — one bet under different tickers.

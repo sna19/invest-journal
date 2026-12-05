@@ -15,6 +15,7 @@
 	import HelpIcon from '#lib/HelpIcon.svelte';
 	import Fold from '#lib/Fold.svelte';
 	import { dock, dockOpen } from '#lib/dock.svelte.js';
+	import { readWork, toggleWork, workGoLabel, workLabel } from '#lib/sets/work.svelte.js';
 	import StatsGrid from '#lib/StatsGrid.svelte';
 	import ChartWidget from '#lib/charts/ChartWidget.svelte';
 	import TrendLine from '#lib/TrendLine.svelte';
@@ -391,6 +392,9 @@
 			[
 				{ label: tx('В отмеченные…', 'To the picked…'), hint: picked ? '★' : undefined, act: () => openListPicker([id], sym) },
 				{ label: tx('В гипотезы…', 'To hypotheses…'), act: () => openHypAdd(id, sym) },
+				// 5.12.2026: the card's own security onto the chart and into the comparison — the same action its «⋯» has in lists
+				{ label: workLabel(id), act: () => toggleWork(id, sym) },
+				{ label: `${workGoLabel()} →`, href: '/charts/work' },
 				{ label: tx('Наблюдаю', 'Watching'), href: add('watch') },
 				{ label: tx('Хочу купить', 'Want to buy'), href: add('plan_buy') },
 				{ label: tx('Купил', 'Bought'), href: add('buy') },
@@ -438,6 +442,7 @@
 			highlight = Number(page.url.searchParams.get('q')) || null;
 			if (highlight) period = '10Y';
 		}
+		readWork();
 		load();
 		loadModel();
 		loadCompare();

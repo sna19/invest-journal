@@ -12,6 +12,8 @@
 	import { loc, tx } from './i18n.js';
 	import { longpress } from './longpress.js';
 	import { showToast } from './toast.svelte.js';
+	import { ACT } from './actions.js';
+	import { readWork, toggleWork, workLabel } from './sets/work.svelte.js';
 
 	/**
 	 * The dock: the securities open as tabs, on every screen, right over the bottom bar (owner 5.12.2026: «при нажатии
@@ -57,6 +59,9 @@
 		menu = null;
 	}
 	const of = $derived(dock.tabs.find((x) => x.id === menu) ?? null);
+	$effect(() => {
+		if (menu !== null) readWork();
+	});
 </script>
 
 {#if dock.tabs.length}
@@ -65,6 +70,7 @@
 		<div class="pop" role="menu" aria-label={of.symbol}>
 			<b>{of.symbol}</b>
 			<button role="menuitem" onclick={() => pin(of.id)}>{#if of.pinned}<PinOff size={16} /> {tx('Открепить', 'Unpin')}{:else}<Pin size={16} /> {tx('Закрепить', 'Pin')}{/if}</button>
+			<button role="menuitem" onclick={() => (toggleWork(of.id, of.symbol), (menu = null))}><ACT.chart size={16} /> {workLabel(of.id)}</button>
 			<button role="menuitem" onclick={() => (dockClose(of.id), (menu = null))}><X size={16} /> {tx('Закрыть', 'Close')}</button>
 			{#if dock.tabs.length > 1}<button role="menuitem" onclick={() => (dockCloseOthers(of.id), (menu = null))}>{tx('Закрыть остальные', 'Close the others')}</button>{/if}
 			<HelpIcon topicKey="app.dock" label={tx('открытые бумаги', 'open securities')} />
