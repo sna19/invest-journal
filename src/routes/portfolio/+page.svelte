@@ -14,6 +14,7 @@
 	import FileJson from '@lucide/svelte/icons/file-json';
 	import TopBar from '#lib/TopBar.svelte';
 	import GoalStrip from '#lib/GoalStrip.svelte';
+	import DayStory from '#lib/portfolio/DayStory.svelte';
 	import SecurityNotes from '#lib/SecurityNotes.svelte';
 	import Allocation from '#lib/portfolio/Allocation.svelte';
 	import Dividends from '#lib/portfolio/Dividends.svelte';
@@ -626,9 +627,6 @@
 <svelte:head><title>{tx('Портфель', 'Portfolio')} · {tx('Журнал гипотез', 'Hypothesis journal')}</title></svelte:head>
 
 <TopBar title={tx('Портфель', 'Portfolio')} help="portfolio.kinds" />
-<GoalStrip />
-{#if current !== null}{#key current}<TradeSignals portfolioId={current} />{/key}{/if}
-<NewsMoves />
 
 {#if list && list.length}
 	<div class="switch" role="tablist" aria-label={tx('Портфели', 'Portfolios')}>
@@ -652,7 +650,10 @@
 	</Empty>
 {:else if v}
 	{@const s = v.summary}
-	{#if v.portfolio.kind === 'real' && !v.portfolio.auto_source_id}<PortfolioProtection portfolioId={v.portfolio.id} version={loads} />{/if}
+	<!-- owner 5.12.2026: «открыть портфель и увидеть — что произошло сегодня (вчера)»: the day in words comes first;
+	     the alerts that ask for an action stand right under it, the rest — after the numbers -->
+	{#key v.portfolio.id}<DayStory portfolioId={v.portfolio.id} name={v.portfolio.name} version={loads} real={v.portfolio.kind === 'real' && !v.portfolio.auto_source_id} />{/key}
+	{#if current !== null}{#key current}<TradeSignals portfolioId={current} hardOnly />{/key}{/if}
 	{#if v.portfolio.auto_source_id}
 		<p class="auto">
 			{tx('Автоматический: каждая гипотеза', 'Automatic: each hypothesis of')} «{tl(v.portfolio.sourceName)}» {tx('на рост покупается на', 'on a rise is bought for')} {money(v.portfolio.auto_amount_ils, v.portfolio.currency)} {tx('и продаётся при закрытии.', 'and sold when it closes.')}
@@ -701,6 +702,10 @@
 			>
 		</p>
 	</section>
+
+	{#if v.portfolio.kind === 'real' && !v.portfolio.auto_source_id}<PortfolioProtection portfolioId={v.portfolio.id} version={loads} />{/if}
+	<NewsMoves />
+	<GoalStrip />
 
 	{#if !v.portfolio.auto_source_id}
 		<div class="actions">

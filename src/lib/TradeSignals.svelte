@@ -24,14 +24,16 @@
 		reviewDate: string | null;
 		want?: number | null;
 	}
-	/** only these positions (the portfolio screen shows its own) */
-	let { portfolioId = null }: { portfolioId?: number | null } = $props();
+	/** only these positions (the portfolio screen shows its own); `hardOnly` — only what asks to act today (a stop
+	 *  broken, a model's period over, a purchase without a stop): the rest is counted in the day's «ждут решения» */
+	let { portfolioId = null, hardOnly = false }: { portfolioId?: number | null; hardOnly?: boolean } = $props();
 	let items = $state<Signal[]>([]);
 	onMount(async () => {
 		const r = await fetch('/api/discipline/signals').catch(() => null);
 		if (r?.ok) items = (await r.json()).items;
 	});
-	const shown = $derived(portfolioId === null ? items : items.filter((s) => s.portfolioId === portfolioId));
+	const HARD = ['stop', 'model_end', 'no_stop'];
+	const shown = $derived(items.filter((s) => (portfolioId === null || s.portfolioId === portfolioId) && (!hardOnly || HARD.includes(s.kind))));
 	const d = (s: string) => new Date(s + 'T12:00:00').toLocaleDateString(loc(), { day: 'numeric', month: 'short' });
 	function text(s: Signal) {
 		if (s.kind === 'path') return tx(`метка пути «${({ fading: 'выдыхается', stuck: 'застряла', spike: 'всплеск', bounce: 'отскок' } as Record<string, string>)[s.flag ?? ''] ?? ''}» — пересмотри тезис`, `a path mark «${s.flag}» — review the thesis`);
