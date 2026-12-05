@@ -14,7 +14,7 @@
 	import TopBar from '#lib/TopBar.svelte';
 	import HelpIcon from '#lib/HelpIcon.svelte';
 	import Fold from '#lib/Fold.svelte';
-	import { dockOpen } from '#lib/dock.svelte.js';
+	import { dock, dockOpen } from '#lib/dock.svelte.js';
 	import StatsGrid from '#lib/StatsGrid.svelte';
 	import ChartWidget from '#lib/charts/ChartWidget.svelte';
 	import TrendLine from '#lib/TrendLine.svelte';
@@ -522,7 +522,8 @@
 
 <svelte:head><title>{c?.security.symbol ?? tx('Бумага', 'Security')} · {tx('Журнал гипотез', 'Hypothesis journal')}</title></svelte:head>
 
-<TopBar title={c?.security.symbol ?? tx('Бумага', 'Security')} subtitle={c ? `${c.security.name} · ${c.security.exchange.replace('_', ' ')}` : undefined} help="security.chart" />
+<!-- 5.12.2026: the way back to the screen the cards were entered from (the dock keeps it) -->
+<TopBar title={c?.security.symbol ?? tx('Бумага', 'Security')} subtitle={c ? `${c.security.name} · ${c.security.exchange.replace('_', ' ')}` : undefined} help="security.chart" back={dock.origin ? { href: dock.origin.href, label: dock.origin.title } : undefined} />
 
 {#if problem}<p class="warn" role="alert">{problem}</p>{/if}
 

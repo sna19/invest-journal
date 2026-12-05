@@ -1,12 +1,14 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
+	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import Pin from '@lucide/svelte/icons/pin';
 	import PinOff from '@lucide/svelte/icons/pin-off';
 	import X from '@lucide/svelte/icons/x';
 	import HelpIcon from './HelpIcon.svelte';
 	import { DOCK_PINS } from './dock.js';
-	import { dock, dockClose, dockCloseOthers, dockPin, loadDock, refreshDock } from './dock.svelte.js';
+	import { dock, dockClose, dockCloseOthers, dockOriginRestore, dockPin, dockSeen, loadDock, refreshDock } from './dock.svelte.js';
 	import { loc, tx } from './i18n.js';
 	import { longpress } from './longpress.js';
 	import { showToast } from './toast.svelte.js';
@@ -22,8 +24,15 @@
 	let menu = $state<number | null>(null);
 	onMount(() => {
 		loadDock();
+		dockOriginRestore();
 		void refreshDock(true);
 	});
+	// every screen that is not a card is remembered as the place to come back to (its title is on the page by now)
+	afterNavigate((n) => {
+		const u = n.to?.url;
+		if (u) setTimeout(() => dockSeen(u.pathname, u.search, document.title), 0);
+	});
+	const back = $derived(current !== null ? dock.origin : null);
 	// the tabs changed — their numbers are asked for; another screen — a look whether they have grown old
 	let seen = '';
 	$effect(() => {
@@ -61,7 +70,9 @@
 			<HelpIcon topicKey="app.dock" label={tx('открытые бумаги', 'open securities')} />
 		</div>
 	{/if}
-	<nav class="dock" aria-label={tx('Открытые бумаги', 'Open securities')} style:grid-template-columns="repeat({dock.tabs.length}, minmax(0, 1fr))">
+	<nav class="dock" aria-label={tx('Открытые бумаги', 'Open securities')} style:grid-template-columns="{back ? 'auto ' : ''}repeat({dock.tabs.length}, minmax(0, 1fr))">
+		<!-- on a card: the way back to the screen the cards were entered from -->
+		{#if back}<a class="back" class:short={dock.tabs.length > 3} href={back.href} aria-label="{tx('Назад', 'Back')}: {back.title}" title="{tx('Назад', 'Back')}: {back.title}"><ArrowLeft size={16} /><span>{back.title}</span></a>{/if}
 		{#each dock.tabs as t (t.id)}
 			{@const i = dock.info[t.id]}
 			<a
@@ -103,7 +114,7 @@
 	}
 	@media (min-width: 720px) {
 		.dock {
-			grid-template-columns: repeat(5, minmax(0, 150px)) !important;
+			grid-template-columns: repeat(6, minmax(0, 150px)) !important;
 			justify-content: center;
 		}
 	}
@@ -124,6 +135,28 @@
 		white-space: nowrap;
 		-webkit-touch-callout: none;
 		user-select: none;
+	}
+	/* the way back: not a tab — no frame of its own kind, the app's link colour */
+	a.back {
+		border-color: transparent;
+		background: none;
+		color: var(--link);
+		font-weight: 600;
+		max-width: 110px;
+	}
+	a.back span {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	/* many tabs on a phone: the arrow alone */
+	a.back.short span {
+		display: none;
+	}
+	@media (min-width: 720px) {
+		a.back.short span {
+			display: inline;
+		}
 	}
 	a.on {
 		border-color: var(--text);

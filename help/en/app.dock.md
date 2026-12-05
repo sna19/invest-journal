@@ -8,6 +8,7 @@
 
 - **Open.** Any security card opened becomes a tab by itself — from the portfolio, the search, the signals, the news.
 - **Go.** Tap a tab: the card opens where you left it (the place is remembered while the app is not closed).
+- **Come back.** On a security card an arrow stands at the left of the row of tabs, and at the top of the screen — «‹» with the name of the screen you came to the securities from: the tickers, the comparison, the portfolio. Both lead there, to the same place. Jump between securities as much as you like — the way back stays the same.
 - **The sixth security** takes the place of the one opened longest ago — the pinned ones aside. The other tabs do not move.
 - **Pin, close.** Tap the tab of the card that is open now, or hold a finger on any: «Pin», «Close», «Close the others». A pinned one is not pushed out; four can be pinned — one place always stays for a new security.
 - **The dot on a tab** — a signal waits on a position of this security: a stop, a target, a review. It is in «Signals» and on the position's card.

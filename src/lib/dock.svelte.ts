@@ -5,7 +5,39 @@ import { closeOthers, closeTab, openTab, pinTab, readTabs, type DockTab } from '
  * signal waiting) comes from the server when the tabs change and now and then.
  */
 const KEY = 'dock-tabs';
-export const dock = $state<{ tabs: DockTab[]; loaded: boolean; info: Record<number, { dayPct: number | null; signal: boolean }> }>({ tabs: [], loaded: false, info: {} });
+export const dock = $state<{
+	tabs: DockTab[];
+	loaded: boolean;
+	info: Record<number, { dayPct: number | null; signal: boolean }>;
+	/**
+	 * The screen the cards were entered from (owner 5.12.2026: «если я в тикерах или в сравнении акций выскочил на
+	 * вкладку — как мне вернуться на предыдущий экран?»): the last screen that is not a security's card, with its
+	 * query. A card shows the way back to it — in its own top bar and at the start of the dock.
+	 */
+	origin: { href: string; title: string } | null;
+}>({ tabs: [], loaded: false, info: {}, origin: null });
+
+const ORIGIN = 'dock-origin';
+/** a screen was opened: unless it is a card, it is where «back» from the cards leads */
+export function dockSeen(path: string, search: string, title: string) {
+	if (path.startsWith('/security/') || path === '/login') return;
+	dock.origin = { href: path + search, title: title.split(' · ')[0].trim().slice(0, 40) };
+	try {
+		sessionStorage.setItem(ORIGIN, JSON.stringify(dock.origin));
+	} catch {
+		/* private mode */
+	}
+}
+/** after a reload on a card: the way back that was known before it */
+export function dockOriginRestore() {
+	if (dock.origin) return;
+	try {
+		const v = JSON.parse(sessionStorage.getItem(ORIGIN) ?? 'null');
+		if (v && typeof v.href === 'string' && v.href.startsWith('/') && typeof v.title === 'string') dock.origin = { href: v.href, title: v.title };
+	} catch {
+		/* ignore */
+	}
+}
 
 function keep() {
 	try {
