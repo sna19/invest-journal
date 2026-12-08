@@ -11,7 +11,6 @@
 	import Undo2 from '@lucide/svelte/icons/undo-2';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import Pencil from '@lucide/svelte/icons/pencil';
-	import FileJson from '@lucide/svelte/icons/file-json';
 	import TopBar from '#lib/TopBar.svelte';
 	import GoalStrip from '#lib/GoalStrip.svelte';
 	import DayStory from '#lib/portfolio/DayStory.svelte';
@@ -48,7 +47,8 @@
 	import Feed from '#lib/journal/Feed.svelte';
 	import ToJournal from '#lib/journal/ToJournal.svelte';
 	import RiskReview from '#lib/portfolio/RiskReview.svelte';
-	import { setScreenLinks } from '#lib/journal/screen.svelte.js';
+	import { setScreenActions, setScreenLinks } from '#lib/journal/screen.svelte.js';
+	import AiExport from '#lib/portfolio/AiExport.svelte';
 	import LineChart, { colorOf, type Line } from '#lib/charts/LineChart.svelte';
 
 	/**
@@ -131,6 +131,9 @@
 	let current = $state<number | null>(null);
 	// T-032 Д-11: «+» on this screen writes about the open portfolio
 	$effect(() => (v ? setScreenLinks([{ type: 'portfolio', id: String(v.portfolio.id), label: v.portfolio.name }]) : undefined));
+	// owner 8.12.2026: «одним нажатием… три линии, опция экспорта» — the menu on top gives the export for AI
+	let aiExport = $state<ReturnType<typeof AiExport>>();
+	$effect(() => (v ? setScreenActions(v.portfolio.name, [{ label: tx('Экспорт для AI', 'Export for AI'), hint: tx('в буфер', 'to clipboard'), act: () => aiExport?.start() }]) : undefined));
 	let v = $state<View | null>(null);
 	let problem = $state<string | null>(null);
 	let creating = $state(false);
@@ -432,31 +435,6 @@
 		cashEdit = null;
 		showToast(tx('Запись изменена', 'Record changed'));
 		load();
-	}
-	/** «Экспорт» (owner's request, 18.11.2026): the portfolio as JSON in a window, to copy into an AI adviser */
-	let exportText = $state<string | null>(null);
-	let exportError = $state<string | null>(null);
-	let copied = $state(false);
-	let exportEl = $state<HTMLTextAreaElement | undefined>();
-	async function openExport() {
-		exportError = null;
-		copied = false;
-		exportText = '';
-		const r = await fetch(`/api/portfolios/${current}/export`).catch(() => null);
-		if (!r?.ok) return (exportError = tx('Не получилось собрать данные', 'Could not gather the data'));
-		exportText = JSON.stringify(await r.json(), null, 2);
-	}
-	async function copyExport() {
-		if (!exportText) return;
-		try {
-			await navigator.clipboard.writeText(exportText);
-		} catch {
-			// older Safari: select the text and copy it the old way
-			exportEl?.select();
-			document.execCommand('copy');
-		}
-		copied = true;
-		showToast(tx('Скопировано — вставьте в чат с AI', 'Copied — paste it into a chat with AI'));
 	}
 	async function undoCash(id: number, how: 'cancel' | 'reverse') {
 		const r = await fetch(`/api/cash/${id}/${how}`, { method: 'POST' });
@@ -925,7 +903,6 @@
 			</ul>
 		</Fold>
 	{/if}
-	<button class="delete edit" onclick={openExport}><FileJson size={16} /> {tx('Экспорт для AI', 'Export for AI')}</button>
 	<button class="delete edit" onclick={startRename}><Pencil size={16} /> {tx('Название и валюта портфеля', 'Portfolio name and currency')}</button>
 	<a class="marklink" href="/marks?edit=portfolio:{v.portfolio.id}">{tx('Значок портфеля…', 'The portfolio\'s mark…')}</a>
 	<button class="delete" onclick={() => ((deleting = true), (deleteName = ''), (deleteError = null))}>{tx('Удалить портфель', 'Delete portfolio')} «{v.portfolio.name}»</button>
@@ -1051,22 +1028,7 @@ cash ILS 5290.91 · cash USD 663.15 · tax 2881.45`)}</pre>
 	</Sheet>
 {/if}
 
-{#if exportText !== null && v}
-	<Sheet title="{tx('Экспорт', 'Export')} · {v.portfolio.name}" onclose={() => (exportText = null)}>
-		<div class="form">
-			<p class="muted small">{tx('Все данные портфеля в JSON: итоги, позиции с историей сделок, деньги, связанные гипотезы. Скопируйте и вставьте в чат с AI вместе со своим вопросом.', 'All the portfolio data in JSON: totals, positions with their trade history, cash, linked hypotheses. Copy it and paste into a chat with AI together with your question.')}</p>
-			{#if exportError}
-				<p class="err">{exportError}</p>
-			{:else if !exportText}
-				<p class="muted">{tx('Собираю…', 'Gathering…')}</p>
-			{:else}
-				<textarea class="export" readonly bind:this={exportEl} value={exportText} aria-label={tx('Данные портфеля в JSON', 'Portfolio data in JSON')}></textarea>
-				<p class="muted small">{(exportText.length / 1024).toFixed(1)} {tx('КБ', 'KB')} · {tx('позиций', 'positions')} {v.positions.length}</p>
-				<button class="primary" onclick={copyExport}>{copied ? tx('Скопировано ✓', 'Copied ✓') : tx('Скопировать', 'Copy')}</button>
-			{/if}
-		</div>
-	</Sheet>
-{/if}
+{#if v}<AiExport bind:this={aiExport} portfolioId={v.portfolio.id} name={v.portfolio.name} />{/if}
 
 {#if renaming && v}
 	<Sheet title={tx('Портфель', 'Portfolio')} onclose={() => (renaming = false)}>
@@ -1429,19 +1391,6 @@ cash ILS 5290.91 · cash USD 663.15 · tax 2881.45`)}</pre>
 		color: var(--down);
 		font-size: var(--fs-s);
 		cursor: pointer;
-	}
-	.export {
-		width: 100%;
-		height: 50vh;
-		box-sizing: border-box;
-		padding: var(--s2);
-		border: 1px solid var(--line);
-		border-radius: var(--r1);
-		background: var(--surface);
-		color: var(--text);
-		font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
-		white-space: pre;
-		resize: none;
 	}
 	.freshline {
 		display: inline-flex;

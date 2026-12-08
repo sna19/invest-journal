@@ -12,7 +12,6 @@ import {
 	deletePosition,
 	editCash,
 	editEvent,
-	exportPortfolio,
 	listPortfolios,
 	portfolioView,
 	positionView,
@@ -21,6 +20,7 @@ import {
 	syncAuto,
 	updatePortfolio
 } from './portfolio.js';
+import { aiExport, aiExportPart } from './aiExport.js';
 
 const NOW = new Date('2026-05-04T09:00:00Z');
 
@@ -213,20 +213,22 @@ describe('portfolio events (section 18)', () => {
 });
 
 describe('export for an AI adviser', () => {
-	it('gives totals, positions with only the counted events, money and units', () => {
+	it('gives the portfolio as Markdown: totals, positions, only the counted events, money, results', () => {
 		const s = setup();
-		const a = addEvent(s.app, s.market, { portfolioId: s.p.id, securityId: s.us, kind: 'buy', date: '2026-01-05', qty: 10, price: 100, fee: 1 }, NOW);
+		const a = addEvent(s.app, s.market, { portfolioId: s.p.id, securityId: s.us, kind: 'buy', date: '2026-01-05', qty: 10, price: 100, fee: 1, note: 'first lot' }, NOW);
 		const wrong = addEvent(s.app, s.market, { positionId: a.positionId, kind: 'buy', date: '2026-02-02', qty: 1, price: 105 }, NOW);
 		reverseEvent(s.app, s.market, wrong.eventId, undefined, NOW);
 		addCash(s.app, s.market, s.p.id, { kind: 'deposit', date: '2026-01-05', amount: 4000, currency: 'ILS' }, NOW);
-		const x = exportPortfolio(s.app, s.market, s.p.id, '2026-04-30')!;
-		expect(x.portfolio).toMatchObject({ name: 'Мой', currency: 'ILS' });
-		expect(x.positions).toHaveLength(1);
-		const p = x.positions[0];
-		expect(p).toMatchObject({ symbol: 'UUU', quantity: 10, lastPrice: 110, value_ILS: 4180 });
-		expect(p.events.map((e) => [e.kind, e.quantity])).toEqual([['buy', 10]]);
-		expect(x.cash).toEqual([{ date: '2026-01-05', kind: 'deposit', amount: 4000, currency: 'ILS' }].map((c) => expect.objectContaining(c)));
-		expect(JSON.parse(JSON.stringify(x)).summary.value_ILS).toBeGreaterThan(0);
+		const md = aiExport(s.app, s.market, s.p.id, '2026-04-30')!;
+		expect(md).toContain('# Portfolio «Мой» — data for analysis');
+		expect(md).toMatch(/\| UUU \| U Corp \| NASDAQ \| USD \| 10 \|/);
+		expect(md).toContain('| 2026-01-05 | buy | UUU | 10 | 100 | 1 |');
+		expect(md).toContain('first lot');
+		expect(md).not.toContain('| 2026-02-02 | buy |');
+		expect(md).toContain('| 2026-01-05 | cash: deposit |');
+		for (const h of ['## Open positions', '## History', '## Results by month', '## Dividends', '## Risk', '## Active signals', '## Decisions', '## Diary']) expect(md).toContain(h);
+		expect(aiExport(s.app, s.market, 999, '2026-04-30')).toBeNull();
+		expect(aiExportPart(s.app, s.market, s.p.id, 'history', '2026-04-30')).toContain('## History');
 	});
 });
 

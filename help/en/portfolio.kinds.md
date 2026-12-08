@@ -16,7 +16,7 @@
 
 **Delete portfolio** — a button at the bottom of the screen: the portfolio goes entirely, with all positions and history. To confirm, type its name; before deleting, the app saves a copy of the journal in the backups.
 
-**Export for AI.** At the bottom of the portfolio screen — all its data as one JSON: totals, positions with their trade history, cash, linked hypotheses. «Copy» — and paste into a chat with AI together with your question. Cancelled and reversed records are not exported.
+**Export for AI.** Menu ☰ → «Export for AI»: one tap — the window shows the sections being gathered (totals and allocation, positions with plans and hypotheses, the history of trades and money, monthly results against the benchmark and closed trades, dividends, risk and signals, decisions and the diary), and the text goes to the clipboard by itself. Paste it into a chat with AI along with your question. The text is Markdown tables in English: easiest for a model; it answers in the language of the question. Cancelled and reversed records are left out.
 
 **Price freshness.** The portfolio screen uses quotes — the last price of a security during the trading day (Yahoo, delayed up to 15–20 minutes) and the live dollar rate; stats and hypotheses use only checked closing prices. Under the summary you see when the quotes came and which close date is used. The «Refresh» button next to it updates now; its colour: green — the data were fetched recently (within two intervals of the settings, at least 20 minutes), yellow — refreshing, red — not updated for long. A green dot at a position — the day's quote, grey — a closing price. The quote frequency and the morning load time are in «Settings» → «Data updates»; an open portfolio screen refreshes itself at the same frequency.
 
