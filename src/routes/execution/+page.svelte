@@ -1,6 +1,7 @@
 <script lang="ts">
 	import TopBar from '#lib/TopBar.svelte';
 	import Empty from '#lib/Empty.svelte';
+	import TradeCycle from '#lib/portfolio/TradeCycle.svelte';
 	import { loc, tx } from '#lib/i18n.js';
 	import { money, priceText } from '#lib/portfolio.js';
 
@@ -34,6 +35,7 @@
 		late: ['с опозданием', 'late'],
 		nodata: ['нет цен дня', 'no day prices']
 	};
+	const cur = (s: Sale) => v?.brokers.find((b) => b.portfolioId === s.portfolioId)?.currency ?? 'ILS';
 	const tone = (x: Sale['verdict']) => (x === 'ok' || x === 'gap' ? 'good' : x === 'early' || x === 'nodata' ? 'warn' : 'bad');
 	function explain(s: Sale) {
 		const p = (x: number | null) => priceText(x, s.priceUnit);
@@ -110,11 +112,12 @@
 					<span class="dt">{d(s.date)}{#if v.brokers.length > 1 && only === null} · {s.portfolio}{/if}</span>
 					<span class="tag {tone(s.verdict)}">{tx(...LABEL[s.verdict])}</span>
 				</div>
+				<TradeCycle buy={s.buyPrice} stop={s.level} limit={s.limit} sale={s.price} open={s.open} low={s.low} high={s.high} priceUnit={s.priceUnit} pnlPct={s.pnlPct} pnlMoney={s.pnlMoney} currency={cur(s)} />
 				<div class="nums">
-					<span><span class="k">{s.type === 'trail' ? tx(`трейлинг ${s.trailPct}%`, `trailing ${s.trailPct}%`) : s.limit !== null ? tx('стоп-лимит', 'stop-limit') : s.source === 'plan' ? tx('стоп сделки', 'trade stop') : tx('стоп', 'stop')}</span> {priceText(s.level, s.priceUnit)}{#if s.limit !== null} / {priceText(s.limit, s.priceUnit)}{/if}</span>
-					<span><span class="k">{tx('продано', 'sold')}</span> {priceText(s.price, s.priceUnit)}</span>
-					<span class:bad={s.deviationPct < 0 && s.verdict !== 'early'} class:good={s.deviationPct > 0}><span class="k">{tx('разница', 'difference')}</span> {pct(s.deviationPct)}{#if s.verdict !== 'early'} · {money(s.money, v.brokers.find((b) => b.portfolioId === s.portfolioId)?.currency ?? 'ILS', true)}{/if}</span>
-					{#if s.low !== null}<span><span class="k">{tx('день', 'day')}</span> {tx('откр.', 'open')} {priceText(s.open, s.priceUnit)} · {tx('мин.', 'low')} {priceText(s.low, s.priceUnit)}</span>{/if}
+					{#if s.buyPrice !== null}<span><span class="k">{tx('стоп от покупки', 'stop from the buy')}</span> {s.level < s.buyPrice ? '−' : '+'}{priceText(Math.abs(s.level - s.buyPrice), s.priceUnit)}{' · '}{pct((s.level / s.buyPrice - 1) * 100)}</span>{/if}
+					{#if s.pnlPct !== null}<span class:bad={s.pnlPct < 0} class:good={s.pnlPct > 0}><span class="k">{tx('итог сделки', 'the trade')}</span> {pct(s.pnlPct)}{#if s.pnlMoney !== null}{' · '}{money(s.pnlMoney, cur(s), true)}{/if}</span>{/if}
+					<span class:bad={s.deviationPct < 0 && s.verdict !== 'early'} class:good={s.deviationPct > 0}><span class="k">{tx('против стопа', 'vs the stop')}</span> {pct(s.deviationPct)}{#if s.verdict !== 'early'}{' · '}{money(s.money, cur(s), true)}{/if}</span>
+					<span class="k">{s.type === 'trail' ? tx(`трейлинг ${s.trailPct}%`, `trailing ${s.trailPct}%`) : s.limit !== null ? tx('стоп-лимит', 'stop-limit') : s.source === 'plan' ? tx('стоп сделки', 'trade stop') : tx('стоп', 'stop')}</span>
 				</div>
 				<p class="why">{explain(s)}</p>
 			</li>

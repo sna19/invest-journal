@@ -40,6 +40,8 @@ describe('owner 18.12.2026: how the broker filled the stops', () => {
 		expect(by.OKK).toMatchObject({ verdict: 'ok', level: 90, fair: 90, deviationPct: -0.22 });
 		expect(by.GAP).toMatchObject({ verdict: 'gap', fair: 80, deviationPct: -0.12, vsStopPct: -11.22 });
 		expect(by.SLP).toMatchObject({ verdict: 'slip', deviationPct: -4.44, money: -40 });
+		// the cycle: bought at 100, the stop 10% under, sold at 86 — −14%, −140
+		expect(by.SLP).toMatchObject({ buyPrice: 100, firstBuy: '2026-06-01', pnlPct: -14, pnlMoney: -140 });
 		expect(by.LIM).toMatchObject({ verdict: 'limit', limit: 88 });
 		expect(by.LAT).toMatchObject({ verdict: 'late', touchedOn: '2026-06-02' });
 		expect(by.EAR.verdict).toBe('early');

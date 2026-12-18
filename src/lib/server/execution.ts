@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3';
-import { unitFactor } from '../portfolio.js';
-import { marketView } from './portfolio.js';
+import { saleResult, trades, unitFactor } from '../portfolio.js';
+import { eventsOf, marketView } from './portfolio.js';
 import { splitScale } from './market/splits.js';
 import { trailLevel } from './protection.js';
 
@@ -52,6 +52,12 @@ export interface StopSale {
 	/** the first day after the order when the low touched the level, if before the sale day */
 	touchedOn: string | null;
 	verdict: Verdict;
+	/** the cycle (18.12.2026, one small axis): the mean purchase price of the shares sold (FIFO), the first purchase */
+	buyPrice: number | null;
+	firstBuy: string | null;
+	/** the sale against the purchase, % (the position's currency, fees in) and in the portfolio's money */
+	pnlPct: number | null;
+	pnlMoney: number | null;
 }
 
 export interface BrokerStats {
@@ -179,6 +185,9 @@ export function stopSales(app: Database.Database, market: Database.Database, opt
 		else if (touchedOn) verdict = 'late';
 		else if (deviationPct >= -tol) verdict = gapped ? 'gap' : 'ok';
 		else verdict = 'slip';
+		const list = trades(eventsOf(app, s.positionId), m.splits(s.securityId), f);
+		const sold = list.find((t) => t.id === s.id);
+		const res = sold ? saleResult(list, f, sold) : null;
 		out.push({
 			eventId: s.id,
 			positionId: s.positionId,
@@ -204,7 +213,11 @@ export function stopSales(app: Database.Database, market: Database.Database, opt
 			vsStopPct: round((s.price / level - 1) * 100),
 			money: round(money),
 			touchedOn,
-			verdict
+			verdict,
+			buyPrice: res ? round(res.avgBuy, 10000) : null,
+			firstBuy: res?.firstBuy || null,
+			pnlPct: res?.pct === null || res?.pct === undefined ? null : round(res.pct),
+			pnlMoney: res ? round(res.profitPc) : null
 		});
 	}
 	return out;
