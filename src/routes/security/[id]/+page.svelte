@@ -16,6 +16,7 @@
 	import Fold from '#lib/Fold.svelte';
 	import { dock, dockOpen } from '#lib/dock.svelte.js';
 	import { readWork, toggleWork, workGoLabel, workLabel } from '#lib/sets/work.svelte.js';
+	import { openTrade } from '#lib/trade.svelte.js';
 	import StatsGrid from '#lib/StatsGrid.svelte';
 	import ChartWidget from '#lib/charts/ChartWidget.svelte';
 	import TrendLine from '#lib/TrendLine.svelte';
@@ -387,6 +388,9 @@
 		const id = c.security.id;
 		const sym = c.security.symbol;
 		const add = (kind: string) => `/portfolio?add=${id}&kind=${kind}${mq}`;
+		// the open position the card was opened for, else the only open one of a real portfolio
+		const open = (c.positions ?? []).filter((p) => p.stage !== 'closed' && !p.auto);
+		const own = open.find((p) => p.id === wanted) ?? (open.length === 1 ? open[0] : null);
 		return setScreenActions(
 			sym,
 			[
@@ -397,7 +401,11 @@
 				{ label: `${workGoLabel()} →`, href: '/charts/work' },
 				{ label: tx('Наблюдаю', 'Watching'), href: add('watch') },
 				{ label: tx('Хочу купить', 'Want to buy'), href: add('plan_buy') },
-				{ label: tx('Купил', 'Bought'), href: add('buy') },
+				// 18.12.2026: the purchase and the sale in the sheet over the card, as from «⋯» in lists; a model's trade keeps its way through the portfolio
+				...(mq
+					? [{ label: tx('Купил', 'Bought'), href: add('buy') }]
+					: [{ label: tx('Купить…', 'Buy…'), act: () => openTrade({ kind: 'buy', securityId: id, symbol: sym, positionId: own?.id ?? null, onsaved: () => void load() }) }]),
+				...(own && own.stage !== 'watch' && own.stage !== 'plan_buy' ? [{ label: tx('Продать', 'Sell'), act: () => openTrade({ kind: 'sell', securityId: id, symbol: sym, positionId: own.id, onsaved: () => void load() }) }] : []),
 				{ label: tx('Не покупаю', 'Not buying'), act: () => (deciding = 'skip') },
 				{ label: tx('Отложить', 'Defer'), act: () => (deciding = 'defer') },
 				{ label: ordering ? tx('Порядок: готово', 'Order: done') : tx('Порядок разделов', 'Order of the sections'), act: () => setOrdering(!ordering) }

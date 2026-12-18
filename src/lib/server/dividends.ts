@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3';
 import { israelDate } from '../hypothesis.js';
-import { unitFactor } from '../portfolio.js';
-import { marketView, portfolioView } from './portfolio.js';
+import { fifo, trades, unitFactor } from '../portfolio.js';
+import { eventsOf, marketView, portfolioView } from './portfolio.js';
 import { splitScale } from './market/splits.js';
 
 /**
@@ -36,10 +36,12 @@ export function dividendView(app: Database.Database, market: Database.Database, 
 	const nextQ = market.prepare(`select min(date) as d from ref_security_events where security_id = ? and kind = 'dividend' and date > ?`);
 	const events = app.prepare(`select kind, date, qty from position_events e where position_id = ? and kind in ('buy', 'sell', 'opening') and cancelled_at is null
 		and not exists (select 1 from position_events r where r.reverses_event_id = e.id and r.cancelled_at is null) order by date, id`);
-	const recordedQ = app.prepare(`select coalesce(sum(amount), 0) as s from cash_events where portfolio_id = ? and position_id = ? and kind = 'dividend' and cancelled_at is null and substr(date, 1, 4) = ?`);
+	const recordedAllQ = app.prepare(`select coalesce(sum(amount * coalesce(fx_rate, 1)), 0) as s from cash_events where portfolio_id = ? and kind = 'dividend' and cancelled_at is null and substr(date, 1, 4) = ?`);
+	const recordedQ = app.prepare(`select coalesce(sum(amount * coalesce(fx_rate, 1)), 0) as s from cash_events where portfolio_id = ? and position_id = ? and kind = 'dividend' and cancelled_at is null and substr(date, 1, 4) = ?`);
 
 	const rows = v.positions
-		.filter((p) => p.qty > 0 || (p.closedAt ?? '') >= `${year}-01-01`)
+		// a position sold before this year stays while it has dividends recorded this year (a late payment, a statement)
+		.filter((p) => p.qty > 0 || (p.closedAt ?? '') >= `${year}-01-01` || (recordedQ.get(portfolioId, p.id, year) as { s: number }).s > 0)
 		.map((p) => {
 			const all = divs.all(p.securityId) as { date: string; amount: number }[];
 			const scale = splitScale(market, p.securityId);
@@ -131,11 +133,76 @@ export function dividendView(app: Database.Database, market: Database.Database, 
 		currency: pc,
 		rows: rows.sort((a, b) => b.received - a.received || b.annualIncome - a.annualIncome),
 		received: rows.reduce((n, r) => n + r.received, 0),
-		recorded: rows.reduce((n, r) => n + r.recorded, 0),
+		// every dividend recorded this year, those without a position included (a statement's ticker the portfolio never had)
+		recorded: (recordedAllQ.get(portfolioId, year) as { s: number }).s,
 		income,
 		/** the expected yearly dividends over the value of the positions */
 		portfolioYield: v.summary.held > 0 ? Math.round((income / v.summary.held) * 10000) / 100 : null,
-		soon
+		soon,
+		reinvest: reinvestOf(app, market, portfolioId, pc, year, today)
+	};
+}
+
+export interface Reinvest {
+	/** purchases marked «на дивиденды» */
+	count: number;
+	/** what they cost, fees included, in the portfolio's currency at each purchase's rate: all of them and this year's */
+	total: number;
+	year: number;
+	/** the shares of them still held (the oldest are sold first, as everywhere): their cost and their value today */
+	heldCost: number;
+	heldValue: number;
+	/** the value today against the cost, %; null — none held */
+	gainPct: number | null;
+	symbols: string[];
+}
+
+/**
+ * 18.12.2026, owner: «я заношу докупки от дивидендов… это очень крутая вещь, чтобы отслеживать, что дивиденды
+ * работают». The purchases marked as paid with the dividends: how much went back in (this year — against what was
+ * received), and what the shares they bought are worth now. A sale takes the oldest shares first (FIFO), so what
+ * is left of a reinvested purchase is what FIFO leaves of it.
+ */
+export function reinvestOf(app: Database.Database, market: Database.Database, portfolioId: number, pc: string, year: string, today = israelDate()): Reinvest | null {
+	const m = marketView(market);
+	const rows = app
+		.prepare(
+			`select e.id, e.date, e.qty, e.price, e.fee, e.position_id as positionId, p.security_id as securityId, p.currency, p.price_unit as priceUnit, p.symbol
+			   from position_events e join positions p on p.id = e.position_id
+			  where p.portfolio_id = ? and e.kind = 'buy' and e.funding = 'dividends' and e.cancelled_at is null
+			    and not exists (select 1 from position_events r where r.reverses_event_id = e.id and r.cancelled_at is null)
+			  order by e.date, e.id`
+		)
+		.all(portfolioId) as { id: number; date: string; qty: number; price: number; fee: number | null; positionId: number; securityId: number; currency: string; priceUnit: string; symbol: string }[];
+	if (!rows.length) return null;
+	const ids = new Set(rows.map((r) => r.id));
+	let total = 0;
+	let inYear = 0;
+	for (const r of rows) {
+		const cost = (r.qty * r.price * unitFactor(r.priceUnit) + (r.fee ?? 0)) * m.conv(r.currency, pc, r.date);
+		total += cost;
+		if (r.date.slice(0, 4) === year) inYear += cost;
+	}
+	let heldCost = 0;
+	let heldValue = 0;
+	for (const pid of new Set(rows.map((r) => r.positionId))) {
+		const r = rows.find((x) => x.positionId === pid)!;
+		const f = unitFactor(r.priceUnit);
+		const price = m.live(r.securityId)?.price ?? m.last(r.securityId)?.close ?? null;
+		const lots = fifo(trades(eventsOf(app, pid), m.splits(r.securityId), f), f).lots.filter((l) => l.id !== undefined && ids.has(l.id));
+		for (const l of lots) {
+			heldCost += l.qty * (l.price * f + l.feeEach) * l.fx;
+			if (price !== null) heldValue += l.qty * price * f * m.conv(r.currency, pc, today);
+		}
+	}
+	return {
+		count: rows.length,
+		total,
+		year: inYear,
+		heldCost,
+		heldValue,
+		gainPct: heldCost > 0 ? Math.round((heldValue / heldCost - 1) * 1000) / 10 : null,
+		symbols: [...new Set(rows.map((r) => r.symbol))]
 	};
 }
 

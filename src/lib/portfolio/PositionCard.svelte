@@ -5,6 +5,7 @@
 	import { onMount, tick } from 'svelte';
 	import Undo2 from '@lucide/svelte/icons/undo-2';
 	import Pencil from '@lucide/svelte/icons/pencil';
+	import { ACT } from '../actions.js';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import HelpIcon from '../HelpIcon.svelte';
 	import Pct from '../Pct.svelte';
@@ -89,6 +90,8 @@
 			costTotal: number | null;
 			note: string | null;
 			hypothesisId: number | null;
+			/** a buy paid with the dividends received: 'dividends' */
+			funding?: string | null;
 			reversesEventId: number | null;
 			cancelledAt: string | null;
 			auto: boolean;
@@ -483,6 +486,7 @@
 						<span class="note">{tx('Выход', 'Exit')}: {tx(...EXIT_TEXT[rv.reason])} · {rv.followed ? tx('правило соблюдено', 'rule kept') : tx('правило нарушено', 'rule broken')}</span>
 					{/if}
 					{#if e.note}<span class="note">{e.note}</span>{/if}
+					{#if e.funding === 'dividends'}<span class="tag div"><ACT.reinvest size={12} />{tx('на дивиденды', 'with dividends')}</span>{/if}
 					{#if e.cancelledAt}<span class="tag">{tx('отменено', 'cancelled')}</span>{:else if e.reversedBy}<span class="tag">{tx('сторно', 'reversed')}</span>{:else if e.auto}<span class="tag">{tx('авто', 'auto')}</span>{/if}
 				</span>
 				{#if !v.portfolio.auto_source_id && live(e)}
@@ -694,6 +698,11 @@
 		background: var(--surface-2);
 		color: var(--muted);
 		text-decoration: none;
+	}
+	.tag.div {
+		display: inline-flex;
+		align-items: center;
+		gap: 3px;
 	}
 	.undo {
 		flex: none;

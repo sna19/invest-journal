@@ -14,6 +14,7 @@
 	import { openComposer } from './journal/screen.svelte.js';
 	import { openListPicker, picked, setPicked, wantPicked } from './picked.svelte.js';
 	import { openHypAdd } from './hypAdd.svelte.js';
+	import { openTrade } from './trade.svelte.js';
 	import { showToast } from './toast.svelte.js';
 	import { readWork, toggleWork, workGoLabel, workLabel } from './sets/work.svelte.js';
 	import { tradingViewUrl } from './tradingview.js';
@@ -41,8 +42,15 @@
 		compact?: boolean;
 		/** the button of the owner's notes about the security beside the dots (off where the notes are the screen itself) */
 		notes?: boolean;
+		/** the shares the position holds, when the row knows: none — no «Продать» (unknown — offered, the form checks) */
+		qty?: number | null;
 	}
-	let { id, symbol, exchange = null, positionId = null, strategy = false, onchanged, open = $bindable(false), compact = false, notes = true }: Props = $props();
+	let { id, symbol, exchange = null, positionId = null, strategy = false, onchanged, open = $bindable(false), compact = false, notes = true, qty = null }: Props = $props();
+	/** «Купить» / «Продать» in two taps (owner 18.12.2026): the trade's form over this screen */
+	function tradeIt(kind: 'buy' | 'sell') {
+		open = false;
+		openTrade({ kind, securityId: id, symbol, positionId, onsaved: onchanged });
+	}
 	const card = $derived(positionId ? `/security/${id}?position=${positionId}` : `/security/${id}`);
 	const on = $derived(picked.ids.has(id));
 	const lists = $derived(picked.lists.filter((l) => l.ids.includes(id)));
@@ -113,6 +121,9 @@
 		{:else}
 			<nav class="menu" aria-label={symbol}>
 				<a href={card} onclick={() => (open = false)}><FileText size={20} /><span>{positionId ? tx('Карточка и позиция', 'The card and the position') : tx('Карточка бумаги', 'The security\'s card')}</span></a>
+				<button onclick={() => tradeIt('buy')}><ACT.buy size={20} /><span>{positionId ? tx('Купить', 'Buy') : tx('Купить…', 'Buy…')}</span></button>
+				{#if positionId && qty !== 0}<button onclick={() => tradeIt('sell')}><ACT.sell size={20} /><span>{tx('Продать', 'Sell')}</span></button>{/if}
+				<hr />
 				<button onclick={write}><ACT.write size={20} /><span>{tx('Записать в дневник', 'Write to the diary')}</span></button>
 				<a href="/journal?scope=security:{id}" onclick={() => (open = false)}><ACT.diary size={20} /><span>{tx('Дневник бумаги', 'The security\'s diary')}</span></a>
 				<button onclick={() => ((open = false), openHypAdd(id, symbol))}><ACT.hypothesis size={20} /><span>{tx('В гипотезы…', 'To hypotheses…')}</span></button>

@@ -161,7 +161,7 @@ function history(app: Database.Database, v: View, id: number): string {
 	const rows: Row[] = [];
 	for (const p of v.positions)
 		for (const e of counted(eventsOf(app, p.id)))
-			rows.push({ date: e.date, id: e.id, kind: e.kind, symbol: p.symbol, qty: e.qty, price: e.price, fee: e.fee || null, amount: e.amount === null ? undefined : `${num(e.amount)} ${e.currency}`, cost: e.costTotal, note: e.note });
+			rows.push({ date: e.date, id: e.id, kind: e.funding === 'dividends' ? `${e.kind} (with dividends)` : e.kind, symbol: p.symbol, qty: e.qty, price: e.price, fee: e.fee || null, amount: e.amount === null ? undefined : `${num(e.amount)} ${e.currency}`, cost: e.costTotal, note: e.note });
 	const bySym = new Map(v.positions.map((p) => [p.id, p.symbol]));
 	for (const c of counted(cashOf(app, id)))
 		rows.push({
@@ -175,7 +175,7 @@ function history(app: Database.Database, v: View, id: number): string {
 	rows.sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
 	return [
 		'## History: every trade, plan, note and money movement, oldest first',
-		'Kinds: watch, plan_buy, buy, plan_sell, sell, drop (stopped watching), note, opening, basis; cash: deposit, withdraw, convert, dividend, fee, tax.',
+		'Kinds: watch, plan_buy, buy, plan_sell, sell, drop (stopped watching), note, opening, basis; cash: deposit, withdraw, convert, dividend, fee, tax. «buy (with dividends)» — a purchase paid with the dividends received (reinvested).',
 		'',
 		table(
 			['Date', 'Kind', 'Symbol', 'Qty', 'Price', 'Fee', 'Amount', `Purchase cost ${pc}`, 'Note'],
@@ -222,6 +222,11 @@ function income(app: Database.Database, market: Database.Database, id: number, t
 	return [
 		`## Dividends (${d.year})`,
 		`Received this year: ${num(d.received)} ${d.currency}; expected over a year at the current holdings: ${num(d.income)} ${d.currency}; yield of the held positions: ${pct(d.portfolioYield)}.`,
+		...(d.reinvest
+			? [
+					`Reinvested (purchases marked as paid with dividends, ${d.reinvest.count}: ${d.reinvest.symbols.join(', ')}): ${num(d.reinvest.total)} ${d.currency} in all, ${num(d.reinvest.year)} ${d.currency} in ${d.year}; the shares of them still held cost ${num(d.reinvest.heldCost)} and are worth ${num(d.reinvest.heldValue)} ${d.currency} now (${pct(d.reinvest.gainPct)}).`
+				]
+			: []),
 		'',
 		table(
 			['Symbol', 'Qty', `Received ${d.year} ${d.currency}`, 'Per share, last 12 months', 'Payments (12 m)', 'Yield now %', 'Yield on cost %', `Annual income ${d.currency}`, 'Years of growth', 'Cut', 'Next ex-date', 'Total return since purchase %'],

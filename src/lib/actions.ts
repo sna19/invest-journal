@@ -3,9 +3,13 @@ import Archive from '@lucide/svelte/icons/archive';
 import BookmarkPlus from '@lucide/svelte/icons/bookmark-plus';
 import BookOpen from '@lucide/svelte/icons/book-open';
 import ChartSpline from '@lucide/svelte/icons/chart-spline';
+import CircleMinus from '@lucide/svelte/icons/circle-minus';
+import CirclePlus from '@lucide/svelte/icons/circle-plus';
+import ClipboardPaste from '@lucide/svelte/icons/clipboard-paste';
 import Eraser from '@lucide/svelte/icons/eraser';
 import ExternalLink from '@lucide/svelte/icons/external-link';
 import Footprints from '@lucide/svelte/icons/footprints';
+import HandCoins from '@lucide/svelte/icons/hand-coins';
 import Languages from '@lucide/svelte/icons/languages';
 import Lightbulb from '@lucide/svelte/icons/lightbulb';
 import ListPlus from '@lucide/svelte/icons/list-plus';
@@ -66,6 +70,14 @@ export const ACT = {
 	openApart: ExternalLink,
 	/** the text as it was written, or its translation again */
 	original: Languages,
+	/** a purchase of it (18.12.2026: two taps from «⋯») */
+	buy: CirclePlus,
+	/** a sale of it */
+	sell: CircleMinus,
+	/** bought with the dividends received — reinvested (18.12.2026) */
+	reinvest: HandCoins,
+	/** a broker's statement pasted as text (18.12.2026: the year's dividends) */
+	paste: ClipboardPaste,
 	fullScreen: Maximize2,
 	fullScreenOff: Minimize2
 } as const;

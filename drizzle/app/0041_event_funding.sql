@@ -1,0 +1,1 @@
+ALTER TABLE `position_events` ADD `funding` text;

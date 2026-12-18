@@ -146,6 +146,8 @@ export interface Lot {
 	fx: number;
 	/** an opening without a purchase price: its cost is the transfer day's price */
 	fromTransfer?: boolean;
+	/** the event that bought it: what is left of a purchase made with dividends is followed by it */
+	id?: number;
 }
 
 export interface Fifo {
@@ -200,7 +202,8 @@ export function fifo(list: Trade[], f: number, until?: string): Fifo {
 				price: t.basis ?? t.price,
 				feeEach: t.qty ? t.fee / t.qty : 0,
 				fx: t.fx,
-				fromTransfer: t.kind === 'opening' && t.basis === undefined
+				fromTransfer: t.kind === 'opening' && t.basis === undefined,
+				id: t.id
 			});
 			bought += t.qty;
 			continue;

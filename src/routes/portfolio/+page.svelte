@@ -790,7 +790,7 @@
 											{#if p.plan?.note && st !== 'closed' && st !== 'holding'}<span class="note">{p.plan.note}</span>{/if}
 											{#if part !== null && p.valuePc > 0 && part < p.valuePc * 0.99}<span class="note part">{tx('под эту стратегию', 'for this strategy')}: {money(part, v!.summary.currency)} · {Math.round((part / p.valuePc) * 100)}%</span>{/if}
 										</button>
-										<span class="dotpos"><SecurityMenu notes={false} id={p.securityId} symbol={p.symbol} exchange={p.exchange} positionId={p.id} strategy={canGroup} onchanged={() => void load()} bind:open={() => menuPos === p.id, (o) => (menuPos = o ? p.id : menuPos === p.id ? null : menuPos)} /></span>
+										<span class="dotpos"><SecurityMenu notes={false} id={p.securityId} symbol={p.symbol} exchange={p.exchange} positionId={p.id} qty={p.qty} strategy={canGroup} onchanged={() => void load()} bind:open={() => menuPos === p.id, (o) => (menuPos = o ? p.id : menuPos === p.id ? null : menuPos)} /></span>
 										<span class="tvpos"><SecurityNotes id={p.securityId} symbol={p.symbol} /><TvLink exchange={p.exchange} symbol={p.symbol} /></span>
 										</div>
 									</li>

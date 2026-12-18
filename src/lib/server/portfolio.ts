@@ -248,10 +248,12 @@ export interface EventRow extends BasisEv {
 	modelVersionId?: number | null;
 	auto: number;
 	createdAt: string;
+	/** a buy paid with the dividends received: 'dividends' (18.12.2026) */
+	funding?: string | null;
 }
 
 const EVENT_COLS = `id, position_id as positionId, kind, date, qty, price, currency, fee, fx_rate as fxRate, amount, cost_total as costTotal, note,
-	hypothesis_id as hypothesisId, model_version_id as modelVersionId, reverses_event_id as reversesEventId, auto, cancelled_at as cancelledAt, created_at as createdAt`;
+	hypothesis_id as hypothesisId, model_version_id as modelVersionId, reverses_event_id as reversesEventId, auto, cancelled_at as cancelledAt, created_at as createdAt, funding`;
 const CASH_COLS = `id, portfolio_id as portfolioId, kind, date, amount, currency, to_amount as toAmount, to_currency as toCurrency, fx_rate as fxRate,
 	note, position_id as positionId, reverses_event_id as reversesEventId, auto, cancelled_at as cancelledAt, created_at as createdAt`;
 
@@ -755,6 +757,8 @@ export interface EventInput {
 	review?: unknown;
 	/** T-015: a purchase or a sale typed in the form — the thesis, the stop (or «без стопа») and the review are required */
 	discipline?: unknown;
+	/** a buy: 'dividends' — paid with the dividends received (18.12.2026) */
+	funding?: unknown;
 }
 
 const KINDS = ['watch', 'plan_buy', 'buy', 'plan_sell', 'sell', 'drop', 'note', 'opening', 'basis'];
@@ -853,8 +857,8 @@ export function addEvent(app: Database.Database, market: Database.Database, inpu
 	const mk = typeof input.modelVariant === 'string' ? poolOfKey(input.modelVariant) : null;
 	const modelVersionId = mk && POOL_VARIANTS[mk.pool].includes(mk.variant) ? modelVersionNow(app, mk.variant, mk.pool) : null;
 	const insert = app.prepare(
-		`insert into position_events (position_id, kind, date, qty, price, currency, fee, fx_rate, amount, cost_total, note, hypothesis_id, auto, model_version_id)
-		 values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id`
+		`insert into position_events (position_id, kind, date, qty, price, currency, fee, fx_rate, amount, cost_total, note, hypothesis_id, auto, model_version_id, funding)
+		 values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id`
 	);
 	return app.transaction(() => {
 		const ev = insert.get(
@@ -871,11 +875,12 @@ export function addEvent(app: Database.Database, market: Database.Database, inpu
 			note,
 			hypothesisId,
 			auto ? 1 : 0,
-			modelVersionId
+			modelVersionId,
+			kind === 'buy' && input.funding === 'dividends' ? 'dividends' : null
 		) as { id: number };
 		// an opening with its purchase price: the price goes in as a «basis» event right after it
 		if (kind === 'opening' && (costTotal !== null || basisPrice !== null))
-			insert.run(pos!.id, 'basis', date, null, basisPrice, pos!.currency, null, fxRate, null, costTotal, null, null, 0, null);
+			insert.run(pos!.id, 'basis', date, null, basisPrice, pos!.currency, null, fxRate, null, costTotal, null, null, 0, null, null);
 		if (plan) insertPlan(app, pos!.id, ev.id, plan);
 		if (review) insertReview(app, ev.id, review);
 		// no point in time may hold less than nothing
@@ -961,7 +966,9 @@ export function editEvent(app: Database.Database, market: Database.Database, id:
 	const fxRate = date === e.date ? e.fxRate : m.conv(pos.currency, port.currency, date);
 	const f = unitFactor(pos.price_unit);
 	return app.transaction(() => {
-		app.prepare(`update position_events set date = ?, qty = ?, price = ?, fee = ?, fx_rate = ?, amount = ?, cost_total = ?, note = ? where id = ?`).run(
+		// a buy can be marked «на дивиденды» (or unmarked) afterwards: the purchases were made before the mark existed
+		const funding = e.kind !== 'buy' ? null : has('funding') ? (input.funding === 'dividends' ? 'dividends' : null) : (e.funding ?? null);
+		app.prepare(`update position_events set date = ?, qty = ?, price = ?, fee = ?, fx_rate = ?, amount = ?, cost_total = ?, note = ?, funding = ? where id = ?`).run(
 			date,
 			trade ? qty : e.qty,
 			price,
@@ -970,6 +977,7 @@ export function editEvent(app: Database.Database, market: Database.Database, id:
 			amount,
 			costTotal,
 			note,
+			funding,
 			id
 		);
 		// a «Перенесено» and its purchase price entered with it move together

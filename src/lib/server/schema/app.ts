@@ -284,6 +284,11 @@ export const positionEvents = sqliteTable(
 		 * be held for two strategies, as two purchases.
 		 */
 		strategyId: integer(),
+		/**
+		 * 18.12.2026, owner: «докупки от дивидендов… это очень крутая вещь, чтобы отслеживать, что дивиденды работают»
+		 * — of a buy: what paid for it; 'dividends' — the dividends received (reinvested), null — the money as usual
+		 */
+		funding: text(),
 		/** an input error undone within 24 hours */
 		cancelledAt: text(),
 		createdAt: now()

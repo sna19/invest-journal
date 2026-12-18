@@ -288,6 +288,13 @@
       "when": 1796389155697,
       "tag": "0040_dip_wait",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "6",
+      "when": 1797609447244,
+      "tag": "0041_event_funding",
+      "breakpoints": true
     }
   ]
 }

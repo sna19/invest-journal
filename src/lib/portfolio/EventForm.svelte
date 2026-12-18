@@ -14,6 +14,7 @@
 	import RichEditor from '../journal/RichEditor.svelte';
 	import { journalVersion } from '../journal/screen.svelte.js';
 	import Mark from '../Mark.svelte';
+	import { ACT } from '../actions.js';
 	import { loadMarks, marks } from '../marks.svelte.js';
 
 	/**
@@ -45,7 +46,7 @@
 		/** the portfolio's currency: the whole purchase cost of a transferred position is in it */
 		portfolioCurrency?: string;
 		/** «Изменить» (owner's request, 18.11.2026): the event to correct — its date and numbers, in place */
-		edit?: { id: number; date: string; qty: number | null; price: number | null; fee: number | null; amount: number | null; costTotal?: number | null; note: string | null } | null;
+		edit?: { id: number; date: string; qty: number | null; price: number | null; fee: number | null; amount: number | null; costTotal?: number | null; note: string | null; funding?: string | null } | null;
 		/** T-023: a note to start from (a «Что если?» scenario) */
 		initialNote?: string | null;
 		/** 4.12.2026: the quantity a signal advised («Забрать прибыль», «Докупить на падении») — to start from, the owner's to change */
@@ -62,6 +63,9 @@
 	let { portfolioId, kind, position = null, securityId = null, hypothesisId = null, modelVariant = null, lastFee = {}, portfolioCurrency = 'ILS', edit = null, initialNote = null, initialQty = null, portfolioValue = null, existingPlan = null, buyForSale = null, onsaved, oncancel }: Props = $props();
 	let costTotal = $state('');
 	let warning = $state<string | null>(null);
+	// 18.12.2026, owner: «докупки от дивидендов… отслеживать, что дивиденды работают» — a buy paid with the dividends received
+	// svelte-ignore state_referenced_locally
+	let fromDividends = $state(edit?.funding === 'dividends');
 
 	const today = israelDate();
 	let sec = $state<{ id: number; symbol: string; name: string; currency: string; priceUnit: string } | null>(null);
@@ -352,6 +356,7 @@
 			hypothesisId: edit ? undefined : hypothesisId,
 			modelVariant: edit ? undefined : (modelVariant ?? undefined),
 			strategyId: withStrategy && strategyId !== null ? strategyId : undefined,
+			funding: kind === 'buy' ? (fromDividends ? 'dividends' : null) : undefined,
 			plan: withPlan ? planBody(tplan, n(price)) : undefined,
 			review: withReview ? { reason: exitReason, followed } : undefined,
 			discipline: edit ? undefined : true,
@@ -457,6 +462,13 @@
 				{kind === 'buy' ? tx('Списано', 'Paid') : tx('Получено', 'Received')}: <b>{money(total, sec.currency)}</b>
 				{#if sec.currency === 'USD' && fxUsd}<span class="muted"> ≈ {money(total * fxUsd)} {tx('по курсу', 'at the rate')} {fxUsd}</span>{/if}
 			</p>
+		{/if}
+
+		{#if kind === 'buy'}
+			<div class="chips funding">
+				<button type="button" aria-pressed={fromDividends} class:on={fromDividends} onclick={() => (fromDividends = !fromDividends)}><ACT.reinvest size={16} />{tx('На дивиденды', 'With dividends')}</button>
+				<span class="hint">{tx('куплено на полученные дивиденды — счёт в «Дивидендах»', 'bought with the dividends received — counted in «Dividends»')}</span>
+			</div>
 		{/if}
 
 		{#if withStrategy}
@@ -611,6 +623,13 @@
 		background: var(--accent);
 		color: var(--accent-text);
 		font-weight: 600;
+	}
+	.funding {
+		align-items: center;
+	}
+	.funding .hint {
+		font-size: var(--fs-xs);
+		color: var(--muted);
 	}
 	.form {
 		display: flex;
