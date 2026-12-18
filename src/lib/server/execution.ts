@@ -58,6 +58,13 @@ export interface StopSale {
 	/** the sale against the purchase, % (the position's currency, fees in) and in the portfolio's money */
 	pnlPct: number | null;
 	pnlMoney: number | null;
+	/** the trade as a candle: the lowest and the highest price from the first purchase to the sale (MAE / MFE) */
+	heldLow: number | null;
+	heldHigh: number | null;
+	/** the target: the order's take-profit, or the trade's target */
+	target: number | null;
+	/** the result in risks: (sale − purchase) / (purchase − stop); null — the stop was not under the purchase */
+	r: number | null;
 }
 
 export interface BrokerStats {
@@ -118,6 +125,7 @@ export function stopSales(app: Database.Database, market: Database.Database, opt
 		  order by id desc limit 1`
 	);
 	const planQ = app.prepare(`select stop from trade_plans where position_id = ? and created_at <= ? and stop is not null order by id desc limit 1`);
+	const targetQ = app.prepare(`select target from trade_plans where position_id = ? and created_at <= ? and target is not null order by id desc limit 1`);
 	const barsQ = market.prepare(`select date, open, low, high, close from market_prices_daily where security_id = ? and date >= ? and date <= ? order by date`);
 	const out: StopSale[] = [];
 	for (const s of sales) {
@@ -188,6 +196,11 @@ export function stopSales(app: Database.Database, market: Database.Database, opt
 		const list = trades(eventsOf(app, s.positionId), m.splits(s.securityId), f);
 		const sold = list.find((t) => t.id === s.id);
 		const res = sold ? saleResult(list, f, sold) : null;
+		const held = res?.firstBuy ? (barsQ.all(s.securityId, res.firstBuy, s.date) as Parameters<typeof bar>[0][]).map(bar) : [];
+		const lows = held.map((b) => b.low ?? b.close);
+		const highs = held.map((b) => b.high ?? b.close);
+		const buyPrice = res ? res.avgBuy : null;
+		const target = o?.takeProfit ?? (targetQ.get(s.positionId, s.createdAt) as { target: number } | undefined)?.target ?? null;
 		out.push({
 			eventId: s.id,
 			positionId: s.positionId,
@@ -214,10 +227,14 @@ export function stopSales(app: Database.Database, market: Database.Database, opt
 			money: round(money),
 			touchedOn,
 			verdict,
-			buyPrice: res ? round(res.avgBuy, 10000) : null,
+			buyPrice: buyPrice === null ? null : round(buyPrice, 10000),
 			firstBuy: res?.firstBuy || null,
 			pnlPct: res?.pct === null || res?.pct === undefined ? null : round(res.pct),
-			pnlMoney: res ? round(res.profitPc) : null
+			pnlMoney: res ? round(res.profitPc) : null,
+			heldLow: lows.length ? Math.min(...lows, s.price) : null,
+			heldHigh: highs.length ? Math.max(...highs, s.price) : null,
+			target,
+			r: buyPrice !== null && buyPrice - level > 1e-9 ? round((s.price - buyPrice) / (buyPrice - level)) : null
 		});
 	}
 	return out;

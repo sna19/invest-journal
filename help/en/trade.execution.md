@@ -7,7 +7,7 @@
 **How to use it.**
 
 - **Reliability** — the share of sales filled fairly: within the tolerance of the stop, or near the open when the day opened under the stop (a gap is the market, not the broker).
-- **The trade's cycle** — every sale has its own small price axis: the purchase dot, the dashed stop (the light red band — the risk to it, in price and percent), the limit, the grey band — the sale day's range (the tick — the open), and the sale: green in profit, red in a loss, the line from the purchase shows the way. Under the axis — in numbers: the stop from the purchase, the trade's result, the deviation from the stop.
+- **The trade's candle** — for every sale: the body from the purchase to the sale (green — in profit, red — in a loss), the wicks — the lowest and the highest price while held, the red zone — the risk to the stop, the green one — the way to the target. Icons: the shield — the stop, ⊕ — the buy, ⊖ — the sale, the target mark; a tap on a mark shows its price. On the right — the result in **R** (in risks: −1R — lost exactly the planned risk) and the verdict's icon. The numbers and the explanation — under the row, on a tap.
 - **Deviation** — the sale price against the fair price; **Cost** — how much money it took.
 - **Slippage** — sold well under the stop without a gap. **Under the limit** — a stop-limit filled under its limit: it must not. **Late** — the price reached the stop on another day, the sale came later. **Over the stop** — the day's low did not reach the stop: either you sold by hand or the broker fired early.
 - The link here is in the sale form with the exit reason «Stop» and on the «More» screen.

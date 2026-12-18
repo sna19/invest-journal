@@ -42,6 +42,10 @@ describe('owner 18.12.2026: how the broker filled the stops', () => {
 		expect(by.SLP).toMatchObject({ verdict: 'slip', deviationPct: -4.44, money: -40 });
 		// the cycle: bought at 100, the stop 10% under, sold at 86 — −14%, −140
 		expect(by.SLP).toMatchObject({ buyPrice: 100, firstBuy: '2026-06-01', pnlPct: -14, pnlMoney: -140 });
+		// the candle: the wick from the lowest to the highest while held; the result in risks (−14 / 10)
+		expect(by.SLP).toMatchObject({ heldLow: 85, heldHigh: 100, r: -1.4, target: null });
+		// the trailing level 99 is still under the purchase at 100: −1.1 / 1
+		expect(by.TRL.r).toBeCloseTo(-1.1, 6);
 		expect(by.LIM).toMatchObject({ verdict: 'limit', limit: 88 });
 		expect(by.LAT).toMatchObject({ verdict: 'late', touchedOn: '2026-06-02' });
 		expect(by.EAR.verdict).toBe('early');

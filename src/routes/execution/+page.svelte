@@ -1,7 +1,16 @@
 <script lang="ts">
 	import TopBar from '#lib/TopBar.svelte';
 	import Empty from '#lib/Empty.svelte';
-	import TradeCycle from '#lib/portfolio/TradeCycle.svelte';
+	import TradeCandle from '#lib/portfolio/TradeCandle.svelte';
+	import CircleCheck from '@lucide/svelte/icons/circle-check';
+	import ArrowDownToLine from '@lucide/svelte/icons/arrow-down-to-line';
+	import TrendingDown from '@lucide/svelte/icons/trending-down';
+	import OctagonX from '@lucide/svelte/icons/octagon-x';
+	import Clock from '@lucide/svelte/icons/clock';
+	import CircleAlert from '@lucide/svelte/icons/circle-alert';
+	import CircleHelp from '@lucide/svelte/icons/circle-help';
+	import Shield from '@lucide/svelte/icons/shield';
+	import { ACT } from '#lib/actions.js';
 	import { loc, tx } from '#lib/i18n.js';
 	import { money, priceText } from '#lib/portfolio.js';
 
@@ -36,6 +45,9 @@
 		nodata: ['нет цен дня', 'no day prices']
 	};
 	const cur = (s: Sale) => v?.brokers.find((b) => b.portfolioId === s.portfolioId)?.currency ?? 'ILS';
+	/** a verdict is an icon with its word for the screen reader and the tooltip */
+	const ICON = { ok: CircleCheck, gap: ArrowDownToLine, slip: TrendingDown, limit: OctagonX, late: Clock, early: CircleAlert, nodata: CircleHelp };
+	const rText = (x: number) => `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x).toLocaleString(loc(), { maximumFractionDigits: 1 })}R`;
 	const tone = (x: Sale['verdict']) => (x === 'ok' || x === 'gap' ? 'good' : x === 'early' || x === 'nodata' ? 'warn' : 'bad');
 	function explain(s: Sale) {
 		const p = (x: number | null) => priceText(x, s.priceUnit);
@@ -104,22 +116,37 @@
 	{/each}
 
 	<h2 class="sub">{tx('Продажи', 'Sales')}</h2>
+	<p class="legend" aria-hidden="true">
+		<span><i class="sw body up"></i><i class="sw body down"></i>{tx('покупка → продажа', 'buy → sale')}</span>
+		<span><i class="sw wick"></i>{tx('мин–макс за сделку', 'low–high while held')}</span>
+		<span><i class="sw risk"></i><Shield size={12} />{tx('риск до стопа', 'risk to the stop')}</span>
+		<span><ACT.buy size={12} />{tx('купил', 'bought')}</span>
+		<span><ACT.sell size={12} />{tx('продал', 'sold')}</span>
+		<span><b>R</b>{tx(' — итог в рисках', ' — result in risks')}</span>
+	</p>
 	<ul class="list">
 		{#each sales as s (s.eventId)}
+			{@const VI = ICON[s.verdict]}
 			<li>
 				<div class="row">
 					<a class="sym" href="/position/{s.positionId}">{s.symbol}</a>
 					<span class="dt">{d(s.date)}{#if v.brokers.length > 1 && only === null} · {s.portfolio}{/if}</span>
-					<span class="tag {tone(s.verdict)}">{tx(...LABEL[s.verdict])}</span>
+					{#if s.r !== null}<b class="r" class:good={s.r > 0} class:bad={s.r < 0} title={tx('итог в рисках: 1R — сколько терял бы на стопе', 'result in risks: 1R — what the stop would lose')}>{rText(s.r)}</b>
+					{:else if s.pnlPct !== null}<b class="r" class:good={s.pnlPct > 0} class:bad={s.pnlPct < 0}>{pct(s.pnlPct)}</b>{/if}
+					<span class="vi {tone(s.verdict)}" title={tx(...LABEL[s.verdict])} role="img" aria-label={tx(...LABEL[s.verdict])}><VI size={18} /></span>
 				</div>
-				<TradeCycle buy={s.buyPrice} stop={s.level} limit={s.limit} sale={s.price} open={s.open} low={s.low} high={s.high} priceUnit={s.priceUnit} pnlPct={s.pnlPct} pnlMoney={s.pnlMoney} currency={cur(s)} />
-				<div class="nums">
-					{#if s.buyPrice !== null}<span><span class="k">{tx('стоп от покупки', 'stop from the buy')}</span> {s.level < s.buyPrice ? '−' : '+'}{priceText(Math.abs(s.level - s.buyPrice), s.priceUnit)}{' · '}{pct((s.level / s.buyPrice - 1) * 100)}</span>{/if}
-					{#if s.pnlPct !== null}<span class:bad={s.pnlPct < 0} class:good={s.pnlPct > 0}><span class="k">{tx('итог сделки', 'the trade')}</span> {pct(s.pnlPct)}{#if s.pnlMoney !== null}{' · '}{money(s.pnlMoney, cur(s), true)}{/if}</span>{/if}
-					<span class:bad={s.deviationPct < 0 && s.verdict !== 'early'} class:good={s.deviationPct > 0}><span class="k">{tx('против стопа', 'vs the stop')}</span> {pct(s.deviationPct)}{#if s.verdict !== 'early'}{' · '}{money(s.money, cur(s), true)}{/if}</span>
-					<span class="k">{s.type === 'trail' ? tx(`трейлинг ${s.trailPct}%`, `trailing ${s.trailPct}%`) : s.limit !== null ? tx('стоп-лимит', 'stop-limit') : s.source === 'plan' ? tx('стоп сделки', 'trade stop') : tx('стоп', 'stop')}</span>
-				</div>
-				<p class="why">{explain(s)}</p>
+				<TradeCandle buy={s.buyPrice} stop={s.level} limit={s.limit} target={s.target} sale={s.price} low={s.heldLow} high={s.heldHigh} priceUnit={s.priceUnit} />
+				<details>
+					<summary>{tx(...LABEL[s.verdict])}{' · '}{tx('против стопа', 'vs the stop')} {pct(s.deviationPct)}</summary>
+					<div class="nums">
+						{#if s.buyPrice !== null}<span><span class="k">{tx('покупка', 'buy')}</span> {priceText(s.buyPrice, s.priceUnit)}</span><span><span class="k">{tx('стоп', 'stop')}</span> {priceText(s.level, s.priceUnit)} · {pct((s.level / s.buyPrice - 1) * 100)}</span>{/if}
+						<span><span class="k">{tx('продажа', 'sale')}</span> {priceText(s.price, s.priceUnit)}</span>
+						{#if s.pnlPct !== null}<span class:bad={s.pnlPct < 0} class:good={s.pnlPct > 0}><span class="k">{tx('итог', 'result')}</span> {pct(s.pnlPct)}{#if s.pnlMoney !== null}{' · '}{money(s.pnlMoney, cur(s), true)}{/if}</span>{/if}
+						<span class:bad={s.deviationPct < 0 && s.verdict !== 'early'} class:good={s.deviationPct > 0}><span class="k">{tx('против стопа', 'vs the stop')}</span> {pct(s.deviationPct)}{#if s.verdict !== 'early'}{' · '}{money(s.money, cur(s), true)}{/if}</span>
+						{#if s.open !== null}<span><span class="k">{tx('день продажи', 'sale day')}</span> {tx('откр.', 'open')} {priceText(s.open, s.priceUnit)} · {tx('мин.', 'low')} {priceText(s.low, s.priceUnit)}</span>{/if}
+					</div>
+					<p class="why">{explain(s)}</p>
+				</details>
 			</li>
 		{/each}
 	</ul>
@@ -224,7 +251,7 @@
 	}
 	.row {
 		display: flex;
-		align-items: baseline;
+		align-items: center;
 		gap: var(--s2);
 	}
 	.sym {
@@ -244,6 +271,65 @@
 		margin-top: 4px;
 		font-size: var(--fs-s);
 		font-variant-numeric: tabular-nums;
+	}
+	.r {
+		font-variant-numeric: tabular-nums;
+	}
+	.vi {
+		display: inline-flex;
+	}
+	.vi.good {
+		color: var(--up);
+	}
+	.vi.bad {
+		color: var(--down);
+	}
+	.vi.warn {
+		color: var(--warn-text);
+	}
+	.legend {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px var(--s3);
+		margin: 0 0 var(--s2);
+		font-size: var(--fs-xs);
+		color: var(--muted);
+	}
+	.legend span {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+	}
+	.sw {
+		display: inline-block;
+		width: 14px;
+		height: 8px;
+		border-radius: 2px;
+	}
+	.sw.body.up {
+		background: var(--up);
+		width: 7px;
+		border-radius: 2px 0 0 2px;
+	}
+	.sw.body.down {
+		background: var(--down);
+		width: 7px;
+		border-radius: 0 2px 2px 0;
+	}
+	.sw.wick {
+		height: 2px;
+		background: var(--muted);
+	}
+	.sw.risk {
+		background: var(--down);
+		opacity: 0.25;
+	}
+	details summary {
+		cursor: pointer;
+		font-size: var(--fs-xs);
+		color: var(--muted);
+		margin-top: 2px;
 	}
 	.why {
 		margin: 4px 0 0;
