@@ -7,6 +7,7 @@ import ChartPie from '@lucide/svelte/icons/chart-pie';
 import CalendarRange from '@lucide/svelte/icons/calendar-range';
 import Globe from '@lucide/svelte/icons/globe';
 import ListChecks from '@lucide/svelte/icons/list-checks';
+import ShieldCheck from '@lucide/svelte/icons/shield-check';
 import Filter from '@lucide/svelte/icons/filter';
 import Earth from '@lucide/svelte/icons/earth';
 import ChartLine from '@lucide/svelte/icons/chart-line';
@@ -44,6 +45,7 @@ export const MORE_ITEMS: MoreItem[] = [
 	{ href: '/model', icon: CalendarRange, label: () => tx('Квартальная модель', 'Quarterly model') },
 	{ href: '/model/momentum', icon: Globe, label: () => tx('Страновой моментум', 'Country momentum') },
 	{ href: '/rules', icon: ListChecks, label: () => tx('Мои правила', 'My rules') },
+	{ href: '/execution', icon: ShieldCheck, label: () => tx('Исполнение стопов', 'Stop fills') },
 	{ href: '/tax', icon: Landmark, label: () => tx('Налоги', 'Taxes') },
 	{ href: '/screener', icon: Filter, label: () => tx('Скринер', 'Screener') },
 	{ href: '/countries', icon: Earth, label: () => tx('Страны (ETF)', 'Countries (ETF)') },

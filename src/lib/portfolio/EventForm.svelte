@@ -552,6 +552,7 @@
 					{/each}
 				</div>
 				{#if errors.exitReason}<em class="err">{errors.exitReason}</em>{/if}
+				{#if exitReason === 'stop'}<p class="small muted">{tx('Цена продажи сверится с уровнем стопа и ценами дня.', 'The sale price is checked against the stop\'s level and the day\'s prices.')} <a href="/execution">{tx('Как брокер исполняет стопы →', 'How the broker fills the stops →')}</a></p>{/if}
 				<span class="lbl">{tx('Правило соблюдено?', 'Was the rule kept?')}</span>
 				<div class="chips">
 					<button type="button" class:on={followed === true} aria-pressed={followed === true} onclick={() => (followed = true)}>{tx('Да', 'Yes')}</button>
