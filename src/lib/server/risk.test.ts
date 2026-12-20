@@ -12,12 +12,12 @@ function setup() {
 	const market = openMarket(':memory:').sqlite;
 	const sec = market.prepare(`insert into ref_securities (exchange_code, type, symbol, name_en, currency, price_unit, search, active) values (?, ?, ?, ?, 'USD', 'USD', ?, 1) returning id`);
 	const ids: Record<string, number> = {};
-	for (const [sym, type] of [['SOXX', 'etf'], ['NVDA', 'stock'], ['KO', 'stock'], ['AMAT', 'stock'], ['SOXL', 'etf'], ['IEF', 'etf']] as const)
+	for (const [sym, type] of [['SOXX', 'etf'], ['NVDA', 'stock'], ['KO', 'stock'], ['CHIPX', 'stock'], ['SOXL', 'etf'], ['IEF', 'etf']] as const)
 		ids[sym] = (sec.get('NASDAQ', type, sym, sym, sym.toLowerCase()) as { id: number }).id;
 	const px = market.prepare(`insert into market_prices_daily (security_id, date, low, high, close, provider_code) values (?, ?, ?, ?, ?, 'test')`);
 	let seed = 3;
 	const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) - 0.5;
-	const p: Record<string, number> = { SOXX: 200, NVDA: 100, KO: 60, AMAT: 150, SOXL: 30, IEF: 95 };
+	const p: Record<string, number> = { SOXX: 200, NVDA: 100, KO: 60, CHIPX: 150, SOXL: 30, IEF: 95 };
 	market.transaction(() => {
 		for (let d = Date.parse('2024-10-01'); d <= Date.parse(TODAY); d += 86_400_000) {
 			const day = new Date(d).getUTCDay();
@@ -28,7 +28,7 @@ function setup() {
 			const r: Record<string, number> = {
 				SOXX: chips + mkt,
 				NVDA: chips * 1.2 + mkt + rnd() * 0.01,
-				AMAT: chips + mkt + rnd() * 0.008,
+				CHIPX: chips + mkt + rnd() * 0.008,
 				SOXL: 3 * (chips + mkt),
 				KO: mkt * 0.5 + rnd() * 0.012,
 				IEF: -mkt * 0.3 + rnd() * 0.003
@@ -50,7 +50,7 @@ function setup() {
 describe('the risk map and «what if?» on a portfolio (T-023)', () => {
 	it('the three numbers, the map with semis together, the job tie, the labels of SOXL and IEF', () => {
 		const s = setup();
-		setSetting(s.app, 'employer', 'AMAT');
+		setSetting(s.app, 'employer', 'CHIPX');
 		const r = riskView(s.app, s.market, s.pf.id, { today: TODAY, add: [s.ids.SOXL, s.ids.IEF] })!;
 		expect(r.now.held).toBe(3);
 		expect(r.now.vol).toBeGreaterThan(0.05);
@@ -61,7 +61,7 @@ describe('the risk map and «what if?» on a portfolio (T-023)', () => {
 		const at = (sym: string) => r.securities.findIndex((x) => x.symbol === sym);
 		const d = (a: string, b: string) => Math.hypot(r.securities[at(a)].xy[0] - r.securities[at(b)].xy[0], r.securities[at(a)].xy[1] - r.securities[at(b)].xy[1]);
 		expect(d('NVDA', 'SOXX')).toBeLessThan(d('NVDA', 'KO'));
-		expect(d('AMAT', 'SOXX')).toBeLessThan(d('AMAT', 'KO'));
+		expect(d('CHIPX', 'SOXX')).toBeLessThan(d('CHIPX', 'KO'));
 		expect(r.links.some(([a, b]) => [a, b].includes(at('NVDA')) && [a, b].includes(at('SOXX')))).toBe(true);
 		// money against risk: the semis carry more risk than money
 		const row = (sym: string) => r.rows.find((x) => x.id === s.ids[sym as 'KO'])!;

@@ -609,7 +609,7 @@ function describe(app: Database.Database, market: Database.Database, rows: Row[]
 
 const exchangeOf = (market: Database.Database, id: string) => (market.prepare('select exchange_code as x from ref_securities where id = ?').get(Number(id)) as { x: string } | undefined)?.x ?? null;
 
-/** a link's name for the screen: AAPL, «Технологии», «Blink», «Гипотеза №12», «Модель A Q1 2027» */
+/** a link's name for the screen: AAPL, «Технологии», «Основной», «Гипотеза №12», «Модель A Q1 2027» */
 export function labelOf(app: Database.Database, market: Database.Database, type: string, id: string): string {
 	if (type === 'security') return (market.prepare('select symbol from ref_securities where id = ?').get(Number(id)) as { symbol: string } | undefined)?.symbol ?? `#${id}`;
 	if (type === 'sector') return SECTORS[id]?.[0] ?? id;

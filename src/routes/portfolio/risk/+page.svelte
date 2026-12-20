@@ -286,7 +286,7 @@
 		{#if employerEdit === null}
 			{tx('Бумага работодателя', 'Employer share')}: <b>{v.employer ?? tx('нет', 'none')}</b> <button class="textbtn" onclick={() => (employerEdit = v!.employer ?? '')}>{tx('изменить', 'change')}</button>
 		{:else}
-			<input class="emp" bind:value={employerEdit} placeholder="AMAT" aria-label={tx('Тикер работодателя', 'Employer ticker')} />
+			<input class="emp" bind:value={employerEdit} placeholder="MSFT" aria-label={tx('Тикер работодателя', 'Employer ticker')} />
 			<button class="textbtn" onclick={saveEmployer}>{tx('сохранить', 'save')}</button>
 		{/if}
 	</p>

@@ -9,7 +9,7 @@ import { signalsBlock } from './reminders.js';
 const NOW = new Date('2026-05-04T09:00:00Z');
 const tx = (ru: string) => ru;
 
-/** a dollar portfolio; SOXX (Yahoo's sector weights), MAGS (none — set by hand), NVDA and AMAT (the employer) */
+/** a dollar portfolio; SOXX (Yahoo's sector weights), MAGS (none — set by hand), NVDA and CHIPX (an invented chip-equipment maker, set as the job's share) */
 function setup() {
 	const app = openApp(':memory:').sqlite;
 	const market = openMarket(':memory:').sqlite;
@@ -18,13 +18,13 @@ function setup() {
 	const soxx = id('etf', 'SOXX');
 	const mags = id('etf', 'MAGS');
 	const nvda = id('stock', 'NVDA');
-	const amat = id('stock', 'AMAT');
+	const chipx = id('stock', 'CHIPX');
 	const xom = id('stock', 'XOM');
 	const prof = market.prepare(`insert into ref_security_profiles (security_id, kind, sector, industry, country, fund_category, sector_weights, holdings, fetched_at) values (?, ?, ?, ?, ?, ?, ?, ?, '2026-05-01')`);
 	prof.run(soxx, 'etf', null, null, null, 'Technology', JSON.stringify({ technology: 0.97, industrials: 0.03 }), JSON.stringify([{ symbol: 'NVDA', name: 'NVIDIA', weight: 0.08 }]));
 	prof.run(mags, 'etf', null, null, null, 'Technology', null, JSON.stringify([{ symbol: 'NVDA', name: 'NVIDIA', weight: 0.15 }, { symbol: 'FGXXX', name: 'cash', weight: 0.15 }]));
 	prof.run(nvda, 'stock', 'technology', 'Semiconductors', 'United States', null, null, null);
-	prof.run(amat, 'stock', 'technology', 'Semiconductor Equipment & Materials', 'United States', null, null, null);
+	prof.run(chipx, 'stock', 'technology', 'Semiconductor Equipment & Materials', 'United States', null, null, null);
 	prof.run(xom, 'stock', 'energy', 'Oil & Gas Integrated', 'United States', null, null, null);
 	const px = market.prepare(`insert into market_prices_daily (security_id, date, low, high, close, provider_code) values (?, ?, ?, ?, ?, 'test')`);
 	const spx = benchmarkId(market, 'benchmark:SPX')!;
@@ -32,7 +32,7 @@ function setup() {
 		[soxx, 200, 220, 240],
 		[mags, 50, 52, 50],
 		[nvda, 100, 90, 80],
-		[amat, 150, 150, 150],
+		[chipx, 150, 150, 150],
 		[xom, 100, 110, 120],
 		[spx, 1000, 1100, 1200]
 	] as const) {
@@ -42,8 +42,8 @@ function setup() {
 	}
 	const p = createPortfolio(app, { name: 'Мой', kind: 'real', currency: 'USD' });
 	app.prepare(`insert into cash_events (portfolio_id, kind, date, amount, currency) values (?, 'deposit', '2026-03-31', 20000, 'USD')`).run(p.id);
-	setSetting(app, 'employer', 'AMAT');
-	return { app, market, soxx, mags, nvda, amat, xom, p };
+	setSetting(app, 'employer', 'CHIPX');
+	return { app, market, soxx, mags, nvda, chipx, xom, p };
 }
 const buy = (s: ReturnType<typeof setup>, securityId: number, qty: number, price: number, date = '2026-04-01', plan?: object) =>
 	addEvent(s.app, s.market, { portfolioId: s.p.id, securityId, kind: 'buy', date, qty, price, ...(plan ? { discipline: true, plan } : {}) }, NOW);
