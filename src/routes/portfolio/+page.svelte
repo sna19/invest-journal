@@ -17,6 +17,7 @@
 	import SecurityNotes from '#lib/SecurityNotes.svelte';
 	import Allocation from '#lib/portfolio/Allocation.svelte';
 	import Dividends from '#lib/portfolio/Dividends.svelte';
+	import TradeLedger from '#lib/portfolio/TradeLedger.svelte';
 	import TvLink from '#lib/TvLink.svelte';
 	import type { AllocProfile } from '#lib/allocation.js';
 	import Empty from '#lib/Empty.svelte';
@@ -825,6 +826,9 @@
 			</Fold>
 		{/if}
 	{/each}
+
+	<!-- owner 21.12.2026: «Элементарная история транзакций» — every buy, sale and dividend of the portfolio -->
+	{#key v.portfolio.id}<TradeLedger portfolioId={v.portfolio.id} version={loads} />{/key}
 
 	{#if reviewing}
 		{@const row = reviewing}

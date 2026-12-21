@@ -29,6 +29,7 @@
 	import RiskLabel from '#lib/RiskLabel.svelte';
 	import Pct from '#lib/Pct.svelte';
 	import PositionCard from '#lib/portfolio/PositionCard.svelte';
+	import TradeLedger from '#lib/portfolio/TradeLedger.svelte';
 	import Feed from '#lib/journal/Feed.svelte';
 	import History from '#lib/journal/History.svelte';
 	import About from '#lib/About.svelte';
@@ -308,6 +309,7 @@
 		['positions', 'Моя позиция', 'My position'],
 		['model', 'Квартальная модель', 'Quarterly model'],
 		['price', 'Цена и ярлыки риска', 'Price and risk labels'],
+		['trades', 'Сделки', 'Trades'],
 		['about', 'О компании / о фонде', 'About the company / the fund'],
 		['fund', 'Состав фонда', 'Fund composition'],
 		['path', 'Как набиралась прибыль', 'How the profit was made'],
@@ -569,6 +571,11 @@
 		<PositionCard positionId={id} compact start={id === wanted ? startStep : null} onchange={() => (protV++, load())} ondeleted={() => (protV++, load())} />
 	</section>
 {/each}
+</div>
+
+<!-- owner 21.12.2026: every buy, sale and dividend of the security in all portfolios, closed positions too -->
+<div class="blk" data-key="trades" style:order={ord.trades}>{@render obar('trades')}
+{#key page.params.id}<TradeLedger securityId={Number(page.params.id)} version={protV} />{/key}
 </div>
 
 {#if c}
